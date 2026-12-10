@@ -200,7 +200,10 @@ impl Registry {
                 }
             };
             let (backend, reason) = match built {
-                Ok(b) => (Some(b), None),
+                Ok(b) => {
+                    tracing::info!(model = %spec.id, provider = ?spec.provider, name = %spec.model, "model available");
+                    (Some(b), None)
+                }
                 Err(e) => {
                     tracing::warn!(model = %spec.id, reason = %e, "model unavailable");
                     (None, Some(e))

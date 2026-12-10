@@ -95,9 +95,9 @@ cargo run -p srishti-host -- init && cargo run -p srishti-host -- run
 
 ## Configuration
 
-See [`srishti.example.toml`](srishti.example.toml). Environment overrides: `SRISHTI_CONFIG`, `SRISHTI_DATABASE_BACKEND`, `SRISHTI_DATABASE_URL`, `SRISHTI_BIND`, `SRISHTI_ADMIN_TOKEN`, `SRISHTI_COGNITION_ENABLED`, `SRISHTI_COGNITION_DEFAULT_MODEL`, `RUST_LOG`.
+Copy [`srishti.example.toml`](srishti.example.toml) to `srishti.toml`. The host reads `--config <path>` or `SRISHTI_CONFIG` if given, otherwise `srishti.toml` in the directory it is started from, otherwise built-in defaults; the first log line says which file it loaded, or warns that it found none. Environment overrides: `SRISHTI_CONFIG`, `SRISHTI_DATABASE_BACKEND`, `SRISHTI_DATABASE_URL`, `SRISHTI_BIND`, `SRISHTI_ADMIN_TOKEN`, `SRISHTI_COGNITION_ENABLED`, `SRISHTI_COGNITION_DEFAULT_MODEL`, `RUST_LOG`.
 
-**Models.** Deliberation runs out of the box with the offline `scripted` mind. To use a real model, add it under `[[cognition.models]]` (see the example file) and export the key variable it names, for example `ANTHROPIC_API_KEY`. Keys are read on the server only; `GET /v1/cognition/models` shows which models are available without revealing keys or URLs. A model whose key is missing is listed as unavailable and people assigned to it fall back to the default. Set `SRISHTI_COGNITION_ENABLED=false` for runs that must be reproducible from the seed alone.
+**Models.** Deliberation runs out of the box with the offline `scripted` mind. To use a real model, add it under `[[cognition.models]]` (see the example file) and export the key variable it names, for example `ANTHROPIC_API_KEY`. Keys are read on the server only; `GET /v1/cognition/models` shows which models are available without revealing keys or URLs. A model whose key is missing is listed as unavailable (greyed out in the inspector, with a warning in the host log) and people assigned to it fall back to the default. If a model you added is not listed at all, the host did not read your config file. Restart the host after any config or key change. Set `SRISHTI_COGNITION_ENABLED=false` for runs that must be reproducible from the seed alone.
 
 OpenRouter gives one key for many providers. Add a model with `provider = "openrouter"` and an OpenRouter slug, then export `OPENROUTER_API_KEY`:
 
@@ -110,6 +110,8 @@ id = "or-haiku"
 provider = "openrouter"
 model = "anthropic/claude-haiku-4.5"  # any slug from https://openrouter.ai/models
 ```
+
+On Windows PowerShell set the key for the session with `$env:OPENROUTER_API_KEY = "sk-or-..."` before `cargo run`, or persist it with `setx OPENROUTER_API_KEY "sk-or-..."` and open a new terminal.
 
 It uses Rig's OpenRouter dialect against `https://openrouter.ai/api/v1` (override with `base_url` if needed). `provider = "openai"` with `base_url = "https://openrouter.ai/api/v1"` also works, but the dedicated provider handles OpenRouter's quirks.
 

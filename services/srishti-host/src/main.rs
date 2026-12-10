@@ -8,7 +8,7 @@ use srishti_host::config::HostConfig;
 #[derive(Parser)]
 #[command(version, about)]
 struct Cli {
-    /// Path to srishti.toml. Defaults apply when omitted.
+    /// Path to srishti.toml. When omitted, ./srishti.toml is used if it exists, else defaults.
     #[arg(short, long, env = "SRISHTI_CONFIG", global = true)]
     config: Option<PathBuf>,
     #[command(subcommand)]
@@ -60,11 +60,24 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
     let cli = Cli::parse();
-    let cfg = HostConfig::load(cli.config.as_deref())?;
-    tracing::info!(
-        backend = cfg.database.backend.as_str(),
-        "configuration loaded"
-    );
+    let config_path = cli.config.clone().or_else(|| {
+        let local = PathBuf::from("srishti.toml");
+        local.is_file().then_some(local)
+    });
+    let cfg = HostConfig::load(config_path.as_deref())?;
+    match &config_path {
+        Some(p) => tracing::info!(
+            file = %std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()).display(),
+            backend = cfg.database.backend.as_str(),
+            models = cfg.cognition.models.len(),
+            "configuration loaded"
+        ),
+        None => tracing::warn!(
+            cwd = %std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default(),
+            "no srishti.toml in the working directory and no --config or SRISHTI_CONFIG; \
+             using built-in defaults (only the scripted mind)"
+        ),
+    }
 
     match cli.command {
         Cmd::Init {
