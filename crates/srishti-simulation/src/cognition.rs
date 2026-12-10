@@ -7,7 +7,8 @@ use bevy_ecs::prelude::*;
 use srishti_domain::cognition::clean_text;
 use srishti_domain::{
     AgentContext, DeliberationOutcome, DeliberationRequest, EntityId, EventKind, Goal, GoalKind,
-    GoalSource, KnowledgeState, MemoryBrief, PersonBrief, Position, Thought,
+    GoalSource, KnowledgeState, MemoryBrief, PRIORITIES, PersonBrief, Position, SettlementBrief,
+    Thought, Trigger,
 };
 
 use crate::components::*;
@@ -170,17 +171,35 @@ impl Simulation {
             taken.push((id, trigger));
         }
 
+        let leading = if taken.iter().any(|t| t.1 == Trigger::Lead) {
+            self.leader_briefs()
+        } else {
+            HashMap::new()
+        };
         let recipes = &self.world.resource::<Recipes>().0;
         let mut out = Vec::new();
         let rows: HashMap<EntityId, _> = q.iter(&self.world).map(|r| (r.0.0, r)).collect();
         for (id, trigger) in taken {
             let (_, h, pos, needs, vitals, pers, emo, skills, mind, inv, rel, mem, social) =
                 rows[&id];
-            if social
-                .0
-                .thought
-                .as_ref()
-                .is_some_and(|t| tick < t.tick + cooldown)
+            let leads = if trigger == Trigger::Lead {
+                match leading.get(&id) {
+                    Some(b) => Some(b.clone()),
+                    None => {
+                        dropped.push(id);
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
+            // A leader's first decision is not held back by an earlier thought.
+            if leads.is_none()
+                && social
+                    .0
+                    .thought
+                    .as_ref()
+                    .is_some_and(|t| tick < t.tick + cooldown)
             {
                 dropped.push(id);
                 continue;
@@ -290,7 +309,12 @@ impl Simulation {
                     people,
                     children: r.children.len() as u32,
                     shelter_nearby: shelters.iter().any(|s| s.distance(pos.0) <= SHELTER_RANGE),
-                    allowed_goals: allowed_goals(mind, rel, recipes),
+                    allowed_goals: if leads.is_some() {
+                        PRIORITIES.to_vec()
+                    } else {
+                        allowed_goals(mind, rel, recipes)
+                    },
+                    leads,
                 },
             });
         }
@@ -318,7 +342,7 @@ impl Simulation {
             latency_ms,
             result,
         } = outcome;
-        let verdict = self.judge(entity, &result);
+        let verdict = self.judge(entity, trigger, &result);
         let (goal, target) = match &result {
             Ok(p) => (Some(p.goal), p.target),
             Err(_) => (None, None),
@@ -347,7 +371,10 @@ impl Simulation {
                 accepted,
                 text: text.clone(),
             });
-            if accepted && let Some(kind) = goal {
+            if accepted
+                && trigger != Trigger::Lead
+                && let Some(kind) = goal
+            {
                 s.goal = Some(Goal {
                     kind,
                     since_tick: tick,
@@ -355,6 +382,24 @@ impl Simulation {
                     why: text.clone(),
                     target,
                 });
+            }
+        }
+        let mut chosen = None;
+        if accepted
+            && alive
+            && trigger == Trigger::Lead
+            && let Some(priority) = goal
+        {
+            let mut settlements = self.world.resource_mut::<Settlements>();
+            if let Some(s) = settlements
+                .0
+                .iter_mut()
+                .find(|s| s.active() && s.office.as_ref().is_some_and(|o| o.leader == entity))
+                && let Some(o) = s.office.as_mut()
+            {
+                o.priority = Some(priority);
+                o.priority_tick = Some(tick);
+                chosen = Some((s.id, s.name.clone(), priority));
             }
         }
         let mut log = self.world.resource_mut::<crate::components::EventLog>();
@@ -369,7 +414,7 @@ impl Simulation {
                 target,
                 accepted: accepted && alive,
                 text: if alive {
-                    text
+                    text.clone()
                 } else {
                     "died before deciding".into()
                 },
@@ -378,8 +423,21 @@ impl Simulation {
                 latency_ms,
             },
         );
+        if let Some((settlement, name, priority)) = chosen {
+            log.record(
+                tick,
+                EventKind::PriorityChosen {
+                    settlement,
+                    name,
+                    leader: entity,
+                    priority,
+                    text: text.clone(),
+                },
+            );
+        }
         if accepted
             && alive
+            && trigger != Trigger::Lead
             && let Some(goal) = goal
         {
             log.record(
@@ -397,11 +455,30 @@ impl Simulation {
     fn judge(
         &mut self,
         entity: EntityId,
+        trigger: Trigger,
         result: &Result<srishti_domain::Proposal, String>,
     ) -> Result<(), String> {
         let Ok(p) = result else { return Ok(()) };
         if p.explanation.trim().is_empty() {
             return Err("proposal had no explanation".into());
+        }
+        if trigger == Trigger::Lead {
+            let leads = self
+                .world
+                .resource::<Settlements>()
+                .0
+                .iter()
+                .any(|s| s.active() && s.office.as_ref().is_some_and(|o| o.leader == entity));
+            if !leads {
+                return Err("no longer leads a settlement".into());
+            }
+            if !PRIORITIES.contains(&p.goal) {
+                return Err(format!(
+                    "{} cannot be a settlement's priority",
+                    crate::enum_name(&p.goal)
+                ));
+            }
+            return Ok(());
         }
         let clock = *self.world.resource::<Clock>();
         let mut q = self
@@ -469,6 +546,42 @@ impl Simulation {
             .resource_mut::<crate::components::EventLog>()
             .record(tick, EventKind::ModelAssigned { entity, model });
         Ok(())
+    }
+
+    /// What each current leader knows of the settlement they lead.
+    fn leader_briefs(&mut self) -> HashMap<EntityId, SettlementBrief> {
+        use crate::systems::governance::{PersonView, brief};
+        let clock = *self.world.resource::<Clock>();
+        let mut q = self.world.query_filtered::<(
+            &Id,
+            &Human,
+            &Memory,
+            &Social,
+            &Relations,
+            &Skills,
+            &Mind,
+        ), Without<Dead>>();
+        let views: std::collections::BTreeMap<EntityId, PersonView> = q
+            .iter(&self.world)
+            .map(|(id, h, mem, soc, rel, sk, mind)| {
+                (id.0, PersonView::new(&clock, h, mem, soc, rel, sk, mind))
+            })
+            .collect();
+        let mut bq = self.world.query::<(&Id, &Pos, &Structure)>();
+        let sites: Vec<(EntityId, Position, &srishti_domain::StructureState)> = bq
+            .iter(&self.world)
+            .map(|(id, p, s)| (id.0, p.0, &s.0))
+            .collect();
+        self.world
+            .resource::<Settlements>()
+            .0
+            .iter()
+            .filter(|s| s.active())
+            .filter_map(|s| {
+                let o = s.office.as_ref()?;
+                Some((o.leader, brief(s, &views, &sites)))
+            })
+            .collect()
     }
 
     /// People waiting to deliberate.

@@ -19,6 +19,8 @@ pub const MAX_EXPLANATION_CHARS: usize = 280;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Trigger {
+    /// They were just chosen to lead their settlement and must name its priority.
+    Lead,
     /// Someone close died.
     Bereaved,
     /// They made something work for the first time.
@@ -85,9 +87,37 @@ pub struct AgentContext {
     pub people: Vec<PersonBrief>,
     pub children: u32,
     pub shelter_nearby: bool,
-    /// Goals the simulation will accept now.
+    /// Goals the simulation will accept now. For a leader choosing a priority, the
+    /// priorities open to the settlement.
     pub allowed_goals: Vec<GoalKind>,
+    /// The settlement they lead, when they are choosing its priority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leads: Option<SettlementBrief>,
 }
+
+/// The settlement a leader is thinking for, as its residents' circumstances show it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettlementBrief {
+    pub name: String,
+    pub residents: u32,
+    /// Places to sleep under its roofs.
+    pub beds: u32,
+    pub stored_food: u32,
+    /// Quarrels among residents over the last 30 days.
+    pub quarrels: u32,
+    /// Buildings started nearby and not yet finished.
+    pub unfinished: u32,
+    /// Residents who could learn a recipe someone else there knows.
+    pub could_learn: u32,
+}
+
+/// Priorities a leader may set for a settlement: each maps to work that helps everyone.
+pub const PRIORITIES: [GoalKind; 4] = [
+    GoalKind::ProvideFamily,
+    GoalKind::BuildShelter,
+    GoalKind::TeachOthers,
+    GoalKind::MasterCraft,
+];
 
 /// A person the simulation wants a model to think for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

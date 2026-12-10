@@ -127,7 +127,16 @@ pub fn digest_events(
             | EventKind::InterventionModeChanged { .. }
             | EventKind::Intervened { .. }
             | EventKind::SettlementFounded { .. }
-            | EventKind::SettlementAbandoned { .. } => chronicle_it = true,
+            | EventKind::SettlementAbandoned { .. }
+            | EventKind::LeadershipProposed { .. }
+            | EventKind::LeadershipEnded { .. }
+            | EventKind::PriorityChosen { .. } => chronicle_it = true,
+            EventKind::LeaderElected { leader, .. } => {
+                // The new leader thinks about what the place should focus on.
+                ponder.want(*leader, Trigger::Lead, t);
+                chronicle.notable.insert(*leader);
+                chronicle_it = true;
+            }
             EventKind::Born {
                 entity,
                 name: Some(_),
@@ -579,4 +588,14 @@ pub fn goal_bonus(goal: Option<GoalKind>, kind: srishti_domain::ActivityKind) ->
         GoalKind::Explore => matches!(kind, K::Wander | K::Hunt),
     };
     if fits { 0.12 } else { 0.0 }
+}
+
+/// A settlement priority's pull on a follower: smaller than their own goal, and it includes
+/// filling the stores when food is the priority.
+pub fn priority_bonus(priority: Option<GoalKind>, kind: srishti_domain::ActivityKind) -> f32 {
+    use srishti_domain::ActivityKind as K;
+    match priority {
+        Some(GoalKind::ProvideFamily) if kind == K::Store => 0.08,
+        p => goal_bonus(p, kind) * (0.08 / 0.12),
+    }
 }

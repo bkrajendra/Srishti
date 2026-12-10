@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use srishti_cognition::{CognitionConfig, ModelSpec, Provider, Registry, prompt, think};
 use srishti_domain::{
-    AgentContext, DeliberationRequest, Emotions, EntityId, GoalKind, PersonBrief, Personality, Sex,
-    Skills, Trigger,
+    AgentContext, DeliberationRequest, Emotions, EntityId, GoalKind, PRIORITIES, PersonBrief,
+    Personality, SettlementBrief, Sex, Skills, Trigger,
 };
 
 fn person(id: u64, name: &str, relation: &str, affinity: f32, learn: &[&str]) -> PersonBrief {
@@ -65,6 +65,7 @@ fn request(trigger: Trigger) -> DeliberationRequest {
                 GoalKind::BeWithPeople,
                 GoalKind::Explore,
             ],
+            leads: None,
         },
     }
 }
@@ -135,6 +136,55 @@ async fn scripted_mind_answers_each_trigger() {
         let p = out.result.unwrap_or_else(|e| panic!("{trigger:?}: {e}"));
         assert_eq!((p.goal, p.target), (goal, target), "{trigger:?}");
         assert_eq!(out.prompt_version, prompt::PROMPT_VERSION);
+    }
+}
+
+#[tokio::test]
+async fn scripted_leader_names_what_the_settlement_lacks() {
+    let reg = Registry::new(&CognitionConfig::default());
+    let (id, backend) = reg.resolve(None).unwrap();
+    let base = SettlementBrief {
+        name: "Sarghar".into(),
+        residents: 10,
+        beds: 12,
+        stored_food: 100,
+        quarrels: 0,
+        unfinished: 0,
+        could_learn: 0,
+    };
+    let cases = [
+        (
+            SettlementBrief {
+                stored_food: 5,
+                ..base.clone()
+            },
+            GoalKind::ProvideFamily,
+        ),
+        (
+            SettlementBrief {
+                beds: 6,
+                ..base.clone()
+            },
+            GoalKind::BuildShelter,
+        ),
+        (
+            SettlementBrief {
+                could_learn: 6,
+                ..base.clone()
+            },
+            GoalKind::TeachOthers,
+        ),
+        (base, GoalKind::MasterCraft),
+    ];
+    for (leads, want) in cases {
+        let mut r = request(Trigger::Lead);
+        r.context.allowed_goals = PRIORITIES.to_vec();
+        r.context.leads = Some(leads);
+        let user = prompt::user_prompt(&r);
+        assert!(user.contains("chosen you to lead") && user.contains("fills the stores"));
+        let out = think(backend.as_ref(), id, &r, Duration::from_secs(5), timeout()).await;
+        let p = out.result.unwrap();
+        assert_eq!((p.goal, p.target), (want, None));
     }
 }
 

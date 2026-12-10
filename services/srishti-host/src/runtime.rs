@@ -659,6 +659,11 @@ impl SimLoop {
                         structures: s.structures.len() as u32,
                         stored_food: s.stored_food,
                         founded_tick: s.founded_tick,
+                        pressure: s.pressure,
+                        leader: s.office.as_ref().map(|o| o.leader),
+                        acceptance: s.office.as_ref().map(|o| o.acceptance),
+                        priority: s.office.as_ref().and_then(|o| o.priority),
+                        election_tick: s.election_tick,
                     })
                     .collect(),
                 stored_food: census.stored_food,

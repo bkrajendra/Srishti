@@ -1,6 +1,6 @@
 //! Long-run sanity check: `cargo run --release -p srishti-simulation --example soak -- [years] [seed] [ticks_per_day]`.
 
-use srishti_domain::{EventKind, WorldConfig};
+use srishti_domain::{DeliberationOutcome, EventKind, GoalKind, Proposal, Trigger, WorldConfig};
 use srishti_simulation::Simulation;
 
 fn main() {
@@ -17,8 +17,12 @@ fn main() {
     let mut sim = Simulation::create("soak", config).unwrap();
     let started = std::time::Instant::now();
     for year in 1..=(years * 365 / days) {
-        sim.step(u64::from(tpd) * days);
-        let events = sim.drain_events();
+        let mut events = Vec::new();
+        for _ in 0..days {
+            sim.step(u64::from(tpd));
+            events.extend(sim.drain_events());
+            lead(&mut sim);
+        }
         let mut causes = std::collections::BTreeMap::new();
         let mut acauses = std::collections::BTreeMap::new();
         let (mut born, mut bonded, mut hunted, mut taught) = (0, 0, 0, 0);
@@ -55,6 +59,35 @@ fn main() {
                 EventKind::SettlementAbandoned { name, reason, .. } => {
                     made.push(format!("{name} {reason}"))
                 }
+                EventKind::LeadershipProposed {
+                    name,
+                    pressure,
+                    reason,
+                    ..
+                } => made.push(format!("{name}: leader proposed ({reason}, {pressure:.2})")),
+                EventKind::LeaderElected {
+                    name,
+                    leader,
+                    voters,
+                    tally,
+                    ..
+                } => made.push(format!(
+                    "{name}: {} elected by {voters} {:?}",
+                    leader.0,
+                    tally
+                        .iter()
+                        .map(|t| (t.candidate.0, t.votes))
+                        .collect::<Vec<_>>()
+                )),
+                EventKind::LeadershipEnded {
+                    name,
+                    leader,
+                    reason,
+                    ..
+                } => made.push(format!("{name}: {} ended, {reason}", leader.0)),
+                EventKind::PriorityChosen { name, priority, .. } => {
+                    made.push(format!("{name}: priority {priority:?}"))
+                }
                 EventKind::RoleRecognised { name, role, .. } => {
                     made.push(format!("{name}:{role:?}"))
                 }
@@ -82,7 +115,19 @@ fn main() {
             .settlements()
             .iter()
             .filter(|s| s.active())
-            .map(|s| format!("{} {}p {}b", s.name, s.residents.len(), s.structures.len()))
+            .map(|s| {
+                format!(
+                    "{} {}p {}b pressure {:.2} {}",
+                    s.name,
+                    s.residents.len(),
+                    s.structures.len(),
+                    s.pressure,
+                    s.office.as_ref().map_or("no leader".into(), |o| format!(
+                        "led by {} (acceptance {:.2}, {:?})",
+                        o.leader.0, o.acceptance, o.priority
+                    ))
+                )
+            })
             .collect();
         let crowd = {
             let hs: Vec<_> = sim
@@ -104,4 +149,37 @@ fn main() {
         println!("          settlements {places:?} | overlapping pairs {crowd} | {made:?}");
     }
     println!("elapsed {:?}", started.elapsed());
+}
+
+/// Stand-in for the offline mind, for new leaders only: name what the place lacks most.
+/// Other deliberations are dropped, which leaves routine goals in place.
+fn lead(sim: &mut Simulation) {
+    for r in sim.deliberation_requests(usize::MAX, 3.0) {
+        let (Trigger::Lead, Some(b)) = (r.trigger, &r.context.leads) else {
+            continue;
+        };
+        let goal = if b.stored_food < b.residents * 2 {
+            GoalKind::ProvideFamily
+        } else if b.residents > b.beds || b.unfinished > 0 {
+            GoalKind::BuildShelter
+        } else if b.could_learn * 3 >= b.residents {
+            GoalKind::TeachOthers
+        } else {
+            GoalKind::MasterCraft
+        };
+        sim.deliberate(DeliberationOutcome {
+            entity: r.entity,
+            trigger: r.trigger,
+            model: "soak".into(),
+            prompt_version: 0,
+            tokens_in: 0,
+            tokens_out: 0,
+            latency_ms: 0,
+            result: Ok(Proposal {
+                goal,
+                target: None,
+                explanation: format!("{} needs this most.", b.name),
+            }),
+        });
+    }
 }

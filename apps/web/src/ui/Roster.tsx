@@ -1,6 +1,7 @@
 import { controller } from "../world3d/controller";
 import { useUi } from "../state/store";
-import { recipeName } from "./narrate";
+import type { SettlementSummary } from "../net/protocol";
+import { PRIORITY_NAMES, recipeName } from "./narrate";
 
 export function Roster() {
   const humans = useUi((s) => s.humans);
@@ -33,7 +34,7 @@ export function Roster() {
           Settlements:{" "}
           {pop.settlements?.length
             ? pop.settlements
-                .map((s) => `${s.name} (${s.residents} living, ${s.structures} buildings, ${s.stored_food} food stored, since day ${Math.floor(s.founded_tick / status.ticks_per_day)})`)
+                .map((s) => `${s.name} (${s.residents} living, ${s.structures} buildings, ${s.stored_food} food stored, since day ${Math.floor(s.founded_tick / status.ticks_per_day)}${governance(s, status.ticks_per_day)})`)
                 .join("; ")
             : "none yet; people need homes and a place to come back to"}
         </p>
@@ -80,4 +81,13 @@ function WorldKnowledge({ pop }: { pop: NonNullable<ReturnType<typeof useUi.getS
         : "none recognised yet"}
     </p>
   );
+}
+
+function governance(s: SettlementSummary, ticksPerDay: number): string {
+  if (s.leader !== undefined) {
+    const focus = s.priority ? `, focus: ${PRIORITY_NAMES[s.priority]}` : "";
+    return `; led by ${controller.describe(s.leader)}, trusted ${Math.round((s.acceptance ?? 0) * 100)}%${focus}`;
+  }
+  if (s.election_tick !== undefined) return `; choosing a leader on day ${Math.floor(s.election_tick / ticksPerDay)}`;
+  return "";
 }

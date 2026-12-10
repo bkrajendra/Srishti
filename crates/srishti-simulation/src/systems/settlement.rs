@@ -313,6 +313,11 @@ pub fn stocktake(
             stored_food: c.food,
             quiet_days: 0,
             abandoned_tick: None,
+            pressure: 0.0,
+            office: None,
+            election_tick: None,
+            last_change_tick: None,
+            elections: 0,
         });
     }
 

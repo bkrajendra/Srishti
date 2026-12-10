@@ -27,6 +27,50 @@ pub struct Settlement {
     pub quiet_days: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub abandoned_tick: Option<u64>,
+    /// 0..=1: how much its people need someone to coordinate them, smoothed over days.
+    #[serde(default)]
+    pub pressure: f32,
+    /// The person its residents chose to lead them, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub office: Option<Office>,
+    /// Tick an announced election will be held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub election_tick: Option<u64>,
+    /// Tick of the latest proposal or end of office, so elections are not called every day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_change_tick: Option<u64>,
+    /// Elections held here.
+    #[serde(default)]
+    pub elections: u32,
+}
+
+/// Recognised authority (spec 14.1): a record of who residents chose, not a power. It lasts
+/// while they keep trusting the leader, for one term at most.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Office {
+    pub leader: EntityId,
+    pub since_tick: u64,
+    pub term_ends_tick: u64,
+    /// Residents' mean trust in the leader, recomputed daily.
+    pub acceptance: f32,
+    /// Days in a row acceptance has been below the floor.
+    #[serde(default)]
+    pub low_days: u16,
+    /// Days in a row the leader has not lived here.
+    #[serde(default)]
+    pub away_days: u16,
+    /// What the leader asked the settlement to focus on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<crate::social::GoalKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority_tick: Option<u64>,
+}
+
+/// Votes one candidate received.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Tally {
+    pub candidate: EntityId,
+    pub votes: u32,
 }
 
 impl Settlement {

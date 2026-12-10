@@ -1,5 +1,7 @@
 use super::*;
-use srishti_domain::{DeathCause, ResourceKind, Species};
+use srishti_domain::{
+    DeathCause, DeliberationOutcome, GoalKind, GoalSource, Proposal, ResourceKind, Species, Trigger,
+};
 use std::collections::BTreeSet;
 
 fn small() -> WorldConfig {
@@ -637,7 +639,194 @@ fn a_settlement_emerges_with_homes_and_a_store() {
     );
     // Settlements and homes survive a snapshot.
     let snap = sim.snapshot().unwrap();
-    assert_eq!(snap.schema_version, 5);
+    assert_eq!(snap.schema_version, 6);
     let back = Simulation::restore(snap).unwrap();
+    assert_eq!(back.settlements(), sim.settlements());
+}
+
+#[test]
+fn votes_follow_trust_and_ties_go_to_reputation() {
+    use crate::systems::governance::{PersonView, elect};
+    use std::collections::BTreeMap;
+    let view = |rep: f32, ties: &[(u64, f32)]| PersonView {
+        age: 30.0,
+        reputation: rep,
+        competence: 0.0,
+        quarrels: 0,
+        knows: BTreeSet::new(),
+        ties: ties
+            .iter()
+            .map(|(o, t)| (EntityId(*o), (*t, 0.0)))
+            .collect(),
+    };
+    let place = |residents: &[u64]| srishti_domain::Settlement {
+        id: 1,
+        name: "Testpur".into(),
+        founded_tick: 0,
+        center: srishti_domain::Position::new(0.0, 0.0),
+        radius: 1.0,
+        structures: vec![],
+        residents: residents.iter().map(|r| EntityId(*r)).collect(),
+        peak_residents: 0,
+        stored_food: 0,
+        quiet_days: 0,
+        abandoned_tick: None,
+        pressure: 0.0,
+        office: None,
+        election_tick: None,
+        last_change_tick: None,
+        elections: 0,
+    };
+    // 1 and 2 stand; 3, 4 and 5 trust 2 far more than 1.
+    let mut people = BTreeMap::new();
+    people.insert(EntityId(1), view(0.6, &[]));
+    people.insert(EntityId(2), view(0.5, &[]));
+    for v in 3..=5 {
+        people.insert(EntityId(v), view(0.1, &[(1, 0.2), (2, 0.9)]));
+    }
+    let (winner, voters, tally) = elect(&place(&[1, 2, 3, 4, 5]), &people).unwrap();
+    assert_eq!(winner, EntityId(2));
+    assert_eq!(voters, 5);
+    assert_eq!(tally.iter().map(|t| t.votes).sum::<u32>(), voters);
+    assert_eq!(tally.len(), 3, "three candidates on the ballot");
+
+    // Two candidates with one vote each: the more respected wins.
+    let mut people = BTreeMap::new();
+    people.insert(EntityId(1), view(0.4, &[]));
+    people.insert(EntityId(2), view(0.7, &[]));
+    let (winner, _, tally) = elect(&place(&[1, 2]), &people).unwrap();
+    assert_eq!(winner, EntityId(2));
+    assert!(tally.iter().all(|t| t.votes == 1));
+    // Children do not stand or vote.
+    let mut people = BTreeMap::new();
+    people.insert(
+        EntityId(1),
+        PersonView {
+            age: 9.0,
+            ..view(0.9, &[])
+        },
+    );
+    assert!(elect(&place(&[1]), &people).is_none());
+}
+
+#[test]
+fn a_settlement_chooses_a_leader_who_sets_a_priority() {
+    let mut config = valley(42, 96);
+    config.governance.term_days = 60;
+    let mut sim = Simulation::create("w", config).unwrap();
+    let mut proposed = 0;
+    let mut elected = None;
+    let mut ended = Vec::new();
+    for _ in 0..12 {
+        sim.step(day(&sim) * 30);
+        for e in sim.drain_events() {
+            match e.kind {
+                EventKind::LeadershipProposed { .. } => proposed += 1,
+                EventKind::LeaderElected {
+                    leader,
+                    voters,
+                    tally,
+                    ..
+                } if elected.is_none() => {
+                    assert!(proposed > 0, "a vote without a proposal");
+                    assert_eq!(tally.iter().map(|t| t.votes).sum::<u32>(), voters);
+                    assert!(tally.iter().any(|t| t.candidate == leader));
+                    elected = Some(leader);
+                }
+                EventKind::LeadershipEnded { reason, .. } => ended.push(reason),
+                _ => {}
+            }
+        }
+        if elected.is_some() && !ended.is_empty() {
+            break;
+        }
+    }
+    assert!(elected.is_some(), "no leader in a year");
+    assert!(
+        ended.iter().any(|r| r == "term ended"),
+        "a 60-day term should end: {ended:?}"
+    );
+
+    // Whoever leads now is asked what the place should focus on.
+    let s = sim
+        .settlements()
+        .iter()
+        .find(|s| s.office.is_some() || s.election_tick.is_some())
+        .cloned()
+        .unwrap();
+    if s.office.is_none() {
+        sim.step(day(&sim) * 4);
+    }
+    sim.step(1);
+    let leader = sim
+        .settlements()
+        .iter()
+        .find_map(|s| s.office.clone())
+        .unwrap()
+        .leader;
+    let reqs = sim.deliberation_requests(1000, 3.0);
+    let r = reqs
+        .iter()
+        .find(|r| r.entity == leader && r.trigger == Trigger::Lead)
+        .expect("the leader deliberates");
+    let brief = r.context.leads.as_ref().unwrap();
+    assert!(brief.residents >= 2);
+    assert_eq!(r.context.allowed_goals, srishti_domain::PRIORITIES.to_vec());
+
+    let outcome = |entity, goal| DeliberationOutcome {
+        entity,
+        trigger: Trigger::Lead,
+        model: "scripted".into(),
+        prompt_version: 2,
+        tokens_in: 0,
+        tokens_out: 0,
+        latency_ms: 0,
+        result: Ok(Proposal {
+            goal,
+            target: None,
+            explanation: "We need roofs.".into(),
+        }),
+    };
+    // Exploring is not a priority, and only the leader can set one.
+    assert!(!sim.deliberate(outcome(leader, GoalKind::Explore)));
+    let other = sim
+        .settlements()
+        .iter()
+        .flat_map(|s| s.residents.clone())
+        .find(|r| *r != leader)
+        .unwrap();
+    assert!(!sim.deliberate(outcome(other, GoalKind::BuildShelter)));
+    assert!(sim.deliberate(outcome(leader, GoalKind::BuildShelter)));
+    let office = sim
+        .settlements()
+        .iter()
+        .find_map(|s| s.office.clone())
+        .unwrap();
+    assert_eq!(office.priority, Some(GoalKind::BuildShelter));
+    let events = sim.drain_events();
+    assert!(events.iter().any(|e| matches!(
+        e.kind,
+        EventKind::PriorityChosen {
+            priority: GoalKind::BuildShelter,
+            ..
+        }
+    )));
+    // The leader's own goal is not replaced by the settlement's priority.
+    assert!(!events.iter().any(|e| matches!(
+        e.kind,
+        EventKind::GoalAdopted { entity, source: GoalSource::Deliberated, .. } if entity == leader
+    )));
+    assert!(
+        sim.chronicle()
+            .iter()
+            .any(|e| matches!(e.kind, EventKind::LeaderElected { .. }))
+    );
+    // Recorded between ticks and drained at once, as the host does: still chronicled.
+    assert!(
+        sim.chronicle()
+            .iter()
+            .any(|e| matches!(e.kind, EventKind::PriorityChosen { .. }))
+    );
+    let back = Simulation::restore(sim.snapshot().unwrap()).unwrap();
     assert_eq!(back.settlements(), sim.settlements());
 }

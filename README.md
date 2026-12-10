@@ -22,7 +22,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** to **M3b** and **M4a** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a** to **M4b** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -35,7 +35,9 @@ Milestones **M0a** to **M3b** and **M4a** are done (see [docs/plan.md](docs/plan
 
 - **M4a, crowding and settlements.** People and animals keep a little personal space and step out of doorways instead of standing on one another. People take the shelter they sleep under as home; where homes cluster, a named settlement is recognised (and can merge or be abandoned). A discovered storage pit lets a settlement keep food in common.
 
-In progress: M4b, leadership: coordination pressure, a proposal to choose a leader, an election and recognised authority.
+- **M4b, leadership.** Each settlement weighs how much its people need coordinating (size, quarrels, food stored, beds, unfinished buildings). Under enough pressure a respected resident proposes choosing a leader; a few days later every adult resident votes from trust, affinity and reputation, and every count is recorded. The leader holds an office, not a power: it lapses if trust falls, they die or move away, and terms last two years. A new leader deliberates once to set the settlement's priority (fill the stores, build homes, teach, or practise crafts), and residents who trust them lean towards that work. Its thresholds are part of the world config (`governance`; defaults in [docs/simulation-model.md](docs/simulation-model.md)), fixed when the world is created.
+
+Next: M5, civilisation systems.
 
 ## Layout
 
@@ -160,7 +162,7 @@ SRISHTI_WEB_DIR=apps/web/dist cargo run -p srishti-host -- run   # http://localh
 
 You can pan, rotate and zoom, click any person, animal, resource or building to inspect it, pick people from the roster, follow one with the camera, and pause, step or change speed. The inspector shows a person's needs, feelings, personality, family, what they carry, reputation, roles, current aim, strongest memories, their latest deliberation and which model thinks for them (changeable from a dropdown), skills and what they know. A building shows its materials, progress and builders. The roster summarises the population, what the world knows, what it has built and who holds which role. The chronicle lists what the world remembers, and the event feed narrates births, deaths, discoveries, teaching and finished buildings. The Interventions panel can raise the world to nature mode (permanent and recorded in history) and then trigger nature acts. The status bar shows how many minds are thinking or waiting. Connection status and world status are shown separately. If the host has `SRISHTI_ADMIN_TOKEN` set, the controls ask for it once and keep it in local storage.
 
-People keep a little personal space: movers who end up on top of one another are nudged apart, and anyone loitering in a building's doorway steps aside unless they are going in. Animals still pass through people. Once at least two households sleep near each other and five people live there, the cluster becomes a named settlement, drawn as a ring on the map. Its residents can dig a storage pit, store surplus food there and fetch it when hungry (stored food slowly spoils). A settlement that stays empty for 30 days is recorded as abandoned. The roster lists active settlements, and the inspector shows a person's home and a building's settlement.
+People keep a little personal space: movers who end up on top of one another are nudged apart, and anyone loitering in a building's doorway steps aside unless they are going in. Animals still pass through people. Once at least two households sleep near each other and five people live there, the cluster becomes a named settlement, drawn as a ring on the map. Its residents can dig a storage pit, store surplus food there and fetch it when hungry (stored food slowly spoils). A settlement that stays empty for 30 days is recorded as abandoned. Settlements under enough pressure choose leaders by vote, and the event feed tells the proposal, each vote count, the leader's chosen priority and how the office ended. The roster lists active settlements with their leader, trust and focus, and the inspector shows a person's home, a building's settlement and, for a leader, what they lead.
 
 The browser is only a window: the world runs on the host whether or not anyone is watching, and opening, closing or refreshing the page never pauses or resets it. Speed is a property of the world, not the page, so it stays at whatever was last set (check the highlighted speed button). At 1x the host runs one tick, one simulated minute, per real second; people walk about one tile (10 m) per simulated minute and animals 0.8 to 1.4. The host sends positions four times a second and the viewer slides each figure smoothly from where it is drawn to its new position over the time until the next tick. Figures walk in straight lines because that is how the simulation moves them: straight at their destination, with an A* route only when water blocks the direct line (the viewer follows those routes, since it draws every tick's position). At high speeds a figure that jumps more than 8 tiles between frames is placed rather than slid, so it never appears to cut across water.
 
@@ -205,12 +207,12 @@ Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`) require `Authorizati
 |---|---|
 | `GET /health` | Liveness |
 | `GET /ready` | World loaded, database reachable, persistence not failed |
-| `GET /metrics` | Prometheus text: tick rate, speed, dropped ticks, observers, checkpoint latency by backend, deliberation counters and tokens, settlements and stored food |
+| `GET /metrics` | Prometheus text: tick rate, speed, dropped ticks, observers, checkpoint latency by backend, deliberation counters and tokens, settlements, leaders and stored food |
 | `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, buildings, know-how and who can do it, intervention mode, durability, deliberation activity (`cognition`) |
 | `GET /v1/world/terrain`, `/entities`, `/entities/{id}` | Current authoritative state |
 | `GET /v1/world/events?after=&limit=` | Persisted history |
 | `GET /v1/world/chronicle` | Community memory: the world's most notable events |
-| `GET /v1/world/settlements` | Every settlement, abandoned ones included: centre, radius, homes, residents, stored food |
+| `GET /v1/world/settlements` | Every settlement, abandoned ones included: centre, radius, homes, residents, stored food, pressure, leader's office and priority, pending vote |
 | `POST /v1/world/pause`, `resume`, `speed`, `step`, `checkpoint` | Clock controls |
 | `POST /v1/world/intervention-mode` `{"mode":"nature"}` | Raise the intervention mode (never lowered; marks the world influenced) |
 | `POST /v1/world/interventions` `{"act":"drought","days":10}` | Nature acts: `drought`, `bounty`, `spawn_resource`, `spawn_animals`; 409 in observer mode |

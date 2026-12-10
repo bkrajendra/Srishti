@@ -176,6 +176,38 @@ pub enum EventKind {
         name: String,
         reason: String,
     },
+    /// A respected resident asked the settlement to choose a leader; the vote follows.
+    LeadershipProposed {
+        settlement: u32,
+        name: String,
+        proposer: EntityId,
+        pressure: f32,
+        election_tick: u64,
+        reason: String,
+    },
+    /// Every adult resident voted; plurality won. All counts are kept.
+    LeaderElected {
+        settlement: u32,
+        name: String,
+        leader: EntityId,
+        voters: u32,
+        tally: Vec<crate::settlement::Tally>,
+    },
+    /// The office ended: term over, lost support, died, moved away or place abandoned.
+    LeadershipEnded {
+        settlement: u32,
+        name: String,
+        leader: EntityId,
+        reason: String,
+    },
+    /// The leader asked the settlement to focus on something.
+    PriorityChosen {
+        settlement: u32,
+        name: String,
+        leader: EntityId,
+        priority: crate::social::GoalKind,
+        text: String,
+    },
     /// An observer chose which model thinks for this person (None: the world default).
     ModelAssigned {
         entity: EntityId,
@@ -211,6 +243,10 @@ impl EventKind {
             EventKind::ModelAssigned { .. } => "model_assigned",
             EventKind::SettlementFounded { .. } => "settlement_founded",
             EventKind::SettlementAbandoned { .. } => "settlement_abandoned",
+            EventKind::LeadershipProposed { .. } => "leadership_proposed",
+            EventKind::LeaderElected { .. } => "leader_elected",
+            EventKind::LeadershipEnded { .. } => "leadership_ended",
+            EventKind::PriorityChosen { .. } => "priority_chosen",
         }
     }
 }

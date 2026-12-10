@@ -18,7 +18,25 @@ export const GOAL_NAMES: Record<GoalKind, string> = {
   explore: "explore",
 };
 
+/** A goal as a whole settlement's focus. */
+export const PRIORITY_NAMES: Record<GoalKind, string> = {
+  provide_family: "filling the stores",
+  master_craft: "getting better at crafts",
+  build_shelter: "building homes",
+  teach_others: "teaching skills",
+  be_with_people: "time together",
+  explore: "ranging further",
+};
+
+const ENDED: Record<string, string> = {
+  "term ended": "came to the end of their term",
+  "lost support": "lost the trust of the people",
+  died: "died in office",
+  "moved away": "moved away",
+};
+
 export const TRIGGER_NAMES: Record<Trigger, string> = {
+  lead: "newly chosen to lead",
   bereaved: "grieving",
   quarrel: "after a quarrel",
   discovered: "after a discovery",
@@ -142,6 +160,19 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return `${e.residents} people living around ${e.structures} buildings are now known as ${e.name}`;
     case "settlement_abandoned":
       return `${e.name} ${e.reason}`;
+    case "leadership_proposed":
+      return `${who(e.proposer)} asked ${e.name} to choose a leader, because ${e.reason}`;
+    case "leader_elected": {
+      const votes = [...e.tally]
+        .sort((a, b) => b.votes - a.votes)
+        .map((t) => `${who(t.candidate)} ${t.votes}`)
+        .join(", ");
+      return `${e.name} chose ${who(e.leader)} to lead (${votes} of ${e.voters} votes)`;
+    }
+    case "leadership_ended":
+      return `${who(e.leader)}, leader of ${e.name}, ${ENDED[e.reason] ?? e.reason}`;
+    case "priority_chosen":
+      return `${who(e.leader)} asked ${e.name} to focus on ${PRIORITY_NAMES[e.priority]}: “${e.text}”`;
     case "model_assigned":
       return `${who(e.entity)} now thinks with ${e.model ?? "the world default"}`;
   }
@@ -153,7 +184,8 @@ export function isNotable(e: HistoryEvent): boolean {
   if (e.kind === "discovered") return e.first_in_world;
   if (e.kind === "quarrelled" || e.kind === "shared" || e.kind === "goal_adopted") return false;
   // A considered choice after a death, a quarrel or a discovery is part of the story.
-  if (e.kind === "deliberated") return e.accepted && e.trigger !== "reconsider";
+  // A leader's choice is told by priority_chosen.
+  if (e.kind === "deliberated") return e.accepted && e.trigger !== "reconsider" && e.trigger !== "lead";
   if (e.kind === "model_assigned") return false;
   return e.kind !== "resource_depleted" && e.kind !== "resource_replenished";
 }

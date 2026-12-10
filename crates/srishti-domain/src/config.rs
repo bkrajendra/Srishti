@@ -28,6 +28,46 @@ pub struct WorldConfig {
     pub gestation_days: u32,
     /// Which observer interventions are allowed. Only ever raised, never lowered.
     pub intervention_mode: crate::agent::InterventionMode,
+    /// When and how settlements choose leaders (M4b).
+    pub governance: GovernanceConfig,
+}
+
+/// Thresholds for leadership (spec 14.1). Leadership is never scripted: these only say how
+/// much pressure and support it takes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GovernanceConfig {
+    /// Residents a settlement needs before anyone proposes a leader.
+    pub min_residents: u32,
+    /// Coordination pressure (0..=1) at which someone proposes a leader.
+    pub pressure_threshold: f32,
+    /// Days between the proposal and the vote.
+    pub campaign_days: u32,
+    /// Days to wait after a proposal or an office ends before the next proposal.
+    pub cooldown_days: u32,
+    /// Length of a term.
+    pub term_days: u32,
+    /// Mean trust below which the leader loses support...
+    pub acceptance_floor: f32,
+    /// ...if it stays there this many days.
+    pub acceptance_grace_days: u32,
+    /// Residents who trust the leader at least this much lean towards the priority.
+    pub follow_trust: f32,
+}
+
+impl Default for GovernanceConfig {
+    fn default() -> Self {
+        Self {
+            min_residents: 8,
+            pressure_threshold: 0.35,
+            campaign_days: 3,
+            cooldown_days: 60,
+            term_days: 730,
+            acceptance_floor: 0.3,
+            acceptance_grace_days: 10,
+            follow_trust: 0.45,
+        }
+    }
 }
 
 impl Default for WorldConfig {
@@ -48,6 +88,7 @@ impl Default for WorldConfig {
             max_animals: 80,
             gestation_days: 270,
             intervention_mode: crate::agent::InterventionMode::Observer,
+            governance: GovernanceConfig::default(),
         }
     }
 }
@@ -70,6 +111,10 @@ pub enum ConfigError {
     Gestation,
     #[error("tile_size_m must be positive")]
     TileSize,
+    #[error(
+        "governance: min_residents >= 2, pressure and trust within 0..=1, campaign 1..=30, term 30..=3650 days"
+    )]
+    Governance,
 }
 
 impl WorldConfig {
@@ -98,6 +143,19 @@ impl WorldConfig {
         }
         if self.tile_size_m.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return Err(ConfigError::TileSize);
+        }
+        let g = &self.governance;
+        let unit = |v: f32| (0.0..=1.0).contains(&v);
+        if g.min_residents < 2
+            || !unit(g.pressure_threshold)
+            || !unit(g.acceptance_floor)
+            || !unit(g.follow_trust)
+            || !(1..=30).contains(&g.campaign_days)
+            || !(30..=3650).contains(&g.term_days)
+            || g.cooldown_days > 3650
+            || g.acceptance_grace_days > 365
+        {
+            return Err(ConfigError::Governance);
         }
         Ok(())
     }

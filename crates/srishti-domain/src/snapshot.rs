@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{config::WorldConfig, entity::EntityRecord, terrain::TerrainGrid};
 
 /// Bump on any incompatible change to [`WorldSnapshot`]; add a migration in the loader.
-pub const SNAPSHOT_SCHEMA_VERSION: u32 = 5;
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 6;
 
 /// Oldest snapshot schema the loader can upgrade.
 pub const MIN_SNAPSHOT_SCHEMA_VERSION: u32 = 1;

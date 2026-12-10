@@ -97,6 +97,7 @@ fn build_schedule() -> Schedule {
                 social::daily,
                 social::weather_structures,
                 settlement::stocktake,
+                governance::govern,
                 index::build_index, // 4. perception
                 human_ai::decide,   // 5. decisions
                 animal_ai::decide,
@@ -340,7 +341,28 @@ impl Simulation {
     }
 
     pub fn drain_events(&mut self) -> Vec<HistoryEvent> {
-        std::mem::take(&mut self.world.resource_mut::<EventLog>().pending)
+        let pending = std::mem::take(&mut self.world.resource_mut::<EventLog>().pending);
+        // Events recorded between ticks (interventions, a leader's priority) would otherwise
+        // be drained before the end-of-tick digest sees them. They carry no memories, so
+        // only the chronicle needs catching up.
+        let next = self.world.resource::<EventLog>().next_seq;
+        let mut chronicle = self.world.resource_mut::<Chronicle>();
+        let cursor = chronicle.cursor;
+        for e in pending.iter().filter(|e| e.seq >= cursor) {
+            if matches!(
+                e.kind,
+                EventKind::Intervened { .. }
+                    | EventKind::InterventionModeChanged { .. }
+                    | EventKind::PriorityChosen { .. }
+            ) {
+                chronicle.entries.push(e.clone());
+                if chronicle.entries.len() > systems::social::CHRONICLE_CAPACITY {
+                    chronicle.entries.remove(1);
+                }
+            }
+        }
+        chronicle.cursor = chronicle.cursor.max(next);
+        pending
     }
 
     /// All entities in ascending id order.

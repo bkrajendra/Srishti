@@ -48,7 +48,48 @@ fn answer(goal: GoalKind, target: Option<&PersonBrief>, why: String) -> String {
     .to_string()
 }
 
+/// A leader names what the settlement lacks most: food, roofs, shared skill, or practice.
+fn lead(ctx: &AgentContext) -> String {
+    let can = |g| ctx.allowed_goals.contains(&g);
+    let Some(s) = &ctx.leads else {
+        return answer(GoalKind::ProvideFamily, None, "We must eat first.".into());
+    };
+    let (goal, why) = if s.stored_food < s.residents * 2 && can(GoalKind::ProvideFamily) {
+        (
+            GoalKind::ProvideFamily,
+            format!(
+                "{} has too little put by. Fill the stores before anything else.",
+                s.name
+            ),
+        )
+    } else if (s.residents > s.beds || s.unfinished > 0) && can(GoalKind::BuildShelter) {
+        (
+            GoalKind::BuildShelter,
+            format!(
+                "Too many of us sleep without a roof. {} needs more homes.",
+                s.name
+            ),
+        )
+    } else if s.could_learn * 3 >= s.residents && can(GoalKind::TeachOthers) {
+        (
+            GoalKind::TeachOthers,
+            "Many here still lack skills others have. Those who know should teach.".into(),
+        )
+    } else if can(GoalKind::MasterCraft) {
+        (
+            GoalKind::MasterCraft,
+            "We have food and roofs. Now our hands should get better at the work.".into(),
+        )
+    } else {
+        (ctx.allowed_goals[0], "This is what we need most.".into())
+    };
+    answer(goal, None, why)
+}
+
 fn decide(trigger: Trigger, ctx: &AgentContext) -> String {
+    if trigger == Trigger::Lead {
+        return lead(ctx);
+    }
     let can = |g| ctx.allowed_goals.contains(&g);
     let p = &ctx.personality;
     if trigger == Trigger::Bereaved

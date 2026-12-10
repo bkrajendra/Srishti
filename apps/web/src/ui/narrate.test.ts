@@ -81,3 +81,31 @@ describe("settlement narration", () => {
     expect(narrate(a, () => "")).toBe("Sarghar left empty");
   });
 });
+
+describe("governance narration", () => {
+  const who = (id: number) => ["", "Udde", "Kani", "Deni"][id] ?? "?";
+  it("tells the proposal, the vote with every count, the priority and the end", () => {
+    const p = { seq: 1, tick: 1, kind: "leadership_proposed", settlement: 1, name: "Sarghar", proposer: 1, pressure: 0.4, election_tick: 9, reason: "food runs short" } as const;
+    expect(narrate(p, who)).toBe("Udde asked Sarghar to choose a leader, because food runs short");
+    const v: HistoryEvent = {
+      seq: 2,
+      tick: 9,
+      kind: "leader_elected",
+      settlement: 1,
+      name: "Sarghar",
+      leader: 2,
+      voters: 9,
+      tally: [
+        { candidate: 1, votes: 3 },
+        { candidate: 2, votes: 4 },
+        { candidate: 3, votes: 2 },
+      ],
+    };
+    expect(narrate(v, who)).toBe("Sarghar chose Kani to lead (Kani 4, Udde 3, Deni 2 of 9 votes)");
+    expect(isNotable(v)).toBe(true);
+    const c = { seq: 3, tick: 10, kind: "priority_chosen", settlement: 1, name: "Sarghar", leader: 2, priority: "build_shelter", text: "We need roofs." } as const;
+    expect(narrate(c, who)).toBe("Kani asked Sarghar to focus on building homes: “We need roofs.”");
+    const e = { seq: 4, tick: 99, kind: "leadership_ended", settlement: 1, name: "Sarghar", leader: 2, reason: "lost support" } as const;
+    expect(narrate(e, who)).toBe("Kani, leader of Sarghar, lost the trust of the people");
+  });
+});

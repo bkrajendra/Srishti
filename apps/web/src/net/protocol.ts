@@ -130,7 +130,7 @@ export interface Goal {
   target?: EntityId;
 }
 
-export type Trigger = "bereaved" | "quarrel" | "discovered" | "reconsider";
+export type Trigger = "lead" | "bereaved" | "quarrel" | "discovered" | "reconsider";
 
 /** The latest deliberation, accepted or not. */
 export interface Thought {
@@ -329,6 +329,19 @@ export interface SettlementSummary {
   structures: number;
   stored_food: number;
   founded_tick: number;
+  /** Coordination pressure, 0..1. */
+  pressure?: number;
+  leader?: EntityId;
+  /** Residents' mean trust in the leader. */
+  acceptance?: number;
+  priority?: GoalKind;
+  /** Tick an announced election will be held. */
+  election_tick?: number;
+}
+
+export interface Tally {
+  candidate: EntityId;
+  votes: number;
 }
 
 export type Intervention =
@@ -404,7 +417,11 @@ export type EventKind =
     }
   | { kind: "model_assigned"; entity: EntityId; model?: string }
   | { kind: "settlement_founded"; settlement: number; name: string; x: number; y: number; residents: number; structures: number }
-  | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string };
+  | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string }
+  | { kind: "leadership_proposed"; settlement: number; name: string; proposer: EntityId; pressure: number; election_tick: number; reason: string }
+  | { kind: "leader_elected"; settlement: number; name: string; leader: EntityId; voters: number; tally: Tally[] }
+  | { kind: "leadership_ended"; settlement: number; name: string; leader: EntityId; reason: string }
+  | { kind: "priority_chosen"; settlement: number; name: string; leader: EntityId; priority: GoalKind; text: string };
 
 export type HistoryEvent = { seq: number; tick: number } & EventKind;
 

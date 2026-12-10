@@ -54,6 +54,7 @@ pub fn decide(
     nav: Res<Nav>,
     index: Res<Index>,
     recipes: Res<Recipes>,
+    settlements: Res<Settlements>,
     mut rng: ResMut<SimRng>,
     mut q: Query<Me, Without<Dead>>,
 ) {
@@ -144,9 +145,20 @@ pub fn decide(
         let mut best: Option<(f32, Plan)> = None;
         let (cur_kind, cur_target) = (me.act.0.kind, me.act.0.target);
         let goal = me.social.0.goal.as_ref().map(|g| g.kind);
+        let priority = super::governance::followed_priority(
+            &settlements.0,
+            id,
+            me.social.0.home,
+            &me.relations.0,
+            config.0.governance.follow_trust,
+        );
         let mut consider = |score: f32, plan: Plan, rng: &mut SimRng| {
-            // A medium-term goal tips the balance towards matching work, never over survival.
-            let score = score + super::social::goal_bonus(goal, plan.kind) * leisure;
+            // A medium-term goal tips the balance towards matching work, never over survival;
+            // so, more gently, does the priority of a leader they trust.
+            let score = score
+                + (super::social::goal_bonus(goal, plan.kind)
+                    + super::social::priority_bonus(priority, plan.kind))
+                    * leisure;
             // Hysteresis: carrying on with the current activity is slightly preferred.
             let keep = if plan.kind == cur_kind && plan.target == cur_target && cur_kind != K::Idle
             {

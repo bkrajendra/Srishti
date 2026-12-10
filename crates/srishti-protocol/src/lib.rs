@@ -138,6 +138,19 @@ pub struct SettlementSummary {
     pub structures: u32,
     pub stored_food: u32,
     pub founded_tick: u64,
+    /// Coordination pressure, 0..=1.
+    #[serde(default)]
+    pub pressure: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader: Option<srishti_domain::EntityId>,
+    /// Residents' mean trust in the leader.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acceptance: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub priority: Option<srishti_domain::GoalKind>,
+    /// Tick an announced election will be held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub election_tick: Option<u64>,
 }
 
 /// Compact mobile-entity state for frames.

@@ -5,7 +5,7 @@ use serde::Deserialize;
 use srishti_domain::{AgentContext, DeliberationRequest, EntityId, GoalKind, Proposal, Trigger};
 
 /// Bump when the prompt changes in a way that could change answers.
-pub const PROMPT_VERSION: u32 = 1;
+pub const PROMPT_VERSION: u32 = 2;
 /// Largest reply accepted before parsing.
 const MAX_REPLY_BYTES: usize = 8 * 1024;
 
@@ -45,8 +45,24 @@ Schema version {}.",
     )
 }
 
+/// What a goal asks of everyone when a leader makes it the settlement's priority.
+fn priority_meaning(g: GoalKind) -> &'static str {
+    match g {
+        GoalKind::ProvideFamily => "everyone gathers and hunts and fills the stores",
+        GoalKind::MasterCraft => "everyone practises making tools and bricks",
+        GoalKind::BuildShelter => "everyone helps build and repair homes",
+        GoalKind::TeachOthers => "those who know a skill teach those who do not",
+        GoalKind::BeWithPeople => "people spend time together",
+        GoalKind::Explore => "people range further afield",
+    }
+}
+
 fn trigger_text(t: Trigger) -> &'static str {
     match t {
+        Trigger::Lead => {
+            "Your people have just chosen you to lead them. Choose the one thing the whole \
+settlement should focus on now (see leads in the context); target must be null."
+        }
         Trigger::Bereaved => "Someone close to you has just died.",
         Trigger::Quarrel => "You have just quarrelled with someone.",
         Trigger::Discovered => "You have just made something work for the first time.",
@@ -59,7 +75,14 @@ pub fn user_prompt(r: &DeliberationRequest) -> String {
         .context
         .allowed_goals
         .iter()
-        .map(|g| format!("- {}: {}", goal_name(*g), goal_meaning(*g)))
+        .map(|g| {
+            let meaning = if r.trigger == Trigger::Lead {
+                priority_meaning(*g)
+            } else {
+                goal_meaning(*g)
+            };
+            format!("- {}: {}", goal_name(*g), meaning)
+        })
         .collect();
     let context = serde_json::to_string(&r.context).unwrap_or_else(|_| "{}".into());
     format!(

@@ -9,6 +9,7 @@ pub mod craft_ai;
 pub mod crowd;
 pub mod death;
 pub mod environment;
+pub mod governance;
 pub mod human_ai;
 pub mod index;
 pub mod life;

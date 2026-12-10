@@ -185,6 +185,16 @@ async fn metrics(State(s): State<AppState>) -> impl IntoResponse {
         st.population.settlements.len().to_string(),
     );
     gauge(
+        "srishti_leaders",
+        "Settlements with a recognised leader",
+        st.population
+            .settlements
+            .iter()
+            .filter(|s| s.leader.is_some())
+            .count()
+            .to_string(),
+    );
+    gauge(
         "srishti_stored_food",
         "Food units in shared stores",
         st.population.stored_food.to_string(),

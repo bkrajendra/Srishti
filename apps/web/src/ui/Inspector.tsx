@@ -5,7 +5,7 @@ import { useUi } from "../state/store";
 import { controller } from "../world3d/controller";
 import { ageYears, lifeStage, pct } from "./format";
 import { Mind } from "./Mind";
-import { GOAL_NAMES, ROLE_NAMES, recall, recipeName } from "./narrate";
+import { GOAL_NAMES, PRIORITY_NAMES, ROLE_NAMES, recall, recipeName } from "./narrate";
 
 /** Details for the selected entity, fetched on demand from the host. */
 export function Inspector() {
@@ -186,6 +186,7 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
           rows={[
             ...family,
             ["Home", h.social?.home !== undefined ? `${controller.describe(h.social.home)}${homeIn(h.social.home, status)}` : "sleeps wherever night falls"],
+            ...leads(id, status),
             ["Carrying", items.length ? items.join(", ") : "nothing"],
             ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts`],
           ]}
@@ -254,6 +255,13 @@ function settlementOf(id: EntityId, status: WorldStatus): string | undefined {
   const p = controller.positionOf(id);
   if (!p) return undefined;
   return status.population.settlements?.find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= s.radius + 1)?.name;
+}
+
+function leads(id: EntityId, status: WorldStatus): [string, string][] {
+  const s = status.population.settlements?.find((s) => s.leader === id);
+  if (!s) return [];
+  const focus = s.priority ? `; asked for ${PRIORITY_NAMES[s.priority]}` : "";
+  return [["Leads", `${s.name}, trusted ${Math.round((s.acceptance ?? 0) * 100)}%${focus}`]];
 }
 
 function homeIn(id: EntityId, status: WorldStatus): string {
