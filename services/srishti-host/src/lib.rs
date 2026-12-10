@@ -136,6 +136,7 @@ pub struct RunningHost {
 }
 
 pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::Result<RunningHost> {
+    cfg.validate_serving()?;
     let (repo, world, sim, owner) = load(cfg, requested_world).await?;
     let backend = repo.backend();
     tracing::info!(world = %world.id, name = %world.name, tick = sim.tick(), backend = backend.as_str(), owner = %owner, "world restored");

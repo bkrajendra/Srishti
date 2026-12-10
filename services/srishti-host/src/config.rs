@@ -121,6 +121,11 @@ impl HostConfig {
         if r.checkpoint_every_ticks == 0 || r.checkpoint_every_secs == 0 || r.lease_ttl_secs < 3 {
             bail!("checkpoint intervals must be positive and lease_ttl_secs at least 3");
         }
+        Ok(())
+    }
+
+    /// Checks that only matter when serving the API (`run`), not for offline commands.
+    pub fn validate_serving(&self) -> anyhow::Result<()> {
         if self.server.admin_token.is_none() && !self.server.bind.ip().is_loopback() {
             bail!(
                 "SRISHTI_ADMIN_TOKEN must be set when binding to a non-loopback address ({})",

@@ -68,7 +68,7 @@ Work is committed directly to `main`. "Done" means the exit test passes in CI.
 
 Exit: headless world runs many simulated days without corruption, with no browser; clock controls work; save/restore contract tests pass on both backends.
 
-Delivered as described. CI is green on GitHub (fmt, clippy, tests on SQLite and PostgreSQL). Not yet verified: the `Dockerfile` build (Docker Hub rate-limited in the dev container).
+Delivered as described. CI is green on GitHub (fmt, clippy, tests on SQLite and PostgreSQL). The `Dockerfile` builds and runs on Docker 29 (macOS): image about 70 MB, `/ready` 200, clean save on `docker stop`.
 
 ### M0b: Browser observer bootstrap (done, 2026-12-10)
 

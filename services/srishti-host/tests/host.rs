@@ -218,7 +218,9 @@ async fn advance_headlessly_and_persist() {
 fn non_loopback_bind_requires_token() {
     let mut cfg = HostConfig::default();
     cfg.server.bind = "0.0.0.0:8080".parse().unwrap();
-    assert!(cfg.validate().is_err());
-    cfg.server.admin_token = Some("t".into());
+    // Offline commands (init, advance, worlds) do not serve anything and need no token.
     assert!(cfg.validate().is_ok());
+    assert!(cfg.validate_serving().is_err());
+    cfg.server.admin_token = Some("t".into());
+    assert!(cfg.validate_serving().is_ok());
 }
