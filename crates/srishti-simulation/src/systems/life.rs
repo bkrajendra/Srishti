@@ -109,6 +109,7 @@ pub fn human_births(
                     speed: 0.6,
                     target: None,
                     idle_ticks: 0,
+                    path: Vec::new(),
                 }),
             ))
             .insert(human_bundle(state));
@@ -229,6 +230,7 @@ pub fn animal_births(
                         speed: s.speed(),
                         target: None,
                         idle_ticks: 0,
+                        path: Vec::new(),
                     }),
                     Mother(id.0),
                 ))

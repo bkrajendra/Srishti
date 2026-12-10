@@ -70,6 +70,16 @@ pub struct Activity(pub d::Activity);
 #[derive(Component, Debug, Clone)]
 pub struct Life(pub d::Life);
 
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Skills(pub d::Skills);
+
+/// What a person knows about each recipe, by recipe id.
+#[derive(Component, Debug, Clone, Default)]
+pub struct Mind(pub std::collections::BTreeMap<String, d::Knowledge>);
+
+#[derive(Component, Debug, Clone)]
+pub struct Structure(pub d::StructureState);
+
 /// Mother of an animal, for herd following. Humans keep parents in [`Relations`].
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Mother(pub EntityId);
@@ -155,6 +165,18 @@ pub struct Stats(pub d::WorldStats);
 #[derive(Resource, Debug, Default, Clone, Copy)]
 pub struct Influenced(pub bool);
 
+/// Recipe book loaded from data.
+#[derive(Resource)]
+pub struct Recipes(pub crate::recipes::Book);
+
+/// Walkable regions of the static terrain.
+#[derive(Resource)]
+pub struct Nav(pub crate::nav::Regions);
+
+/// Recipes anyone in this world has ever succeeded with.
+#[derive(Resource, Debug, Default, Clone)]
+pub struct Discoveries(pub BTreeSet<String>);
+
 /// Names of every human who ever lived, so new names never repeat.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Names(pub BTreeSet<String>);
@@ -199,25 +221,21 @@ pub struct Index {
     pub humans: Vec<Seen<Sex>>,
     pub animals: Vec<Seen<Species>>,
     pub resources: Vec<SeenResource>,
+    pub structures: Vec<SeenStructure>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SeenStructure {
+    pub id: EntityId,
+    pub entity: Entity,
+    pub pos: Position,
+    pub kind: String,
+    pub complete: bool,
+    /// Materials still to deliver, in a stable order.
+    pub missing: Vec<(ResourceKind, u32)>,
 }
 
 impl Index {
-    pub fn nearest_resource(
-        &self,
-        from: Position,
-        max: f32,
-        pred: impl Fn(&SeenResource) -> bool,
-    ) -> Option<SeenResource> {
-        nearest(
-            self.resources
-                .iter()
-                .filter(|r| pred(r))
-                .map(|r| (r.pos, *r)),
-            from,
-            max,
-        )
-    }
-
     pub fn nearest_animal(
         &self,
         from: Position,
@@ -244,42 +262,48 @@ impl Index {
         )
     }
 
-    /// Nearest matching resource that can be walked to in a straight line.
+    /// Nearest matching resource that can be reached on foot.
     pub fn nearest_reachable(
         &self,
-        terrain: &TerrainGrid,
+        nav: &crate::nav::Regions,
         from: Position,
         max: f32,
         pred: impl Fn(&SeenResource) -> bool,
     ) -> Option<SeenResource> {
-        let mut c: Vec<(f32, SeenResource)> = self
-            .resources
-            .iter()
-            .filter(|r| pred(r))
-            .map(|r| (r.pos.distance(from), *r))
-            .filter(|(d, _)| *d <= max)
-            .collect();
-        c.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.id.cmp(&b.1.id)));
-        c.into_iter()
-            .take(16)
-            .map(|(_, r)| r)
-            .find(|r| clear_line(terrain, from, r.pos))
+        nearest(
+            self.resources
+                .iter()
+                .filter(|r| pred(r) && nav.reachable(from, r.pos))
+                .map(|r| (r.pos, *r)),
+            from,
+            max,
+        )
     }
 
-    /// Like [`Self::nearest_reachable`], but falls back to the nearest match at any distance
-    /// when nothing is in a straight line (the agent then works its way around obstacles).
-    pub fn nearest_water(
+    /// Nearest reachable water within 60 tiles, if any.
+    pub fn nearest_water(&self, nav: &crate::nav::Regions, from: Position) -> Option<SeenResource> {
+        self.nearest_reachable(nav, from, 60.0, |r| r.kind == ResourceKind::Water)
+    }
+
+    pub fn structure_near(
         &self,
-        terrain: &TerrainGrid,
         from: Position,
-    ) -> Option<(SeenResource, bool)> {
-        let water = |r: &SeenResource| r.kind == ResourceKind::Water;
-        self.nearest_reachable(terrain, from, 60.0, water)
-            .map(|r| (r, true))
-            .or_else(|| {
-                self.nearest_resource(from, f32::MAX, water)
-                    .map(|r| (r, false))
-            })
+        max: f32,
+        pred: impl Fn(&SeenStructure) -> bool,
+    ) -> Option<&SeenStructure> {
+        nearest(
+            self.structures
+                .iter()
+                .filter(|s| pred(s))
+                .map(|s| (s.pos, s)),
+            from,
+            max,
+        )
+    }
+
+    /// Whether a finished building gives shelter at this spot.
+    pub fn sheltered(&self, at: Position) -> bool {
+        self.structure_near(at, 2.5, |s| s.complete).is_some()
     }
 
     pub fn human(&self, id: EntityId) -> Option<&Seen<Sex>> {
@@ -317,18 +341,6 @@ impl Index {
     }
 }
 
-/// True if every point on the straight line is walkable, ignoring the last tile before the
-/// target (so shoreline water counts as reachable).
-pub fn clear_line(terrain: &TerrainGrid, from: Position, to: Position) -> bool {
-    let d = from.distance(to);
-    let steps = (d / 0.5).ceil() as u32;
-    (1..steps).all(|i| {
-        let t = i as f32 / steps as f32;
-        let p = Position::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
-        p.distance(to) <= 1.0 || terrain.walkable(p.x, p.y)
-    })
-}
-
 /// Closest candidate within `max`; ties keep the earliest (lowest id), so results are stable.
 pub fn nearest<T: Copy>(
     items: impl Iterator<Item = (Position, T)>,
@@ -348,6 +360,8 @@ pub fn nearest<T: Copy>(
 /// Components of a human's inner state. Paired with [`Id`], [`Pos`], [`Human`] and [`Loco`].
 pub fn human_bundle(s: d::HumanState) -> impl Bundle {
     (
+        Skills(s.skills),
+        Mind(s.knowledge),
         Genome(s.genome),
         Personality(s.personality),
         Needs(s.needs),

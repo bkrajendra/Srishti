@@ -73,6 +73,8 @@ pub fn new_human_state(
             ..Default::default()
         },
         inventory: Inventory::default(),
+        skills: Default::default(),
+        knowledge: Default::default(),
         relations,
         activity: Activity::default(),
         life: Life {

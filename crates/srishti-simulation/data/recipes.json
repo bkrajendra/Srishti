@@ -1,0 +1,75 @@
+[
+  {
+    "id": "stone_tool",
+    "name": "Stone tool",
+    "skill": "toolmaking",
+    "inputs": {
+      "stone": 1,
+      "wood": 1
+    },
+    "output": {
+      "stone_tool": 1
+    },
+    "work_minutes": 45,
+    "base_success": 0.2,
+    "conditions": []
+  },
+  {
+    "id": "brick",
+    "name": "Sun-dried brick",
+    "skill": "brickmaking",
+    "inputs": {
+      "clay": 2
+    },
+    "output": {
+      "brick": 1
+    },
+    "work_minutes": 60,
+    "base_success": 0.25,
+    "conditions": [
+      "near_water",
+      "daylight"
+    ]
+  },
+  {
+    "id": "lean_to",
+    "name": "Lean-to shelter",
+    "skill": "building",
+    "inputs": {
+      "wood": 1,
+      "fibre": 1
+    },
+    "structure": {
+      "materials": {
+        "wood": 6,
+        "fibre": 4
+      },
+      "work_hours": 6,
+      "capacity": 4
+    },
+    "base_success": 0.5,
+    "conditions": []
+  },
+  {
+    "id": "brick_hut",
+    "name": "Brick hut",
+    "skill": "building",
+    "requires": [
+      "brick",
+      "lean_to"
+    ],
+    "inputs": {
+      "brick": 1
+    },
+    "structure": {
+      "materials": {
+        "brick": 12,
+        "wood": 4
+      },
+      "work_hours": 16,
+      "capacity": 6
+    },
+    "base_success": 0.6,
+    "conditions": []
+  }
+]

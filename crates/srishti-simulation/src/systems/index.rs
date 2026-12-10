@@ -8,12 +8,32 @@ pub fn build_index(
     humans: Query<(Entity, &Id, &Pos, &Human), Without<Dead>>,
     animals: Query<(Entity, &Id, &Pos, &Animal), Without<Dead>>,
     resources: Query<(Entity, &Id, &Pos, &ResourceNode)>,
+    structures: Query<(Entity, &Id, &Pos, &Structure)>,
 ) {
     let idx = &mut *index;
     idx.by_id.clear();
     idx.humans.clear();
     idx.animals.clear();
     idx.resources.clear();
+    idx.structures.clear();
+    for (e, id, p, st) in &structures {
+        idx.by_id.insert(id.0, e);
+        idx.structures.push(SeenStructure {
+            id: id.0,
+            entity: e,
+            pos: p.0,
+            kind: st.0.kind.clone(),
+            complete: st.0.complete,
+            missing: st
+                .0
+                .needed
+                .keys()
+                .map(|k| (*k, st.0.missing(*k)))
+                .filter(|(_, n)| *n > 0)
+                .collect(),
+        });
+    }
+    idx.structures.sort_unstable_by_key(|s| s.id);
     for (e, id, p, h) in &humans {
         idx.by_id.insert(id.0, e);
         idx.humans.push(Seen {

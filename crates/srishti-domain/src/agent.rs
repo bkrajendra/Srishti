@@ -132,6 +132,8 @@ impl Inventory {
             ResourceKind::Meat | ResourceKind::Clay => 2,
             ResourceKind::Wood | ResourceKind::Stone => 3,
             ResourceKind::Water => 1,
+            ResourceKind::Brick => 2,
+            ResourceKind::StoneTool => 1,
         }
     }
 
@@ -207,6 +209,12 @@ pub enum ActivityKind {
     Court,
     Follow,
     Graze,
+    /// Collect a material (wood, stone, clay, fibre).
+    Gather,
+    /// Work a recipe at the current spot.
+    Craft,
+    /// Deliver materials to, or work on, a building site.
+    Build,
 }
 
 /// What the agent is doing now and why. `reason` is a short, human-readable explanation.
@@ -219,6 +227,9 @@ pub struct Activity {
     /// Ticks of work remaining once at the target.
     pub timer: u32,
     pub reason: String,
+    /// Recipe being worked, for crafting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -252,6 +263,11 @@ pub struct Life {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HumanState {
+    #[serde(default)]
+    pub skills: Skills,
+    /// What this person knows about each recipe, by recipe id.
+    #[serde(default)]
+    pub knowledge: BTreeMap<String, Knowledge>,
     pub genome: Genome,
     pub personality: Personality,
     pub needs: Needs,
@@ -343,4 +359,128 @@ pub enum InterventionMode {
     Nature,
     /// Reserved: influence on agents (dreams, visions). Not implemented yet.
     Deity,
+}
+
+/// Proficiency from practice, 0..=1. Never set directly by cognition.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct Skills {
+    pub toolmaking: f32,
+    pub brickmaking: f32,
+    pub building: f32,
+}
+
+impl Skills {
+    pub fn get(&self, skill: Skill) -> f32 {
+        match skill {
+            Skill::Toolmaking => self.toolmaking,
+            Skill::Brickmaking => self.brickmaking,
+            Skill::Building => self.building,
+        }
+    }
+
+    pub fn get_mut(&mut self, skill: Skill) -> &mut f32 {
+        match skill {
+            Skill::Toolmaking => &mut self.toolmaking,
+            Skill::Brickmaking => &mut self.brickmaking,
+            Skill::Building => &mut self.building,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Skill {
+    Toolmaking,
+    Brickmaking,
+    Building,
+}
+
+/// Circumstances a recipe needs to succeed. Hidden until the person has succeeded or been taught.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Condition {
+    /// Water within a few tiles, to wet the material.
+    NearWater,
+    /// Done in daylight (for example sun drying).
+    Daylight,
+    /// Holding a stone tool.
+    Tool,
+}
+
+/// Evidence-based knowledge states (spec 8.2), in increasing order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KnowledgeState {
+    /// Has the materials in hand, or saw someone do it, and wonders if it works.
+    Hypothesised,
+    /// Was taught the method but has not succeeded yet.
+    Taught,
+    /// Succeeded at least once.
+    Discovered,
+    /// Succeeded three times.
+    Reproduced,
+    /// Ten successes and proficiency of at least 0.7.
+    Mastered,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Knowledge {
+    pub state: KnowledgeState,
+    pub attempts: u32,
+    pub successes: u32,
+    /// Conditions this person believes matter. May be incomplete after poor teaching.
+    #[serde(default)]
+    pub conditions: Vec<Condition>,
+    pub since_tick: u64,
+}
+
+impl Knowledge {
+    pub fn new(state: KnowledgeState, tick: u64) -> Self {
+        Self {
+            state,
+            attempts: 0,
+            successes: 0,
+            conditions: Vec::new(),
+            since_tick: tick,
+        }
+    }
+
+    /// True once the person has succeeded with their own hands.
+    pub fn proven(&self) -> bool {
+        self.state >= KnowledgeState::Discovered
+    }
+}
+
+/// A building site or finished building. Materials must be delivered before work counts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StructureState {
+    /// Recipe id, for example `lean_to`.
+    pub kind: String,
+    pub needed: BTreeMap<ResourceKind, u32>,
+    pub delivered: BTreeMap<ResourceKind, u32>,
+    /// Work done, 0..=1.
+    pub progress: f32,
+    /// Physical condition, 0..=1. Decay and maintenance arrive later.
+    pub condition: f32,
+    /// People it can shelter.
+    pub capacity: u32,
+    pub complete: bool,
+    pub founder: EntityId,
+    /// Everyone who delivered or worked, in order of first contribution.
+    #[serde(default)]
+    pub builders: Vec<EntityId>,
+}
+
+impl StructureState {
+    pub fn missing(&self, kind: ResourceKind) -> u32 {
+        self.needed
+            .get(&kind)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(self.delivered.get(&kind).copied().unwrap_or(0))
+    }
+
+    pub fn materials_complete(&self) -> bool {
+        self.needed.keys().all(|k| self.missing(*k) == 0)
+    }
 }

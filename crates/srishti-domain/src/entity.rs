@@ -79,6 +79,10 @@ pub enum ResourceKind {
     Fibre,
     /// From hunting. Spoils over a few days.
     Meat,
+    /// Crafted: sun-dried clay brick.
+    Brick,
+    /// Crafted: knapped stone tool. Improves gathering and hunting.
+    StoneTool,
 }
 
 impl ResourceKind {
@@ -116,6 +120,8 @@ pub enum Body {
         regen_per_day: f32,
         depleted: bool,
     },
+    /// A building site or finished building.
+    Structure(crate::agent::StructureState),
 }
 
 /// Persisted representation of a single entity. Optional parts mirror optional ECS components.
@@ -143,4 +149,7 @@ pub struct Locomotion {
     pub target: Option<Position>,
     /// Ticks to remain idle before choosing a new target.
     pub idle_ticks: u32,
+    /// Planned waypoints towards `target`, nearest first. Empty means walk straight.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<Position>,
 }

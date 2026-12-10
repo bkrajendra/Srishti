@@ -3,7 +3,11 @@ use srishti_domain::{ActivityKind as K, Position};
 
 use super::{chases, finish};
 use crate::components::*;
+use crate::nav::{find_path, walkable_line};
 use crate::rules::REACH;
+
+/// Search limit for one A* query, in expanded tiles.
+const PATH_BUDGET: usize = 6000;
 
 /// Phase 7: chase moving targets, then step towards the destination. Movement never enters
 /// water; a blocked step slides along one axis, and a blocked agent next to its target
@@ -11,12 +15,12 @@ use crate::rules::REACH;
 pub fn move_entities(
     clock: Res<Clock>,
     terrain: Res<Terrain>,
+    nav: Res<Nav>,
     index: Res<Index>,
     mut q: Query<(&mut Pos, &mut Loco, &mut Activity), Without<Dead>>,
 ) {
     for (mut pos, mut loco, mut act) in &mut q {
-        if act.0.kind == K::Sleep {
-            loco.0.target = None;
+        if act.0.kind == K::Sleep && loco.0.target.is_none() {
             continue;
         }
         if chases(act.0.kind)
@@ -41,14 +45,36 @@ pub fn move_entities(
         let Some(target) = loco.0.target else {
             continue;
         };
+        // Plan a route when the straight line is blocked. Chased targets move, so they are
+        // followed directly and re-planned only when blocked.
+        if loco.0.path.is_empty() && !walkable_line(&terrain.0, pos.0, target) {
+            match find_path(&terrain.0, &nav.0, pos.0, target, PATH_BUDGET) {
+                Some(p) => loco.0.path = p,
+                None => {
+                    loco.0.target = None;
+                    if !chases(act.0.kind) {
+                        finish(&mut act);
+                    }
+                    continue;
+                }
+            }
+        }
         // Speed is in tiles per simulated minute, so behaviour does not depend on tick length.
         let mut budget = loco.0.speed * clock.minutes_per_tick();
         while budget > 0.0 {
             let stride = budget.min(0.5);
             budget -= stride;
+            let waypoint = loco.0.path.first().copied();
+            let target = waypoint.unwrap_or(target);
             let d = pos.0.distance(target);
             if d <= stride && terrain.0.walkable(target.x, target.y) {
                 pos.0 = target;
+                if waypoint.is_some() {
+                    loco.0.path.remove(0);
+                    if !loco.0.path.is_empty() || loco.0.target != Some(target) {
+                        continue;
+                    }
+                }
                 loco.0.target = None;
                 break;
             }
@@ -66,6 +92,7 @@ pub fn move_entities(
                 Some(next) => pos.0 = next,
                 None => {
                     loco.0.target = None;
+                    loco.0.path.clear();
                     if d > REACH + 0.5 {
                         finish(&mut act);
                     }

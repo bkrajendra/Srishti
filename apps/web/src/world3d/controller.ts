@@ -70,7 +70,7 @@ export class WorldController {
             humans.push({ id: e.id, name: e.body.name });
             this.names.set(e.id, e.body.name);
           } else if (e.body.type === "animal") this.names.set(e.id, `${e.body.species} #${e.id}`);
-          else this.names.set(e.id, `${e.body.kind} #${e.id}`);
+          else this.names.set(e.id, `${e.body.kind.replace("_", " ")} #${e.id}`);
         }
         this.movers = new Set(m.entities.filter((e) => e.locomotion).map((e) => e.id));
         ui.setHumans(humans);
@@ -92,6 +92,8 @@ export class WorldController {
       case "event": {
         const e = m.event;
         if (e.kind === "born" && e.name) this.names.set(e.entity, e.name);
+        // Buildings are static and not in frames: fetch a snapshot to show new or finished ones.
+        if (e.kind === "structure_started" || e.kind === "structure_completed") this.requestResync();
         if (isNotable(e)) ui.pushEvent(e, narrate(e, (id) => this.describe(id)));
         break;
       }

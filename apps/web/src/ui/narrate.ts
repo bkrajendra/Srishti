@@ -1,5 +1,17 @@
 import type { DeathCause, HistoryEvent } from "../net/protocol";
 
+/** Readable names for recipe ids (the host's recipe book is the source of truth). */
+const RECIPES: Record<string, string> = {
+  stone_tool: "a stone tool",
+  brick: "sun-dried bricks",
+  lean_to: "a lean-to",
+  brick_hut: "a brick hut",
+};
+
+export function recipeName(id: string): string {
+  return RECIPES[id] ?? id.replaceAll("_", " ");
+}
+
 const CAUSE: Record<DeathCause, string> = {
   old_age: "of old age",
   starvation: "of hunger",
@@ -44,11 +56,24 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
     }
     case "intervention_mode_changed":
       return `Intervention mode raised from ${e.from} to ${e.to}; this world is now marked as influenced`;
+    case "discovered":
+      return e.first_in_world
+        ? `${e.name} worked out how to make ${recipeName(e.recipe)}, a first for this world`
+        : `${e.name} made ${recipeName(e.recipe)} for the first time`;
+    case "taught":
+      return `${who(e.teacher)} showed ${who(e.learner)} how to make ${recipeName(e.recipe)}${e.faithful ? "" : ", though not every detail"}`;
+    case "knowledge_lost":
+      return `Nobody left alive knows how to make ${recipeName(e.recipe)}`;
+    case "structure_started":
+      return `${who(e.founder)} started building ${recipeName(e.structure)}`;
+    case "structure_completed":
+      return `${recipeName(e.structure).replace(/^a /, "A ")} was finished by ${e.builders.map(who).join(", ")}`;
   }
 }
 
 /** Events worth a prominent notice; everything else is routine. */
 export function isNotable(e: HistoryEvent): boolean {
   if (e.kind === "born" || e.kind === "died") return e.name !== undefined;
+  if (e.kind === "discovered") return e.first_in_world;
   return e.kind !== "resource_depleted" && e.kind !== "resource_replenished";
 }

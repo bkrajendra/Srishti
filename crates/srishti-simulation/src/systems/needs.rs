@@ -67,7 +67,12 @@ pub fn update_humans(
         n.hunger += tick_rate(HUNGER_PER_DAY * size);
         n.social += tick_rate(SOCIAL_PER_DAY);
         if activity.0.kind == ActivityKind::Sleep {
-            n.fatigue -= tick_rate(SLEEP_RECOVERY_PER_DAY);
+            let roof = if index.sheltered(pos.0) {
+                SHELTER_SLEEP_BONUS
+            } else {
+                1.0
+            };
+            n.fatigue -= tick_rate(SLEEP_RECOVERY_PER_DAY * roof);
         } else {
             n.fatigue += tick_rate(FATIGUE_PER_DAY * if daylight { 1.0 } else { 1.3 });
         }
@@ -223,12 +228,13 @@ pub fn update_animals(
 /// Daily illness onset and recovery for humans.
 pub fn illness(
     clock: Res<Clock>,
+    index: Res<Index>,
     mut rng: ResMut<SimRng>,
-    mut q: Query<(Entity, &Id, &Human, &Genome, &Needs, &mut Vitals), Without<Dead>>,
+    mut q: Query<(Entity, &Id, &Pos, &Human, &Genome, &Needs, &mut Vitals), Without<Dead>>,
 ) {
     let order = super::sorted(q.iter().map(|(e, id, ..)| (e, id)));
     for e in order {
-        let Ok((_, id, human, genome, needs, mut vitals)) = q.get_mut(e) else {
+        let Ok((_, id, pos, human, genome, needs, mut vitals)) = q.get_mut(e) else {
             continue;
         };
         if !clock.daily_for(id.0) {
@@ -246,6 +252,10 @@ pub fn illness(
         }
         if matches!(stage, LifeStage::Infant | LifeStage::Elder) {
             p *= 2.0;
+        }
+        // Living beside a finished building means drier, warmer nights.
+        if index.structure_near(pos.0, 15.0, |s| s.complete).is_some() {
+            p *= SHELTER_ILLNESS_FACTOR;
         }
         if rng.0.random_bool(p.min(1.0)) {
             v.illness = rng.0.random_range(0.2..0.9);

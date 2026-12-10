@@ -4,15 +4,15 @@ use bevy_ecs::prelude::*;
 use rand::RngExt;
 use srishti_domain::{ActivityKind as K, Position, ResourceKind, Species};
 
-use super::{Plan, is_free, sorted};
+use super::{Plan, is_free, sorted, wander_target};
 use crate::components::*;
 use crate::rules::*;
-use crate::worldgen::random_walkable_near;
 
 #[allow(clippy::type_complexity)]
 pub fn decide(
     clock: Res<Clock>,
     terrain: Res<Terrain>,
+    nav: Res<Nav>,
     index: Res<Index>,
     mut rng: ResMut<SimRng>,
     mut q: Query<
@@ -63,7 +63,7 @@ pub fn decide(
             let goto = if terrain.0.walkable(away.x, away.y) {
                 Some(away)
             } else {
-                random_walkable_near(&terrain.0, &mut rng.0, pos, 8.0)
+                wander_target(&terrain.0, &nav.0, &mut rng.0, pos, 8.0)
             };
             if let Some(g) = goto {
                 Plan::new(K::Flee, "startled")
@@ -89,14 +89,11 @@ pub fn decide(
         let young = clock.age_years(animal.birth_tick) < rules.maturity_years;
         let thirsty = n.thirst > 0.7 || (n.thirst > 0.4 && n.thirst >= n.hunger);
         let plan = if thirsty {
-            match index.nearest_water(&terrain.0, pos) {
-                Some((w, true)) => Plan::new(K::Drink, "thirsty")
+            match index.nearest_water(&nav.0, pos) {
+                Some(w) => Plan::new(K::Drink, "thirsty")
                     .at(w.id, w.pos)
                     .work(clock.minutes(5)),
-                Some((w, false)) if rng.0.random_bool(0.5) => {
-                    Plan::new(K::Wander, "heading for water").to(w.pos)
-                }
-                _ => roam(&terrain, &mut rng, pos, 14.0, "searching for water"),
+                None => roam(&terrain, &nav, &mut rng, pos, 14.0, "searching for water"),
             }
         } else if s == Species::Wolf && n.hunger > 0.6 {
             let prey = index
@@ -115,16 +112,16 @@ pub fn decide(
                 });
             match prey {
                 Some((pid, ppos)) => Plan::new(K::Hunt, "hungry").at(pid, ppos),
-                None => roam(&terrain, &mut rng, pos, 14.0, "searching for prey"),
+                None => roam(&terrain, &nav, &mut rng, pos, 14.0, "searching for prey"),
             }
         } else if s.is_herbivore() && n.hunger > 0.3 {
-            match index.nearest_reachable(&terrain.0, pos, 25.0, |r| {
+            match index.nearest_reachable(&nav.0, pos, 25.0, |r| {
                 r.kind == ResourceKind::Fibre && r.quantity >= 1.0
             }) {
                 Some(f) => Plan::new(K::Graze, "hungry")
                     .at(f.id, f.pos)
                     .work(clock.minutes(10)),
-                None => roam(&terrain, &mut rng, pos, 12.0, "looking for pasture"),
+                None => roam(&terrain, &nav, &mut rng, pos, 12.0, "looking for pasture"),
             }
         } else if sleepy_time && n.fatigue > 0.3 {
             Plan::new(K::Sleep, "resting")
@@ -136,14 +133,21 @@ pub fn decide(
         } else if rng.0.random_bool(0.5) {
             Plan::new(K::Idle, "idle").work(clock.minutes(rng.0.random_range(10..40)))
         } else {
-            roam(&terrain, &mut rng, pos, 8.0, "roaming")
+            roam(&terrain, &nav, &mut rng, pos, 8.0, "roaming")
         };
         plan.adopt(tick, &mut act, &mut loco);
     }
 }
 
-fn roam(terrain: &Terrain, rng: &mut SimRng, pos: Position, radius: f32, why: &str) -> Plan {
-    match random_walkable_near(&terrain.0, &mut rng.0, pos, radius) {
+fn roam(
+    terrain: &Terrain,
+    nav: &Nav,
+    rng: &mut SimRng,
+    pos: Position,
+    radius: f32,
+    why: &str,
+) -> Plan {
+    match wander_target(&terrain.0, &nav.0, &mut rng.0, pos, radius) {
         Some(g) => Plan::new(K::Wander, why).to(g),
         None => Plan::new(K::Idle, why).work(10),
     }

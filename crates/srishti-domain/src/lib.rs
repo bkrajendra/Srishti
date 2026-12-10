@@ -12,9 +12,10 @@ pub mod terrain;
 pub mod time;
 
 pub use agent::{
-    Activity, ActivityKind, AnimalState, DeathCause, Emotions, Genome, HumanState, Intervention,
-    InterventionMode, Inventory, Life, LifeStage, LifeStats, Needs, Personality, Pregnancy,
-    Relations, Tie, Vitals,
+    Activity, ActivityKind, AnimalState, Condition, DeathCause, Emotions, Genome, HumanState,
+    Intervention, InterventionMode, Inventory, Knowledge, KnowledgeState, Life, LifeStage,
+    LifeStats, Needs, Personality, Pregnancy, Relations, Skill, Skills, StructureState, Tie,
+    Vitals,
 };
 pub use config::{ConfigError, WorldConfig};
 pub use entity::{Body, EntityId, EntityRecord, Locomotion, Position, ResourceKind, Sex, Species};
@@ -27,7 +28,7 @@ pub use terrain::{Terrain, TerrainGrid};
 pub use time::WorldTime;
 
 /// Version of the simulation rules. Bump when a rule change alters outcomes for the same seed.
-pub const SIM_VERSION: &str = "0.2.0";
+pub const SIM_VERSION: &str = "0.3.0";
 
 /// Stable identifier of a persisted world.
 pub type WorldId = String;

@@ -9,6 +9,8 @@
 
 mod components;
 mod genetics;
+pub mod nav;
+pub mod recipes;
 mod rules;
 mod systems;
 pub mod worldgen;
@@ -56,6 +58,14 @@ pub struct Census {
     pub pregnancies: u32,
     pub max_generation: u32,
     pub stats: WorldStats,
+    /// Finished buildings by kind.
+    pub structures: BTreeMap<String, u32>,
+    /// Building sites still under construction.
+    pub sites: u32,
+    /// Living people who can reliably do each recipe (discovered or better).
+    pub knowledge: BTreeMap<String, u32>,
+    /// Recipes known to at least one living person or ever discovered and not yet lost.
+    pub discoveries: Vec<String>,
 }
 
 pub struct Simulation {
@@ -105,6 +115,7 @@ struct Extras {
     stats: WorldStats,
     influenced: bool,
     names: std::collections::BTreeSet<String>,
+    discoveries: std::collections::BTreeSet<String>,
 }
 
 impl Simulation {
@@ -172,6 +183,7 @@ impl Simulation {
             stats: snapshot.stats,
             influenced: snapshot.influenced,
             names,
+            discoveries: snapshot.discoveries,
         };
         Self::assemble(
             snapshot.world_id,
@@ -214,6 +226,7 @@ impl Simulation {
         }
 
         let mut world = World::new();
+        world.insert_resource(Nav(nav::Regions::build(&terrain)));
         world.insert_resource(Clock {
             tick,
             ticks_per_day: config.ticks_per_day,
@@ -233,6 +246,8 @@ impl Simulation {
         world.insert_resource(Stats(extras.stats));
         world.insert_resource(Influenced(extras.influenced));
         world.insert_resource(Names(extras.names));
+        world.insert_resource(Discoveries(extras.discoveries));
+        world.insert_resource(Recipes(recipes::Book::load()));
         world.insert_resource(Index::default());
         for record in entities {
             spawn_record(&mut world, record)?;
@@ -307,8 +322,24 @@ impl Simulation {
             Option<&Life>,
             Option<&Animal>,
             Option<&ResourceNode>,
+            Option<&Structure>,
+            Option<&Mind>,
         )>();
-        for (h, life, a, r) in q.iter(&self.world) {
+        for (h, life, a, r, st, mind) in q.iter(&self.world) {
+            if let Some(st) = st {
+                if st.0.complete {
+                    *c.structures.entry(st.0.kind.clone()).or_default() += 1;
+                } else {
+                    c.sites += 1;
+                }
+            }
+            if let Some(m) = mind {
+                for (id, k) in &m.0 {
+                    if k.proven() {
+                        *c.knowledge.entry(id.clone()).or_default() += 1;
+                    }
+                }
+            }
             if let Some(h) = h {
                 c.humans += 1;
                 let stage = LifeStage::human(clock.age_years(h.birth_tick));
@@ -325,6 +356,13 @@ impl Simulation {
                 *c.resources.entry(enum_name(&r.kind)).or_default() += 1;
             }
         }
+        c.discoveries = self
+            .world
+            .resource::<Discoveries>()
+            .0
+            .iter()
+            .cloned()
+            .collect();
         c
     }
 
@@ -466,6 +504,7 @@ impl Simulation {
                                 speed: species.speed(),
                                 target: None,
                                 idle_ticks: 0,
+                                path: Vec::new(),
                             }),
                             human: None,
                             animal: Some(Box::new(state)),
@@ -500,6 +539,7 @@ impl Simulation {
             stats: self.world.resource::<Stats>().0.clone(),
             influenced: self.influenced(),
             names: self.world.resource::<Names>().0.clone(),
+            discoveries: self.world.resource::<Discoveries>().0.clone(),
         })
     }
 }
@@ -600,6 +640,9 @@ fn spawn_record(world: &mut World, r: EntityRecord) -> Result<(), SimError> {
                 depleted,
             });
         }
+        Body::Structure(state) => {
+            e.insert(Structure(state));
+        }
     }
     if let Some(l) = r.locomotion {
         e.insert(Loco(l));
@@ -625,6 +668,9 @@ struct Row {
     activity: Option<&'static Activity>,
     life: Option<&'static Life>,
     mother: Option<&'static Mother>,
+    structure: Option<&'static Structure>,
+    skills: Option<&'static Skills>,
+    mind: Option<&'static Mind>,
 }
 
 fn to_record(r: RowItem<'_, '_>) -> Option<EntityRecord> {
@@ -641,6 +687,8 @@ fn to_record(r: RowItem<'_, '_>) -> Option<EntityRecord> {
             relations: r.relations?.0.clone(),
             activity: r.activity?.0.clone(),
             life: r.life?.0.clone(),
+            skills: r.skills.map(|s| s.0).unwrap_or_default(),
+            knowledge: r.mind.map(|m| m.0.clone()).unwrap_or_default(),
         }));
         Body::Human {
             name: h.name.clone(),
@@ -660,6 +708,8 @@ fn to_record(r: RowItem<'_, '_>) -> Option<EntityRecord> {
             sex: a.sex,
             birth_tick: a.birth_tick,
         }
+    } else if let Some(st) = r.structure {
+        Body::Structure(st.0.clone())
     } else {
         let n = r.resource?;
         Body::Resource {

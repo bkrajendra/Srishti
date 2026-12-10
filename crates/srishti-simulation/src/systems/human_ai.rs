@@ -7,10 +7,9 @@ use bevy_ecs::query::QueryData;
 use rand::RngExt;
 use srishti_domain::{ActivityKind as K, EntityId, LifeStage, Position, ResourceKind, Sex};
 
-use super::{Plan, is_free, sorted};
+use super::{Plan, is_free, sorted, wander_target};
 use crate::components::*;
 use crate::rules::*;
-use crate::worldgen::random_walkable_near;
 
 /// Longest any activity runs before the agent reconsiders.
 pub const MAX_ACTIVITY_MINUTES: u32 = 240;
@@ -25,6 +24,7 @@ pub struct Me {
     personality: &'static Personality,
     needs: &'static Needs,
     inventory: &'static Inventory,
+    mind: &'static Mind,
     relations: &'static Relations,
     life: &'static Life,
     act: &'static mut Activity,
@@ -47,7 +47,9 @@ pub fn decide(
     clock: Res<Clock>,
     config: Res<Config>,
     terrain: Res<Terrain>,
+    nav: Res<Nav>,
     index: Res<Index>,
+    recipes: Res<Recipes>,
     mut rng: ResMut<SimRng>,
     mut q: Query<Me, Without<Dead>>,
 ) {
@@ -153,13 +155,17 @@ pub fn decide(
                 index.nearest_animal(pos, HUMAN_PERCEPTION, |a| a.kind.is_predator())
         {
             let (dx, dy) = (pos.x - wolf.pos.x, pos.y - wolf.pos.y);
-            let len = (dx * dx + dy * dy).sqrt().max(0.01);
-            let away = Position::new(pos.x + dx / len * 8.0, pos.y + dy / len * 8.0);
-            let goto = if terrain.0.walkable(away.x, away.y) {
-                Some(away)
-            } else {
-                random_walkable_near(&terrain.0, &mut rng.0, pos, 6.0)
-            };
+            let len = (dx * dx + dy * dy).sqrt();
+            let away =
+                (len > 0.1).then(|| Position::new(pos.x + dx / len * 8.0, pos.y + dy / len * 8.0));
+            // Run directly away when possible, otherwise anywhere that is further from the wolf.
+            let goto = away
+                .filter(|a| terrain.0.walkable(a.x, a.y) && nav.0.reachable(pos, *a))
+                .or_else(|| {
+                    (0..4)
+                        .filter_map(|_| wander_target(&terrain.0, &nav.0, &mut rng.0, pos, 8.0))
+                        .find(|g| g.distance(wolf.pos) > len + 2.0)
+                });
             if let Some(g) = goto {
                 consider(
                     n.safety * (1.3 - p.courage * 0.6) * 1.5,
@@ -171,19 +177,14 @@ pub fn decide(
 
         // Water. With none in sight, search for it.
         if n.thirst > 0.3 {
-            match index.nearest_water(&terrain.0, pos) {
-                Some((w, true)) => {
+            match index.nearest_water(&nav.0, pos) {
+                Some(w) => {
                     let plan = Plan::new(K::Drink, format!("thirsty ({:.0}%)", n.thirst * 100.0))
                         .at(w.id, w.pos);
                     consider(0.2 + n.thirst, plan, &mut rng);
                 }
-                other => {
-                    // No water in sight: alternate between heading for distant water and searching.
-                    let goto = match other {
-                        Some((w, _)) if rng.0.random_bool(0.5) => Some(w.pos),
-                        _ => random_walkable_near(&terrain.0, &mut rng.0, pos, 12.0),
-                    };
-                    if let Some(g) = goto {
+                None => {
+                    if let Some(g) = wander_target(&terrain.0, &nav.0, &mut rng.0, pos, 12.0) {
                         consider(
                             0.1 + n.thirst * 0.9,
                             Plan::new(K::Wander, "searching for water").to(g),
@@ -224,7 +225,7 @@ pub fn decide(
         } else {
             None
         };
-        let berries = index.nearest_reachable(&terrain.0, pos, 60.0, |r| {
+        let berries = index.nearest_reachable(&nav.0, pos, 60.0, |r| {
             r.kind == ResourceKind::Berries && r.quantity >= 1.0
         });
         if me.inventory.0.load() < capacity
@@ -258,7 +259,7 @@ pub fn decide(
         if berries.is_none()
             && food.is_none()
             && n.hunger > 0.4
-            && let Some(g) = random_walkable_near(&terrain.0, &mut rng.0, pos, 15.0)
+            && let Some(g) = wander_target(&terrain.0, &nav.0, &mut rng.0, pos, 15.0)
         {
             consider(
                 0.1 + n.hunger * 0.6,
@@ -294,13 +295,18 @@ pub fn decide(
             consider(score, plan, &mut rng);
         }
 
-        // Rest.
+        // Rest, under a roof when there is one nearby.
+        let shelter = index
+            .structure_near(pos, 15.0, |s| s.complete && nav.0.reachable(pos, s.pos))
+            .map(|s| s.pos);
         if !clock.is_daylight() && n.fatigue > 0.25 {
-            consider(
-                0.5 + n.fatigue,
-                Plan::new(K::Sleep, "night and tired"),
-                &mut rng,
-            );
+            let plan = match shelter {
+                Some(s) if s.distance(pos) > 1.5 => {
+                    Plan::new(K::Sleep, "night and tired, sleeping in shelter").to(s)
+                }
+                _ => Plan::new(K::Sleep, "night and tired"),
+            };
+            consider(0.5 + n.fatigue, plan, &mut rng);
         } else if n.fatigue > 0.8 {
             consider(n.fatigue, Plan::new(K::Sleep, "exhausted"), &mut rng);
         }
@@ -395,12 +401,34 @@ pub fn decide(
         } else {
             pos
         };
-        if let Some(g) = random_walkable_near(&terrain.0, &mut rng.0, anchor, 6.0) {
+        if let Some(g) = wander_target(&terrain.0, &nav.0, &mut rng.0, anchor, 6.0) {
             consider(
                 0.1 + 0.15 * p.curiosity,
                 Plan::new(K::Wander, "exploring nearby").to(g),
                 &mut rng,
             );
+        }
+        // Making things.
+        if age >= 12.0 {
+            let ctx = super::craft_ai::Ctx {
+                clock: &clock,
+                index: &index,
+                nav: &nav,
+                book: &recipes.0,
+                pos,
+                inv: &me.inventory.0,
+                mind: me.mind,
+                personality: p,
+                capacity,
+                leisure,
+                anchor: centre,
+                band: index.humans_within(pos, 35.0).count().max(1),
+            };
+            let mut options = Vec::new();
+            super::craft_ai::options(&ctx, &mut options);
+            for (score, plan) in options {
+                consider(score, plan, &mut rng);
+            }
         }
         let rest = clock.minutes(rng.0.random_range(20..60));
         consider(

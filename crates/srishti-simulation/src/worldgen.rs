@@ -79,6 +79,7 @@ pub fn generate(config: &WorldConfig) -> Generated {
                 speed: 1.0,
                 target: None,
                 idle_ticks: rng.random_range(0..30),
+                path: Vec::new(),
             }),
             human: Some(Box::new(state)),
             animal: None,
@@ -122,6 +123,7 @@ pub fn generate(config: &WorldConfig) -> Generated {
                 speed: species.speed(),
                 target: None,
                 idle_ticks: rng.random_range(0..30),
+                path: Vec::new(),
             }),
             human: None,
             animal: Some(Box::new(state)),
@@ -250,7 +252,7 @@ pub fn resource_params(kind: ResourceKind) -> (f32, f32) {
         ResourceKind::Wood => (50.0, 1.0),
         ResourceKind::Stone => (200.0, 0.0),
         ResourceKind::Clay => (100.0, 0.5),
-        ResourceKind::Meat => (10.0, 0.0),
+        ResourceKind::Meat | ResourceKind::Brick | ResourceKind::StoneTool => (10.0, 0.0),
     }
 }
 

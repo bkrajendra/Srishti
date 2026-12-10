@@ -51,6 +51,12 @@ await page.getByTestId("family").filter({ hasText: "Generation" }).waitFor();
 const pop = await page.getByTestId("population").textContent();
 if (!/adult/.test(pop)) fail(`population line lacks stages: ${pop}`);
 console.log("population:", pop.trim());
+
+// M2: skills and knowledge in the inspector, and the world's know-how in the roster.
+await page.getByTestId("knowledge").getByRole("meter", { name: "Toolmaking" }).waitFor();
+const know = await page.getByTestId("world-knowledge").textContent();
+if (!/Know-how:/.test(know) || !/Buildings:/.test(know)) fail(`world knowledge line missing: ${know}`);
+console.log("knowledge:", know.trim());
 await page.waitForTimeout(1500);
 if (shot) await page.screenshot({ path: shot });
 

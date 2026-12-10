@@ -83,6 +83,35 @@ pub enum EventKind {
     Intervened {
         intervention: Intervention,
     },
+    /// Someone succeeded with a recipe for the first time.
+    Discovered {
+        entity: EntityId,
+        name: String,
+        recipe: String,
+        /// Nobody in this world had done it before.
+        first_in_world: bool,
+    },
+    Taught {
+        teacher: EntityId,
+        learner: EntityId,
+        recipe: String,
+        /// False when the learner misunderstood part of the method.
+        faithful: bool,
+    },
+    /// The last living person who knew a recipe died.
+    KnowledgeLost {
+        recipe: String,
+    },
+    StructureStarted {
+        entity: EntityId,
+        structure: String,
+        founder: EntityId,
+    },
+    StructureCompleted {
+        entity: EntityId,
+        structure: String,
+        builders: Vec<EntityId>,
+    },
     InterventionModeChanged {
         from: InterventionMode,
         to: InterventionMode,
@@ -101,6 +130,11 @@ impl EventKind {
             EventKind::PairBonded { .. } => "pair_bonded",
             EventKind::Hunted { .. } => "hunted",
             EventKind::Intervened { .. } => "intervened",
+            EventKind::Discovered { .. } => "discovered",
+            EventKind::Taught { .. } => "taught",
+            EventKind::KnowledgeLost { .. } => "knowledge_lost",
+            EventKind::StructureStarted { .. } => "structure_started",
+            EventKind::StructureCompleted { .. } => "structure_completed",
             EventKind::InterventionModeChanged { .. } => "intervention_mode_changed",
         }
     }

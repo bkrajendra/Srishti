@@ -24,3 +24,19 @@ describe("narrate", () => {
     expect(isNotable({ seq: 4, tick: 1, kind: "resource_depleted", entity: 9, resource: "berries" })).toBe(false);
   });
 });
+
+describe("narrate making things", () => {
+  it("marks world-first discoveries as notable and names the recipe", () => {
+    const e: HistoryEvent = { seq: 5, tick: 1, kind: "discovered", entity: 0, name: "Asha", recipe: "brick", first_in_world: true };
+    expect(narrate(e, who)).toBe("Asha worked out how to make sun-dried bricks, a first for this world");
+    expect(isNotable(e)).toBe(true);
+    expect(isNotable({ ...e, first_in_world: false })).toBe(false);
+  });
+
+  it("describes teaching and finished buildings", () => {
+    const taught: HistoryEvent = { seq: 6, tick: 1, kind: "taught", teacher: 0, learner: 1, recipe: "stone_tool", faithful: false };
+    expect(narrate(taught, who)).toBe("Asha showed Devan how to make a stone tool, though not every detail");
+    const built: HistoryEvent = { seq: 7, tick: 1, kind: "structure_completed", entity: 9, structure: "lean_to", builders: [0, 2] };
+    expect(narrate(built, who)).toBe("A lean-to was finished by Asha, Mira");
+  });
+});

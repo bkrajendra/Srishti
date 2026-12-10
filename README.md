@@ -91,7 +91,7 @@ Control endpoints (`POST /v1/world/*`) require `Authorization: Bearer $SRISHTI_A
 | `GET /health` | Liveness |
 | `GET /ready` | World loaded, database reachable, persistence not failed |
 | `GET /metrics` | Prometheus text: tick rate, speed, dropped ticks, observers, checkpoint latency by backend |
-| `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, intervention mode, durability |
+| `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, buildings, know-how and who can do it, intervention mode, durability |
 | `GET /v1/world/terrain`, `/entities`, `/entities/{id}` | Current authoritative state |
 | `GET /v1/world/events?after=&limit=` | Persisted history |
 | `POST /v1/world/pause`, `resume`, `speed`, `step`, `checkpoint` | Clock controls |

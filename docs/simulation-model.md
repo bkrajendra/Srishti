@@ -23,10 +23,10 @@ Single-threaded `bevy_ecs` schedule, chained in this order (spec section 16.4). 
 | 3 | `needs::update_humans`, `update_animals`, `illness` | biology | Needs rise per simulated day, health damage and healing, infants nurse near their mother, emotions drift, meat spoils, old age |
 | 4 | `index::build_index` | perception | Sorted spatial index of living entities, so everyone sees the same world this tick |
 | 5 | `human_ai::decide`, `animal_ai::decide` | decisions | Humans: utility scores from needs and personality plus small noise, with hysteresis; survival outranks leisure. Animals: ordered instincts |
-| 6 | `movement::move_entities` | movement | Speed in tiles per simulated minute, sub-steps of 0.5 tile, axis sliding, never into water; chasers track moving targets |
-| 7 | `act::humans`, `act::animals` | work | Drink, forage, eat, hunt, feed, socialise, court, graze, wolf attacks |
+| 6 | `movement::move_entities` | movement | Speed in tiles per simulated minute, sub-steps of 0.5 tile, never into water. When the straight line is blocked, A* (`nav.rs`) plans waypoints; unreachable goals end the activity. Chasers track moving targets |
+| 7 | `act::humans`, `act::animals` | work | Drink, forage, eat, hunt, feed, socialise (and teach), court, gather, craft, build, graze, wolf attacks |
 | 8 | `life::human_births`, `grow`, `animal_births` | life cycle | Births when due, coming of age at 16, animal breeding within caps |
-| 9 | `death::resolve` | death | Legacy `died` event, stats, grief for ties and family, despawn |
+| 9 | `death::resolve` | death | Legacy `died` event, stats, grief for ties and family, despawn, `knowledge_lost` when the last person able to make something dies |
 
 Agents reconsider only when an activity ends, after 4 simulated hours, or when danger appears. Tunable constants live in `crates/srishti-simulation/src/rules.rs`.
 
@@ -37,8 +37,20 @@ Agents reconsider only when an activity ends, after 4 simulated hours, or when d
 - **Needs** (0 satisfied, 1 critical): hunger, thirst, fatigue, loneliness, danger. At 1, thirst and hunger damage health; illness damages health in proportion to severity.
 - **Life**: lifespan from the longevity gene (30 to 95 years); stages infant under 3, child under 12, adolescent under 16, adult under 55, then elder. Women are fertile 16 to 45, men 16 to 65; births at least two years apart; gestation 270 days by default.
 - **Relations**: mother, father, partner, children and directed ties (affinity, trust). Socialising builds ties; partners form through courtship once affinity passes 0.5.
-- **Inventory**: weight-limited (adult 12, child 5).
+- **Inventory**: weight-limited (adult 16, child 5). Materials leave 4 units of room for food unless food is already carried.
+- **Skills and knowledge** (M2): skills toolmaking, brickmaking and building (0 to 1) grow with practice. Knowledge per recipe is hypothesised, taught, discovered (first success), reproduced (3 successes) or mastered (10 and skill 0.7), with the conditions the person believes matter.
 - **Animals**: deer, rabbit and boar graze fibre, drink, sleep at night and flee wolves and people unless desperate; young follow their mother. Wolves hunt herbivores and attack lone people only when starving, and people fight back.
+
+## Making things (M2)
+
+Recipes live in `crates/srishti-simulation/data/recipes.json`. The engine decides outcomes; agents only choose what to try.
+
+- **Ideas.** Holding all inputs of an unknown recipe may make a person wonder about it (chance 0.1 + 0.3 x curiosity, after gathering or a rest). Watching a success within 4 tiles gives the idea with each condition revealed at 50 %.
+- **Attempts.** Success chance is base + 0.5 x skill (max 0.95) and zero if a hidden condition (`near_water`, `daylight`, `tool`) is unmet. Inputs are used up either way. The first success reveals the real conditions, after which the person deliberately meets them (walks to water, waits for daylight).
+- **Teaching.** While socialising, someone who has reproduced a recipe may teach it (0.25 x (0.5 + teacher empathy) x (0.5 + learner curiosity)). One time in four the learner misses a condition.
+- **Building.** A person who knows a building recipe founds a site near the band when nearby shelter holds fewer people than are around. Anyone nearby brings missing materials (gathering or making bricks as needed), then works on it once the bill is complete. Progress per tick depends on building skill; a poor session can undo 5 %. Everyone who helped gets credit when it is finished.
+- **Shelter.** Sleeping within 2.5 tiles of a finished building recovers fatigue 1.5 times faster; living within 15 tiles halves the daily illness chance. People go to a shelter within 15 tiles to sleep.
+- **Scores** for making things are multiplied by the leisure factor, so they never beat pressing hunger or thirst.
 
 ## Interventions
 

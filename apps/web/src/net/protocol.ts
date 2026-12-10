@@ -6,7 +6,8 @@ export const PROTOCOL_VERSION = 1;
 export type EntityId = number;
 export type Sex = "female" | "male";
 export type Species = "deer" | "rabbit" | "boar" | "wolf";
-export type ResourceKind = "water" | "berries" | "wood" | "stone" | "clay" | "fibre" | "meat";
+export type ResourceKind =
+  | "water" | "berries" | "wood" | "stone" | "clay" | "fibre" | "meat" | "brick" | "stone_tool";
 export type Terrain = "grass" | "forest" | "water" | "rock" | "clay" | "hill";
 
 export interface Position {
@@ -24,7 +25,34 @@ export type Body =
       capacity: number;
       regen_per_day: number;
       depleted: boolean;
-    };
+    }
+  | ({ type: "structure" } & StructureState);
+
+/** A building site or finished building. `kind` is a recipe id such as `lean_to`. */
+export interface StructureState {
+  kind: string;
+  needed: Partial<Record<ResourceKind, number>>;
+  delivered: Partial<Record<ResourceKind, number>>;
+  progress: number;
+  condition: number;
+  capacity: number;
+  complete: boolean;
+  founder: EntityId;
+  builders: EntityId[];
+}
+
+export type Skill = "toolmaking" | "brickmaking" | "building";
+export type Skills = Record<Skill, number>;
+export type KnowledgeState = "hypothesised" | "taught" | "discovered" | "reproduced" | "mastered";
+export type Condition = "near_water" | "daylight" | "tool";
+
+export interface Knowledge {
+  state: KnowledgeState;
+  attempts: number;
+  successes: number;
+  conditions: Condition[];
+  since_tick: number;
+}
 
 export interface Locomotion {
   speed: number;
@@ -83,7 +111,8 @@ export interface Relations {
 
 export type ActivityKind =
   | "idle" | "wander" | "drink" | "forage" | "eat" | "sleep" | "flee"
-  | "socialise" | "hunt" | "feed" | "court" | "follow" | "graze";
+  | "socialise" | "hunt" | "feed" | "court" | "follow" | "graze"
+  | "gather" | "craft" | "build";
 
 export interface Activity {
   kind: ActivityKind;
@@ -91,6 +120,7 @@ export interface Activity {
   since_tick: number;
   timer: number;
   reason: string;
+  recipe?: string;
 }
 
 export interface Life {
@@ -111,6 +141,8 @@ export interface HumanState {
   relations: Relations;
   activity: Activity;
   life: Life;
+  skills?: Skills;
+  knowledge?: Record<string, Knowledge>;
 }
 
 export interface AnimalState {
@@ -190,6 +222,10 @@ export interface Population {
     animal_deaths: number;
     deaths_by_cause: Partial<Record<DeathCause, number>>;
   };
+  structures?: Record<string, number>;
+  sites?: number;
+  knowledge?: Record<string, number>;
+  discoveries?: string[];
 }
 
 export type Intervention =
@@ -238,7 +274,12 @@ export type EventKind =
   | { kind: "pair_bonded"; a: EntityId; b: EntityId }
   | { kind: "hunted"; hunter: EntityId; prey: EntityId; species: Species; success: boolean }
   | { kind: "intervened"; intervention: Intervention }
-  | { kind: "intervention_mode_changed"; from: InterventionMode; to: InterventionMode };
+  | { kind: "intervention_mode_changed"; from: InterventionMode; to: InterventionMode }
+  | { kind: "discovered"; entity: EntityId; name: string; recipe: string; first_in_world: boolean }
+  | { kind: "taught"; teacher: EntityId; learner: EntityId; recipe: string; faithful: boolean }
+  | { kind: "knowledge_lost"; recipe: string }
+  | { kind: "structure_started"; entity: EntityId; structure: string; founder: EntityId }
+  | { kind: "structure_completed"; entity: EntityId; structure: string; builders: EntityId[] };
 
 export type HistoryEvent = { seq: number; tick: number } & EventKind;
 

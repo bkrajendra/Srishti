@@ -22,6 +22,8 @@ pub fn resolve(
         Option<&Life>,
     )>,
     mut living: Query<(&mut Relations, &mut Emotions), (With<Human>, Without<Dead>)>,
+    minds: Query<(Option<&Dead>, &Mind)>,
+    mut discoveries: ResMut<Discoveries>,
 ) {
     let mut rows: Vec<_> = dead.iter().collect();
     if rows.is_empty() {
@@ -61,6 +63,23 @@ pub fn resolve(
         }
         *stats.0.deaths_by_cause.entry(cause.0).or_default() += 1;
         commands.entity(entity).despawn();
+    }
+    // A craft dies with the last person who could do it.
+    if !gone.is_empty() {
+        let lost: Vec<String> = discoveries
+            .0
+            .iter()
+            .filter(|r| {
+                !minds
+                    .iter()
+                    .any(|(dead, m)| dead.is_none() && m.0.get(*r).is_some_and(|k| k.proven()))
+            })
+            .cloned()
+            .collect();
+        for recipe in lost {
+            discoveries.0.remove(&recipe);
+            log.record(clock.tick, EventKind::KnowledgeLost { recipe });
+        }
     }
     for (mut rel, mut emo) in &mut living {
         for g in &gone {

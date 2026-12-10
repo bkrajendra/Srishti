@@ -4,6 +4,8 @@
 
 pub mod act;
 pub mod animal_ai;
+pub mod craft;
+pub mod craft_ai;
 pub mod death;
 pub mod environment;
 pub mod human_ai;
@@ -31,6 +33,7 @@ pub struct Plan {
     pub goto: Option<Position>,
     pub timer: u32,
     pub reason: String,
+    pub recipe: Option<String>,
 }
 
 impl Plan {
@@ -41,6 +44,7 @@ impl Plan {
             goto: None,
             timer: 0,
             reason: reason.into(),
+            recipe: None,
         }
     }
 
@@ -55,6 +59,11 @@ impl Plan {
         self
     }
 
+    pub fn recipe(mut self, id: impl Into<String>) -> Self {
+        self.recipe = Some(id.into());
+        self
+    }
+
     pub fn work(mut self, ticks: u32) -> Self {
         self.timer = ticks;
         self
@@ -62,7 +71,10 @@ impl Plan {
 
     /// Start the plan, unless it is what the agent is already doing (keeps work progress).
     pub fn adopt(self, tick: u64, act: &mut Activity, loco: &mut Loco) {
-        if act.0.kind == self.kind && act.0.target == self.target && self.kind != ActivityKind::Idle
+        if act.0.kind == self.kind
+            && act.0.target == self.target
+            && act.0.recipe == self.recipe
+            && self.kind != ActivityKind::Idle
         {
             if loco.0.target.is_none() && self.target.is_none() {
                 loco.0.target = self.goto;
@@ -79,8 +91,10 @@ impl Plan {
             since_tick: tick,
             timer: self.timer,
             reason: self.reason,
+            recipe: self.recipe,
         };
         loco.0.target = self.goto;
+        loco.0.path.clear();
     }
 }
 
@@ -106,4 +120,18 @@ pub fn chases(kind: ActivityKind) -> bool {
             | ActivityKind::Court
             | ActivityKind::Follow
     )
+}
+
+/// A random walkable spot within `radius` that can be reached on foot.
+pub fn wander_target(
+    terrain: &srishti_domain::TerrainGrid,
+    nav: &crate::nav::Regions,
+    rng: &mut rand_chacha::ChaCha8Rng,
+    from: Position,
+    radius: f32,
+) -> Option<Position> {
+    (0..4).find_map(|_| {
+        crate::worldgen::random_walkable_near(terrain, rng, from, radius)
+            .filter(|p| nav.reachable(from, *p))
+    })
 }

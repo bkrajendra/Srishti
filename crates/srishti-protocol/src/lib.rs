@@ -82,6 +82,18 @@ pub struct Population {
     /// Highest generation alive or born; founders are generation 0.
     pub max_generation: u32,
     pub totals: WorldStats,
+    /// Finished buildings by kind.
+    #[serde(default)]
+    pub structures: BTreeMap<String, u32>,
+    /// Buildings still under construction.
+    #[serde(default)]
+    pub sites: u32,
+    /// Living people who have done each recipe at least once.
+    #[serde(default)]
+    pub knowledge: BTreeMap<String, u32>,
+    /// Recipes discovered in this world and not lost.
+    #[serde(default)]
+    pub discoveries: Vec<String>,
 }
 
 /// Compact mobile-entity state for frames.

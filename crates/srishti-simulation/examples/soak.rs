@@ -21,7 +21,8 @@ fn main() {
         let events = sim.drain_events();
         let mut causes = std::collections::BTreeMap::new();
         let mut acauses = std::collections::BTreeMap::new();
-        let (mut born, mut bonded, mut hunted) = (0, 0, 0);
+        let (mut born, mut bonded, mut hunted, mut taught) = (0, 0, 0, 0);
+        let mut made: Vec<String> = Vec::new();
         for e in &events {
             match &e.kind {
                 EventKind::Died {
@@ -37,6 +38,17 @@ fn main() {
                 EventKind::Born { name: Some(_), .. } => born += 1,
                 EventKind::PairBonded { .. } => bonded += 1,
                 EventKind::Hunted { success: true, .. } => hunted += 1,
+                EventKind::Taught { .. } => taught += 1,
+                EventKind::Discovered {
+                    recipe,
+                    first_in_world: true,
+                    name,
+                    ..
+                } => made.push(format!("{name} discovered {recipe}")),
+                EventKind::StructureCompleted { structure, .. } => {
+                    made.push(format!("built {structure}"))
+                }
+                EventKind::KnowledgeLost { recipe } => made.push(format!("lost {recipe}")),
                 _ => {}
             }
         }
@@ -49,6 +61,10 @@ fn main() {
             c.pregnancies,
             c.max_generation,
             c.animals
+        );
+        println!(
+            "          knowledge {:?} taught {taught} | buildings {:?} sites {} | {made:?}",
+            c.knowledge, c.structures, c.sites
         );
     }
     println!("elapsed {:?}", started.elapsed());

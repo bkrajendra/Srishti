@@ -1,5 +1,6 @@
 use super::*;
 use srishti_domain::{DeathCause, ResourceKind, Species};
+use std::collections::BTreeSet;
 
 fn small() -> WorldConfig {
     WorldConfig {
@@ -256,6 +257,58 @@ fn many_days_keep_invariants() {
     assert_eq!(sim.time().day, 40);
 }
 
+/// Phase 2 exit condition: people find out how to make things, repeat it, pass it on and put
+/// up a building from gathered materials.
+#[test]
+fn crafts_are_discovered_and_shelter_is_built() {
+    let mut sim = Simulation::create("w", valley(42, 48)).unwrap();
+    let (mut discovered, mut completed, mut started) = (BTreeSet::new(), 0, 0);
+    for _ in 0..10 {
+        sim.step(day(&sim) * 20);
+        check_invariants(&mut sim);
+        for e in sim.drain_events() {
+            match e.kind {
+                EventKind::Discovered {
+                    recipe,
+                    first_in_world: true,
+                    ..
+                } => {
+                    discovered.insert(recipe);
+                }
+                EventKind::StructureStarted { .. } => started += 1,
+                EventKind::StructureCompleted { builders, .. } => {
+                    assert!(!builders.is_empty());
+                    completed += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    let c = sim.census();
+    assert!(
+        discovered.contains("stone_tool"),
+        "discovered {discovered:?}"
+    );
+    assert!(
+        started >= 1 && completed >= 1,
+        "started {started}, completed {completed}"
+    );
+    assert!(c.structures.values().sum::<u32>() >= 1);
+    let reproduced = sim
+        .entities()
+        .iter()
+        .filter_map(|e| e.human.as_ref())
+        .flat_map(|h| h.knowledge.values())
+        .any(|k| k.state >= srishti_domain::KnowledgeState::Reproduced);
+    assert!(reproduced, "nobody repeated a technique");
+    let spread = c.knowledge.values().max().copied().unwrap_or(0);
+    assert!(
+        spread >= 3,
+        "knowledge stayed with too few people: {:?}",
+        c.knowledge
+    );
+}
+
 fn check_invariants(sim: &mut Simulation) {
     let ents = sim.entities();
     let ids: Vec<_> = ents.iter().map(|e| e.id).collect();
@@ -286,6 +339,16 @@ fn check_invariants(sim: &mut Simulation) {
                 e.id
             ),
         }
+        if let Body::Structure(st) = &e.body {
+            assert!((0.0..=1.0).contains(&st.progress));
+            for (k, n) in &st.delivered {
+                assert!(
+                    *n <= st.needed.get(k).copied().unwrap_or(0),
+                    "over-delivered {k:?}"
+                );
+            }
+            assert!(!st.complete || st.materials_complete());
+        }
         if let Some(h) = &e.human {
             for v in [
                 h.needs.hunger,
@@ -312,17 +375,19 @@ fn check_invariants(sim: &mut Simulation) {
 fn thirty_year_soak() {
     let mut sim = Simulation::create("w", valley(7, 48)).unwrap();
     let mut causes: BTreeMap<DeathCause, u32> = BTreeMap::new();
+    let mut taught = 0;
     for _ in 0..30 {
         sim.step(day(&sim) * 365);
         check_invariants(&mut sim);
         for e in sim.drain_events() {
-            if let EventKind::Died {
-                name: Some(_),
-                cause,
-                ..
-            } = e.kind
-            {
-                *causes.entry(cause).or_default() += 1;
+            match e.kind {
+                EventKind::Died {
+                    name: Some(_),
+                    cause,
+                    ..
+                } => *causes.entry(cause).or_default() += 1,
+                EventKind::Taught { .. } => taught += 1,
+                _ => {}
             }
         }
     }
@@ -331,4 +396,6 @@ fn thirty_year_soak() {
     assert!(c.humans >= 10, "band dwindled to {}", c.humans);
     assert!(c.max_generation >= 2, "no grandchildren");
     assert!(c.stats.human_births > 5);
+    assert!(taught > 0, "nobody was ever taught");
+    assert!(c.knowledge.len() >= 3, "knowledge {:?}", c.knowledge);
 }

@@ -18,6 +18,15 @@ export const RESOURCE_COLOURS: Record<ResourceKind, [number, number, number]> = 
   clay: [0.72, 0.42, 0.26],
   fibre: [0.75, 0.78, 0.36],
   meat: [0.6, 0.25, 0.2],
+  brick: [0.7, 0.36, 0.24],
+  stone_tool: [0.5, 0.5, 0.48],
+};
+
+/** Buildings by recipe id; unknown kinds fall back to `site`. */
+export const STRUCTURE_COLOURS: Record<string, [number, number, number]> = {
+  lean_to: [0.55, 0.45, 0.28],
+  brick_hut: [0.72, 0.4, 0.28],
+  site: [0.6, 0.55, 0.45],
 };
 
 export const SPECIES_COLOURS: Record<Species, [number, number, number]> = {

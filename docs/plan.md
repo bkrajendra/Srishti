@@ -98,6 +98,25 @@ Simplified genetics (decision 6), world intervention modes Observer and Nature (
 
 Skills with evidence, data-driven recipes with hidden success conditions, experimentation, observation and teaching, clay to brick chain, shelters with construction progress and material consumption.
 
+Design (M2):
+
+- **Navigation.** Walkable tiles are labelled into connected regions once per world (terrain is static). A* (8-way, no corner cutting, node budget) plans paths to static goals; the path is stored as waypoints in `Locomotion` so it survives snapshots. Chasing a moving target stays straight-line with sliding.
+- **Recipes are data** (`crates/srishti-simulation/data/recipes.json`, versioned with `SIM_VERSION`): inputs, output, work time, skill, base success and hidden conditions (`near_water`, `daylight`, `tool`). Construction recipes add a structure and its material bill.
+- **Knowledge per agent and recipe** follows spec 8.2: `hypothesised` (holds the materials, or saw it done), `discovered` (first success), `reproduced` (3 successes), `mastered` (10 successes and proficiency 0.7). Conditions are hidden: an agent who has never succeeded experiments wherever they are, so discovery happens when circumstances happen to fit. A success reveals the conditions to that agent, who then deliberately meets them.
+- **Skills** (toolmaking, brickmaking, building) are 0..1 and move only with practice: success raises them more than failure. Success chance = base + 0.5 x skill, capped at 0.95, and zero when a condition is unmet.
+- **Transmission.** Watching a success within 4 tiles may give `hypothesised` with some conditions. Socialising with someone who has reproduced a recipe may teach it (teacher empathy, learner curiosity); a learner can misunderstand and learn only part of the conditions. When the last living holder dies, the knowledge is lost (history event).
+- **Buildings** are world entities: kind, material bill and delivered materials, work progress, condition, capacity. Anyone who knows the recipe can found a site near their band, deliver materials and add work. Sleeping in or next to a finished shelter recovers fatigue faster and halves illness risk. Condition decays slowly; maintenance is later.
+- **First chain:** stone tool (stone + wood) improves gathering and hunting; brick (2 clay, needs water close by and daylight to dry); lean-to (wood + fibre); brick hut (bricks + wood, needs brick knowledge and the lean-to).
+
+**Status: done (2026-12-10).** Exit condition met and tested (`crafts_are_discovered_and_shelter_is_built`): within 200 days on seed 42 someone discovers the stone tool, a technique is reproduced, know-how reaches at least three people and a building is finished from gathered materials. In practice stone tools, bricks and lean-tos appear within the first year; brick huts follow as the band grows. Results: 10-year runs on seeds 42, 11, 5 and 7 had no deaths and grew to 23 to 30 people; the 30-year soak ends with 50 people, 3 deaths and teaching events. Deviations and follow-ups:
+
+- Ideas come from holding a recipe's inputs (a curiosity roll after gathering or resting) or from watching a success. Curious people pick up a missing raw material out of curiosity. Most people learn crafts by their own experiments after watching, so teaching events are fewer than observation; tune when roles arrive in M3.
+- Stone tools only add one unit per gather; hunting bonus is not in yet.
+- Bands found new buildings when shelter within 35 tiles is short of the people around. Bands drift, so they leave buildings behind and build more than strictly needed (seed 11: 9 huts for 30 people). Ownership, maintenance, decay and reuse are later work.
+- Building sites are static, so the browser refreshes its snapshot on start and finish; site progress shown in 3D updates then and in the inspector live.
+- Snapshot schema is 3 (`discoveries`, structures, skills, knowledge). Older schemas load with empty knowledge.
+- Adult carrying capacity went from 12 to 16 so people can hold food and materials together.
+
 ### M3: Social behaviour, roles and cognition (Phase 3)
 
 Trust, friendship, reputation; evidence-based role labels; memory model; Srishti Agent Runtime with Rig (pinned), typed action proposals validated by the host, budgets, recorded LLM results for replay, deterministic fallback when the provider is down. Model registry and per-agent model assignment from the UI (decision 12). Population benchmarks at 10, 50, 100 and 500 (decision 2).

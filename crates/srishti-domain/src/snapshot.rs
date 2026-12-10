@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{config::WorldConfig, entity::EntityRecord, terrain::TerrainGrid};
 
 /// Bump on any incompatible change to [`WorldSnapshot`]; add a migration in the loader.
-pub const SNAPSHOT_SCHEMA_VERSION: u32 = 2;
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 3;
 
 /// Oldest snapshot schema the loader can upgrade.
 pub const MIN_SNAPSHOT_SCHEMA_VERSION: u32 = 1;
@@ -30,6 +30,9 @@ pub struct WorldSnapshot {
     /// True once any intervention mode above `observer` was ever enabled.
     #[serde(default)]
     pub influenced: bool,
+    /// Recipes anyone in this world has ever succeeded with.
+    #[serde(default)]
+    pub discoveries: std::collections::BTreeSet<String>,
     /// Every human name ever used, so names never repeat.
     #[serde(default)]
     pub names: std::collections::BTreeSet<String>,

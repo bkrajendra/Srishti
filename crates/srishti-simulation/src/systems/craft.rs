@@ -1,0 +1,259 @@
+//! Effects of crafting, building and learning. Outcomes are decided here by the engine from
+//! recipe data, circumstances and skill; agents only choose what to try.
+
+use rand::RngExt;
+use rand_chacha::ChaCha8Rng;
+use srishti_domain::{
+    Condition, EntityId, EventKind, Inventory, Knowledge, KnowledgeState, Position, ResourceKind,
+};
+
+use crate::components::{Discoveries, EventLog, Index, Mind, Skills};
+use crate::recipes::{Book, Recipe};
+
+/// Materials gathered from the land (as opposed to crafted items).
+pub fn is_raw(kind: ResourceKind) -> bool {
+    matches!(
+        kind,
+        ResourceKind::Wood | ResourceKind::Stone | ResourceKind::Clay | ResourceKind::Fibre
+    )
+}
+
+pub fn water_near(index: &Index, pos: Position) -> bool {
+    index
+        .resources
+        .iter()
+        .any(|r| r.kind == ResourceKind::Water && r.pos.distance(pos) <= 4.0)
+}
+
+/// Holding the materials for a recipe one does not know may make a person wonder about it;
+/// the curious are more likely to.
+pub fn wonder(
+    mind: &mut Mind,
+    inv: &Inventory,
+    book: &Book,
+    curiosity: f32,
+    tick: u64,
+    rng: &mut ChaCha8Rng,
+) {
+    for r in &book.0 {
+        if mind.0.contains_key(&r.id) {
+            continue;
+        }
+        let ready = r
+            .requires
+            .iter()
+            .all(|q| mind.0.get(q).is_some_and(Knowledge::proven));
+        if ready
+            && r.inputs.keys().all(|k| inv.count(*k) > 0)
+            && rng.random_bool(f64::from(0.1 + 0.3 * curiosity))
+        {
+            mind.0.insert(
+                r.id.clone(),
+                Knowledge::new(KnowledgeState::Hypothesised, tick),
+            );
+        }
+    }
+}
+
+/// Circumstances at the moment of an attempt.
+pub struct Circumstances {
+    pub near_water: bool,
+    pub daylight: bool,
+    pub tool: bool,
+}
+
+impl Circumstances {
+    pub fn meet(&self, conditions: &[Condition]) -> bool {
+        conditions.iter().all(|c| match c {
+            Condition::NearWater => self.near_water,
+            Condition::Daylight => self.daylight,
+            Condition::Tool => self.tool,
+        })
+    }
+}
+
+/// Record one attempt in a person's knowledge and skill. Returns true when this was their
+/// first success (a discovery for them).
+#[allow(clippy::too_many_arguments)]
+pub fn record_attempt(
+    mind: &mut Mind,
+    skills: &mut Skills,
+    recipe: &Recipe,
+    success: bool,
+    tick: u64,
+    who: (EntityId, &str),
+    discoveries: &mut Discoveries,
+    log: &mut EventLog,
+) -> bool {
+    let k = mind
+        .0
+        .entry(recipe.id.clone())
+        .or_insert_with(|| Knowledge::new(KnowledgeState::Hypothesised, tick));
+    k.attempts += 1;
+    let skill = skills.0.get_mut(recipe.skill);
+    if !success {
+        *skill = (*skill + 0.01 * (1.0 - *skill)).min(1.0);
+        return false;
+    }
+    *skill = (*skill + 0.05 * (1.0 - *skill)).min(1.0);
+    k.successes += 1;
+    // Success reveals how it is really done.
+    k.conditions = recipe.conditions.clone();
+    let first = k.state < KnowledgeState::Discovered;
+    let state = if k.successes >= 10 && *skill >= 0.7 {
+        KnowledgeState::Mastered
+    } else if k.successes >= 3 {
+        KnowledgeState::Reproduced
+    } else {
+        KnowledgeState::Discovered
+    };
+    if state > k.state {
+        k.state = state;
+        k.since_tick = tick;
+    }
+    if first {
+        let first_in_world = discoveries.0.insert(recipe.id.clone());
+        log.record(
+            tick,
+            EventKind::Discovered {
+                entity: who.0,
+                name: who.1.to_string(),
+                recipe: recipe.id.clone(),
+                first_in_world,
+            },
+        );
+    }
+    first
+}
+
+/// Seeing someone succeed: the watcher may start to wonder, and picks up some of the method.
+pub fn observe(mind: &mut Mind, recipe: &Recipe, tick: u64, rng: &mut ChaCha8Rng) {
+    if mind.0.contains_key(&recipe.id) {
+        return;
+    }
+    let mut k = Knowledge::new(KnowledgeState::Hypothesised, tick);
+    k.conditions = recipe
+        .conditions
+        .iter()
+        .copied()
+        .filter(|_| rng.random_bool(0.5))
+        .collect();
+    mind.0.insert(recipe.id.clone(), k);
+}
+
+/// One teaching opportunity while two people spend time together. The teacher passes on what
+/// they believe; a learner may miss part of it. Returns the recipe and whether it was faithful.
+pub fn teach(
+    teacher: &Mind,
+    teacher_empathy: f32,
+    learner: &mut Mind,
+    learner_curiosity: f32,
+    tick: u64,
+    rng: &mut ChaCha8Rng,
+) -> Option<(String, bool)> {
+    let (id, k) = teacher.0.iter().find(|(id, k)| {
+        k.state >= KnowledgeState::Reproduced
+            && learner
+                .0
+                .get(*id)
+                .is_none_or(|l| l.state < KnowledgeState::Taught)
+    })?;
+    let p = 0.25 * (0.5 + teacher_empathy) * (0.5 + learner_curiosity);
+    if !rng.random_bool(f64::from(p.min(0.9))) {
+        return None;
+    }
+    let mut conditions = k.conditions.clone();
+    let faithful = conditions.is_empty() || rng.random_bool(0.75);
+    if !faithful {
+        let drop = rng.random_range(0..conditions.len());
+        conditions.remove(drop);
+    }
+    let entry = learner
+        .0
+        .entry(id.clone())
+        .or_insert_with(|| Knowledge::new(KnowledgeState::Taught, tick));
+    entry.state = entry.state.max(KnowledgeState::Taught);
+    entry.conditions = conditions;
+    entry.since_tick = tick;
+    Some((id.clone(), faithful))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::SeedableRng;
+
+    #[test]
+    fn success_reveals_conditions_and_progresses_state() {
+        let book = Book::load();
+        let brick = book.get("brick").unwrap();
+        let mut mind = Mind::default();
+        let mut skills = Skills::default();
+        let mut disc = Discoveries::default();
+        let mut log = EventLog::default();
+        assert!(!record_attempt(
+            &mut mind,
+            &mut skills,
+            brick,
+            false,
+            1,
+            (EntityId(1), "A"),
+            &mut disc,
+            &mut log
+        ));
+        assert!(
+            mind.0["brick"].conditions.is_empty(),
+            "failure teaches nothing about conditions"
+        );
+        assert!(record_attempt(
+            &mut mind,
+            &mut skills,
+            brick,
+            true,
+            2,
+            (EntityId(1), "A"),
+            &mut disc,
+            &mut log
+        ));
+        assert_eq!(mind.0["brick"].state, KnowledgeState::Discovered);
+        assert_eq!(mind.0["brick"].conditions, brick.conditions);
+        for t in 3..5 {
+            record_attempt(
+                &mut mind,
+                &mut skills,
+                brick,
+                true,
+                t,
+                (EntityId(1), "A"),
+                &mut disc,
+                &mut log,
+            );
+        }
+        assert_eq!(mind.0["brick"].state, KnowledgeState::Reproduced);
+        assert!(skills.0.brickmaking > 0.1);
+        assert_eq!(
+            log.pending.len(),
+            1,
+            "only the first success is a discovery event"
+        );
+    }
+
+    #[test]
+    fn teaching_needs_reproduced_knowledge() {
+        let book = Book::load();
+        let brick = book.get("brick").unwrap();
+        let mut rng = ChaCha8Rng::seed_from_u64(1);
+        let mut teacher = Mind::default();
+        let mut learner = Mind::default();
+        let mut k = Knowledge::new(KnowledgeState::Discovered, 0);
+        k.conditions = brick.conditions.clone();
+        teacher.0.insert("brick".into(), k);
+        for _ in 0..50 {
+            assert!(teach(&teacher, 1.0, &mut learner, 1.0, 0, &mut rng).is_none());
+        }
+        teacher.0.get_mut("brick").unwrap().state = KnowledgeState::Reproduced;
+        let taught = (0..50).find_map(|_| teach(&teacher, 1.0, &mut learner, 1.0, 0, &mut rng));
+        assert!(taught.is_some());
+        assert_eq!(learner.0["brick"].state, KnowledgeState::Taught);
+    }
+}

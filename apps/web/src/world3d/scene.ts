@@ -20,7 +20,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Scene } from "@babylonjs/core/scene";
 import type { EntityId, EntityRecord, MoverDto, ServerMessage, TerrainGrid, WorldStatus } from "../net/protocol";
-import { HUMAN_COLOUR, RESOURCE_COLOURS, SELECTION_COLOUR, SPECIES_COLOURS, TERRAIN_COLOURS } from "./palette";
+import { HUMAN_COLOUR, RESOURCE_COLOURS, SELECTION_COLOUR, SPECIES_COLOURS, STRUCTURE_COLOURS, TERRAIN_COLOURS } from "./palette";
 import { HeightField, tint } from "./terrain";
 
 type Rgb = [number, number, number];
@@ -88,6 +88,8 @@ export class WorldScene {
   private readonly groups = new Map<string, InstanceGroup>();
   private readonly movers = new Map<EntityId, MoverState>();
   private readonly resources = new Map<EntityId, ResourceState>();
+  /** Buildings and sites: positions only, they never move. */
+  private readonly statics = new Map<EntityId, Vector3>();
   private readonly ring: Mesh;
   private lastFrameAt = 0;
   private frameInterval = 250;
@@ -195,6 +197,17 @@ export class WorldScene {
     const water = CreateDisc("water", { radius: 0.3, tessellation: 8 }, s);
     water.bakeTransformIntoVertices(Matrix.RotationX(Math.PI / 2).multiply(Matrix.Translation(0, 0.05, 0)));
     add("water", water, RESOURCE_COLOURS.water);
+
+    // Buildings: a sloped lean-to, a hut with a conical roof, and a low frame for sites.
+    const leanTo = CreateCylinder("lean_to", { diameter: 1.6, height: 1.8, tessellation: 3 }, s);
+    leanTo.bakeTransformIntoVertices(Matrix.RotationZ(Math.PI / 2).multiply(Matrix.Translation(0, 0.4, 0)));
+    add("lean_to", leanTo, STRUCTURE_COLOURS.lean_to!);
+    const hut = CreateCylinder("brick_hut", { diameterTop: 0, diameterBottom: 2.2, height: 2.2, tessellation: 8 }, s);
+    hut.bakeTransformIntoVertices(Matrix.Translation(0, 1.1, 0));
+    add("brick_hut", hut, STRUCTURE_COLOURS.brick_hut!);
+    const site = CreateBox("site", { width: 1.6, height: 0.3, depth: 1.6 }, s);
+    site.bakeTransformIntoVertices(Matrix.Translation(0, 0.15, 0));
+    add("site", site, STRUCTURE_COLOURS.site!);
   }
 
   /** Replace everything with an authoritative snapshot. */
@@ -237,7 +250,7 @@ export class WorldScene {
 
   setSelected(id: EntityId | null): void {
     this.selected = id;
-    this.ring.setEnabled(id !== null && (this.movers.has(id) || this.resources.has(id)));
+    this.ring.setEnabled(id !== null && (this.movers.has(id) || this.resources.has(id) || this.statics.has(id)));
   }
 
   setFollow(follow: boolean): void {
@@ -260,7 +273,7 @@ export class WorldScene {
   private positionOf(id: EntityId): Vector3 | null {
     const m = this.movers.get(id);
     if (m) return Vector3.Lerp(m.from, m.to, this.alpha());
-    return this.resources.get(id)?.pos ?? null;
+    return this.resources.get(id)?.pos ?? this.statics.get(id) ?? null;
   }
 
   private buildTerrain(grid: TerrainGrid): void {
@@ -323,6 +336,8 @@ export class WorldScene {
         return e.body.species;
       case "resource":
         return e.body.kind;
+      case "structure":
+        return e.body.complete && this.groups.has(e.body.kind) ? e.body.kind : "site";
     }
   }
 
@@ -336,12 +351,19 @@ export class WorldScene {
     }
     this.movers.clear();
     this.resources.clear();
+    this.statics.clear();
     for (const [key, group] of this.groups) {
       const list = byGroup.get(key) ?? [];
       group.reset(list.map((e) => e.id));
       list.forEach((e, slot) => {
         const pos = this.ground(e.position.x, e.position.y);
-        if (e.body.type === "resource") {
+        if (e.body.type === "structure") {
+          // Static: placed once per snapshot. A site rises with its progress.
+          const h = e.body.complete ? 1 : 0.4 + 2.6 * e.body.progress;
+          Matrix.ComposeToRef(new Vector3(1, h, 1), Quaternion.Identity(), pos, this.tmp);
+          group.set(slot, this.tmp);
+          this.statics.set(e.id, pos);
+        } else if (e.body.type === "resource") {
           const r: ResourceState = {
             group,
             slot,

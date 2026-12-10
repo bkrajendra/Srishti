@@ -4,6 +4,7 @@ import type { EntityId, HumanState, Needs, WorldStatus } from "../net/protocol";
 import { useUi } from "../state/store";
 import { controller } from "../world3d/controller";
 import { ageYears, lifeStage, pct } from "./format";
+import { recipeName } from "./narrate";
 
 /** Details for the selected entity, fetched on demand from the host. */
 export function Inspector() {
@@ -22,7 +23,7 @@ export function Inspector() {
   });
 
   if (selected === null) {
-    return <p className="text-sm text-stone-400">Click a person, animal or resource to inspect it.</p>;
+    return <p className="text-sm text-stone-400">Click a person, animal, resource or building to inspect it.</p>;
   }
   if (error) return <p className="text-sm text-stone-400">#{selected} is no longer in the world (see Events).</p>;
   if (!data || !status) return <p className="text-sm text-stone-400">Loading #{selected}…</p>;
@@ -37,6 +38,18 @@ export function Inspector() {
   } else if (b.type === "animal") {
     title = b.species[0]!.toUpperCase() + b.species.slice(1);
     rows.push(["Sex", b.sex], ["Age", `${ageYears(b.birth_tick, status.tick, status.ticks_per_day)} years`]);
+  } else if (b.type === "structure") {
+    const name = recipeName(b.kind).replace(/^an? /, "");
+    title = name[0]!.toUpperCase() + name.slice(1);
+    const materials = Object.entries(b.needed)
+      .map(([k, n]) => `${b.delivered[k as keyof typeof b.delivered] ?? 0}/${n} ${k.replace("_", " ")}`)
+      .join(", ");
+    rows.push(
+      ["State", b.complete ? `finished, shelters ${b.capacity}` : `under construction, ${pct(b.progress)} built`],
+      ["Materials", materials],
+      ["Started by", controller.describe(b.founder)],
+      ["Builders", b.builders.map((id) => controller.describe(id)).join(", ")],
+    );
   } else {
     title = b.kind[0]!.toUpperCase() + b.kind.slice(1);
     rows.push(
@@ -134,7 +147,8 @@ function Person({ h, status }: { h: HumanState; status: WorldStatus }) {
     .slice(0, 3)
     .map(([id, t]) => `${who(Number(id))} (${t.affinity >= 0 ? "+" : ""}${t.affinity.toFixed(2)})`);
   if (friends.length) family.push(["Closest", friends.join(", ")]);
-  const items = Object.entries(h.inventory.items).map(([k, n]) => `${n} ${k}`);
+  const items = Object.entries(h.inventory.items).map(([k, n]) => `${n} ${k.replace("_", " ")}`);
+  const known = Object.entries(h.knowledge ?? {}).sort((a, b) => a[0].localeCompare(b[0]));
   const s = h.life.stats;
   const e = h.emotions;
   const p = h.personality;
@@ -166,6 +180,28 @@ function Person({ h, status }: { h: HumanState; status: WorldStatus }) {
             ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts`],
           ]}
         />
+      </div>
+      <div className="space-y-1" data-testid="knowledge">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Skills and knowledge</h3>
+        {h.skills && (
+          <>
+            <Bar label="Toolmaking" value={h.skills.toolmaking} />
+            <Bar label="Brickmaking" value={h.skills.brickmaking} />
+            <Bar label="Building" value={h.skills.building} />
+          </>
+        )}
+        {known.length ? (
+          <ul className="text-xs text-stone-300">
+            {known.map(([id, k]) => (
+              <li key={id}>
+                {recipeName(id)}: <span className="text-amber-200">{k.state}</span> ({k.successes}/{k.attempts} tries)
+                {k.conditions.length > 0 && <span className="text-stone-500"> believes it needs {k.conditions.join(" and ").replaceAll("_", " ")}</span>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-stone-500">Knows no crafts yet.</p>
+        )}
       </div>
     </>
   );

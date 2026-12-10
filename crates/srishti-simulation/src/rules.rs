@@ -20,8 +20,12 @@ pub const ILLNESS_DAMAGE_PER_DAY: f32 = 0.12;
 pub const HEALING_PER_DAY: f32 = 0.08;
 pub const ILLNESS_DAILY_CHANCE: f64 = 0.004;
 
+// Shelter.
+pub const SHELTER_SLEEP_BONUS: f32 = 1.5;
+pub const SHELTER_ILLNESS_FACTOR: f64 = 0.5;
+
 // Carrying (weight units).
-pub const ADULT_CAPACITY: u32 = 12;
+pub const ADULT_CAPACITY: u32 = 16;
 pub const CHILD_CAPACITY: u32 = 5;
 
 // Lifecycle (years).

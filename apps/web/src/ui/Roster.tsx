@@ -1,5 +1,6 @@
 import { controller } from "../world3d/controller";
 import { useUi } from "../state/store";
+import { recipeName } from "./narrate";
 
 export function Roster() {
   const humans = useUi((s) => s.humans);
@@ -26,6 +27,7 @@ export function Roster() {
           {pop.pregnancies > 0 && ` · ${pop.pregnancies} expecting`} · {pop.totals.human_births} born, {pop.totals.human_deaths} died · generation {pop.max_generation}
         </p>
       )}
+      {pop && <WorldKnowledge pop={pop} />}
       <ul className="flex flex-wrap gap-1">
         {humans.map((h) => (
           <li key={h.id}>
@@ -42,5 +44,24 @@ export function Roster() {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** What this world has learned and built so far. */
+function WorldKnowledge({ pop }: { pop: NonNullable<ReturnType<typeof useUi.getState>["status"]>["population"] }) {
+  const found = pop.discoveries ?? [];
+  const holders = pop.knowledge ?? {};
+  const built = Object.entries(pop.structures ?? {})
+    .map(([k, n]) => `${n} × ${recipeName(k).replace(/^an? /, "")}`)
+    .join(", ");
+  return (
+    <p className="text-xs text-stone-400" data-testid="world-knowledge">
+      Know-how:{" "}
+      {found.length
+        ? found.map((r) => `${recipeName(r).replace(/^an? /, "")} (${holders[r] ?? 0} can)`).join(", ")
+        : "nothing discovered yet"}
+      {" · "}Buildings: {built || "none"}
+      {(pop.sites ?? 0) > 0 && `, ${pop.sites} under construction`}
+    </p>
   );
 }
