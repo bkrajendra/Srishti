@@ -8,14 +8,22 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** (simulation foundation, backend) and **M0b** (browser observer) are in place: seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, the always-on `srishti-host`, and a Babylon.js observer that attaches to the running world. Needs, learning, lifecycle and LLM cognition come in later milestones.
+Milestones **M0a**, **M0b**, **M1** and **M2** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+
+- **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
+- **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
+- **M1, survival and lifecycle.** Needs, health, emotions and personality drive a utility AI. People forage, hunt, drink, sleep, socialise, pair up, have children with inherited genes, age and die. Animals graze, breed and hunt. An optional nature mode lets the observer cause a drought, a bounty or new herds; using it marks the world as influenced.
+- **M2, crafting, learning and construction.** People get ideas from materials or from watching others, then experiment with data-driven recipes that have hidden conditions: stone tools, sun-dried bricks, lean-tos and brick huts. Skills improve with practice, know-how spreads by watching and teaching, and it is lost when the last person who has it dies. Groups gather materials and put up shelters. Movement uses A* pathfinding.
+
+Next is M3: social roles and LLM-driven cognition.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
 | `crates/srishti-domain` | Backend-neutral domain types, versioned snapshot schema |
-| `crates/srishti-simulation` | Authoritative ECS world, world generation, fixed-step systems |
+| `crates/srishti-simulation` | Authoritative ECS world, world generation, fixed-step systems, pathfinding (`nav.rs`) |
+| `crates/srishti-simulation/data/recipes.json` | Recipe book: inputs, outputs, skills, hidden conditions, building material bills |
 | `crates/srishti-persistence` | Repository contract, SQLite and PostgreSQL adapters, migrations |
 | `crates/srishti-protocol` | Versioned HTTP/WebSocket DTOs |
 | `services/srishti-host` | Long-running host: scheduler thread, checkpoints, lease, Axum API, CLI |
@@ -65,7 +73,7 @@ pnpm --filter @srishti/web build
 SRISHTI_WEB_DIR=apps/web/dist cargo run -p srishti-host -- run   # http://localhost:8080
 ```
 
-You can pan, rotate and zoom, click any person, animal or resource to inspect it, pick people from the roster, follow one with the camera, and pause, step or change speed. Connection status and world status are shown separately. If the host has `SRISHTI_ADMIN_TOKEN` set, the controls ask for it once and keep it in local storage.
+You can pan, rotate and zoom, click any person, animal, resource or building to inspect it, pick people from the roster, follow one with the camera, and pause, step or change speed. The inspector shows a person's needs, feelings, personality, family, what they carry, their skills and what they know. A building shows its materials, progress and builders. The roster summarises the population, what the world knows and what it has built, and the event feed narrates births, deaths, discoveries, teaching and finished buildings. The Interventions panel can raise the world to nature mode (permanent and recorded in history) and then trigger nature acts. Connection status and world status are shown separately. If the host has `SRISHTI_ADMIN_TOKEN` set, the controls ask for it once and keep it in local storage.
 
 ## PostgreSQL
 
@@ -107,6 +115,14 @@ SRISHTI_TEST_POSTGRES_URL=postgres://srishti:srishti@localhost:5432/srishti_test
 SRISHTI_REQUIRE_POSTGRES=1 cargo test --workspace        # plus PostgreSQL contract
 ```
 
+Long runs and balance checks (release build):
+
+```sh
+cargo test --release -p srishti-simulation -- --ignored --nocapture            # 30-year soak
+cargo run --release -p srishti-simulation --example soak -- 10 42 96             # <years> <seed> <ticks_per_day>
+cargo run --release -p srishti-simulation --example minds -- 200                 # knowledge and time use after N days
+```
+
 Web: `pnpm --filter @srishti/web typecheck`, `test` and `build`. End to end (needs a running host serving `apps/web/dist`): `node apps/web/e2e/observer.e2e.cjs http://127.0.0.1:8080`.
 
-CI runs fmt, clippy (`-D warnings`), the Rust suite against both backends, the web checks, and the end-to-end observer test in headless Chromium.
+CI runs fmt, clippy (`-D warnings`), the Rust suite against both backends, the 30-year soak, the web checks, and the end-to-end observer test in headless Chromium.
