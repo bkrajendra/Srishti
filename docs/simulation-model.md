@@ -77,6 +77,20 @@ Recipes live in `crates/srishti-simulation/data/recipes.json`. The engine decide
 - **Herds and packs.** Deer, boar and wolves drift towards the nearest of their kind within 30 tiles when more than 6 tiles apart. Wolves hunt only when hunger passes 70 %, and a kill feeds pack-mates within 8 tiles. Herbivores browse wood when there is no fibre (winter).
 - **Migration.** When a species falls below its floor (2 wolves, 4 of the others), newcomers arrive at the map edge with a daily chance of 1 in 45: wolves in pairs, only into a region with 20 or more herbivores; others in groups of 2 to 4. Each arrival is an `animals_arrived` event in history and the chronicle. This is natural and does not mark the world as influenced, unlike the Nature-mode `spawn_animals` act.
 
+## Farming and herding (M5a)
+
+Both are building recipes in `recipes.json` with their own idea triggers (`idea` on the recipe), so ideas, teaching, watching and loss work as for any other know-how. Constants are in `rules.rs`.
+
+- **The idea of planting** (`field`, needs a proven storage pit): someone with a home who picks berries from a bush that is growing back (under half full or exhausted) connects it with the seeds that fell there, at a chance of 0.001 % per such forage, scaled by 0.5 + curiosity. Watching someone tend or pick a field also gives the idea. Holding berries alone does not.
+- **Fields** need 6 berries as seed and 2 wood, and 5 hours of work. A band plants one field, and one more for every 8 people nearby, beside water near home when there is some. With only the idea, planting is the experiment; finishing a field proves it.
+- **Growth**, once a day: by season (spring 1.2, summer 1.0, autumn 0.6, nothing in winter) over 45 days, halved without water within 6 tiles, and cut to 0.3x when nobody has tended it for 6 days. A ripe field holds 36 berries until picked; picked clean, it is sown again. Fields do not weather.
+- **Work**: anyone with room picks a ripe field; people who know about planting weed and water a field every 3 days. Both build the farming skill and the farmer role. A field untended for 60 days goes back to a wild berry bush (`field_went_wild`).
+- **The idea of keeping animals** (`pen`, needs a proven field): a farmer at work with young deer or boar within 15 tiles (2 % per tend or harvest, scaled by 0.5 + curiosity), or a hunter who kills an animal with its young close by (15 %).
+- **Taming**: someone who knows about pens and carries 2 or more berries hand-feeds a young deer or boar nobody else keeps. Each feeding adds 0.15 x (0.5 + empathy) to its tameness. Above 0.3 it stops fleeing people; above 0.6 it follows its feeder; at 1 it is tame (`tamed`). Tame animals are not hunted as game.
+- **Pens** (8 wood, 4 fibre, 6 hours; hold 6) are built when a tame animal near home has nowhere to go: one per band to begin with, and one more for every 10 people about. Once a day a fully tame animal within 30 tiles of a pen with room moves in. Penned animals graze and drink as usual and return to within 2.5 tiles of the pen; they breed in season while the pen has room, with no more young than it has free places, and their young are born tame and kept. They are left out of the wild land's carrying capacity.
+- **Slaughter**: a hungry adult without food kills an adult they can reach from a pen holding 3 or more (males first, then the oldest), almost always successfully (`slaughtered`). It scores below drinking, so the thirsty drink first.
+- A hunt or taming whose animal cannot be reached (across water) is given up at once.
+
 ## Leadership (M4b)
 
 Thresholds live in the world config under `governance`; defaults in brackets.

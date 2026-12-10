@@ -197,10 +197,25 @@ pub fn humans(
                     }
                     let room = (capacity.saturating_sub(me.inventory.0.load()))
                         / srishti_domain::Inventory::weight(node.kind);
+                    // A settled person picking a bush that is growing back may connect it
+                    // with the seeds that fell there.
+                    let regrowing = node.kind == ResourceKind::Berries
+                        && (node.depleted || node.quantity < node.capacity * 0.5);
                     let got = harvest(&mut node, *id, want.min(room) as f32, tick, &mut log) as u32;
                     me.inventory.0.add(node.kind, got, capacity);
                     me.life.0.stats.gathered += got;
                     me.social.0.evidence.add(Role::Gatherer, 1.0);
+                    if regrowing && me.social.0.home.is_some() {
+                        let curiosity = me.personality.0.curiosity;
+                        craft::notice(
+                            &mut me.mind,
+                            book,
+                            "regrowth",
+                            PLANTING_IDEA_CHANCE * f64::from(0.5 + curiosity),
+                            tick,
+                            &mut rng.0,
+                        );
+                    }
                 }
                 finish(&mut me.act);
             }
@@ -235,12 +250,50 @@ pub fn humans(
                     })
                     .map(|(h, ..)| *h)
                     .collect();
-                let chance = (0.25 + 0.4 * g.strength + 0.15 * pers.courage
-                    - rules.hunt_difficulty
-                    + 0.15 * partners.len().min(3) as f32)
-                    .clamp(0.05, 0.9);
+                let info = index.animal_info.get(&prey_id).copied();
+                let penned = info.and_then(|a| a.pen());
+                // A tame animal does not run or fight.
+                let chance = if info.is_some_and(|a| a.tameness() >= 0.6) {
+                    0.95
+                } else {
+                    (0.25 + 0.4 * g.strength + 0.15 * pers.courage - rules.hunt_difficulty
+                        + 0.15 * partners.len().min(3) as f32)
+                        .clamp(0.05, 0.9)
+                };
                 if rng.0.random_bool(f64::from(chance)) {
                     killed.insert(prey_id);
+                    // Young of the same kind left behind may give the hunter the idea of
+                    // raising them.
+                    let orphans = index.animals.iter().any(|a| {
+                        a.id != prey_id
+                            && a.kind == prey.kind
+                            && a.pos.distance(prey_pos.0) <= 10.0
+                            && index.animal_info.get(&a.id).is_some_and(|i| {
+                                clock.age_years(i.birth_tick) < rules.maturity_years
+                            })
+                    });
+                    if orphans && prey.kind.is_herbivore() {
+                        let curiosity = me.personality.0.curiosity;
+                        craft::notice(
+                            &mut me.mind,
+                            book,
+                            "taming",
+                            ORPHAN_IDEA_CHANCE * f64::from(0.5 + curiosity),
+                            tick,
+                            &mut rng.0,
+                        );
+                    }
+                    if penned.is_some() {
+                        log.record(
+                            tick,
+                            EventKind::Slaughtered {
+                                entity: me.id.0,
+                                animal: prey_id,
+                                species: prey.kind,
+                            },
+                        );
+                        me.social.0.evidence.add(Role::Farmer, 1.0);
+                    }
                     commands
                         .entity(prey.entity)
                         .insert(Dead(DeathCause::Hunted));
@@ -531,6 +584,8 @@ pub fn humans(
                         builders: vec![me.id.0],
                         stock: Default::default(),
                         store_capacity: spec.store,
+                        crop: None,
+                        pen_capacity: spec.pen,
                     };
                     commands.spawn((Id(id), Pos(pos), Structure(state)));
                     log.record(
@@ -597,6 +652,10 @@ pub fn humans(
                 if st.0.progress >= 1.0 {
                     st.0.progress = 1.0;
                     st.0.complete = true;
+                    if spec.field {
+                        // The seed berries go into the ground.
+                        st.0.crop = Some(srishti_domain::Crop::sown(tick));
+                    }
                     finish(&mut me.act);
                     log.record(
                         tick,
@@ -633,6 +692,132 @@ pub fn humans(
                         &mut discoveries,
                         &mut log,
                     );
+                }
+            }
+            K::Tend | K::Harvest => {
+                if !arrived {
+                    continue;
+                }
+                let field = target
+                    .and_then(|t| index.structures.iter().find(|s| s.id == t))
+                    .filter(|s| s.pos.distance(pos) <= REACH + 1.0);
+                let Some(field) = field else {
+                    finish(&mut me.act);
+                    continue;
+                };
+                let (field_id, field_entity) = (field.id, field.entity);
+                if !work_done(&mut me.act) {
+                    continue;
+                }
+                finish(&mut me.act);
+                let Ok((_, _, mut st)) = sites.get_mut(field_entity) else {
+                    continue;
+                };
+                let Some(crop) = st.0.crop.as_mut() else {
+                    continue;
+                };
+                crop.tended_tick = tick;
+                let skill = me.skills.0.get_mut(srishti_domain::Skill::Farming);
+                *skill = (*skill + 0.02 * (1.0 - *skill)).min(1.0);
+                me.social.0.evidence.add(Role::Farmer, 1.0);
+                if kind == K::Harvest && crop.ripe > 0 {
+                    let capacity = capacity_of(&clock, me.human);
+                    let room = capacity.saturating_sub(me.inventory.0.load())
+                        / srishti_domain::Inventory::weight(ResourceKind::Berries);
+                    let got = room.min(crop.ripe);
+                    crop.ripe -= got;
+                    if crop.ripe == 0 {
+                        // Picked clean: some of the crop is sown again.
+                        crop.growth = 0.0;
+                        crop.harvests += 1;
+                    }
+                    me.inventory.0.add(ResourceKind::Berries, got, capacity);
+                    me.life.0.stats.gathered += got;
+                    if got > 0 {
+                        log.record(
+                            tick,
+                            EventKind::Harvested {
+                                entity: me.id.0,
+                                field: field_id,
+                                amount: got,
+                            },
+                        );
+                    }
+                }
+                // Young animals hanging about the field may give someone the idea of keeping
+                // them.
+                let calves = index
+                    .animals
+                    .iter()
+                    .filter(|a| a.kind.is_herbivore() && a.pos.distance(pos) <= 15.0)
+                    .any(|a| {
+                        index.animal_info.get(&a.id).is_some_and(|i| {
+                            clock.age_years(i.birth_tick) < species(a.kind).maturity_years
+                        })
+                    });
+                if calves {
+                    let curiosity = me.personality.0.curiosity;
+                    craft::notice(
+                        &mut me.mind,
+                        book,
+                        "taming",
+                        TAMING_IDEA_CHANCE * f64::from(0.5 + curiosity),
+                        tick,
+                        &mut rng.0,
+                    );
+                }
+                // Neighbours see the work, and some start to wonder about planting.
+                for h in index.humans_within(pos, 5.0) {
+                    if h.id != me.id.0 {
+                        watched.push((h.entity, "field".to_string()));
+                        recognitions.push((me.id.0, h.id, Role::Farmer));
+                    }
+                }
+            }
+            K::Tame => {
+                let Some(aid) = target else {
+                    finish(&mut me.act);
+                    continue;
+                };
+                let Some(animal) = index.animal(aid).copied() else {
+                    finish(&mut me.act);
+                    continue;
+                };
+                let Ok((_, apos, _)) = animals.get(animal.entity) else {
+                    finish(&mut me.act);
+                    continue;
+                };
+                if apos.0.distance(pos) > REACH || !work_done(&mut me.act) {
+                    continue;
+                }
+                finish(&mut me.act);
+                if me.inventory.0.take(ResourceKind::Berries, 1) == 0 {
+                    continue;
+                }
+                let mut t = index
+                    .animal_info
+                    .get(&aid)
+                    .and_then(|i| i.tame)
+                    .unwrap_or_default();
+                let before = t.level;
+                t.level = (t.level + TAMING_PER_FEED * (0.5 + me.personality.0.empathy)).min(1.0);
+                t.keeper = Some(me.id.0);
+                commands.entity(animal.entity).insert(Tame(t));
+                me.social.0.evidence.add(Role::Farmer, 0.5);
+                if before < 1.0 && t.level >= 1.0 {
+                    log.record(
+                        tick,
+                        EventKind::Tamed {
+                            entity: me.id.0,
+                            animal: aid,
+                            species: animal.kind,
+                        },
+                    );
+                }
+                for h in index.humans_within(pos, 5.0) {
+                    if h.id != me.id.0 {
+                        watched.push((h.entity, "pen".to_string()));
+                    }
                 }
             }
             K::Graze => finish(&mut me.act),

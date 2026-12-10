@@ -40,6 +40,13 @@ export function Inspector() {
   } else if (b.type === "animal") {
     title = b.species[0]!.toUpperCase() + b.species.slice(1);
     rows.push(["Sex", b.sex], ["Age", `${ageYears(b.birth_tick, status.tick, status.ticks_per_day)} years`]);
+    const tame = data.animal?.tame;
+    if (tame) {
+      rows.push([
+        "Tameness",
+        `${pct(tame.level)}${tame.pen !== undefined ? `, kept in pen ${controller.describe(tame.pen)}` : tame.keeper !== undefined ? `, fed by ${controller.describe(tame.keeper)}` : ""}`,
+      ]);
+    }
   } else if (b.type === "structure") {
     const name = recipeName(b.kind).replace(/^an? /, "");
     title = name[0]!.toUpperCase() + name.slice(1);
@@ -51,7 +58,13 @@ export function Inspector() {
         "State",
         !b.complete
           ? `under construction, ${pct(b.progress)} built`
-          : b.store_capacity
+          : b.crop
+            ? b.crop.ripe > 0
+              ? `ripe, ${b.crop.ripe} berries to pick`
+              : `growing, ${pct(b.crop.growth)} grown; last tended ${Math.floor((status.tick - b.crop.tended_tick) / status.ticks_per_day)} days ago`
+            : b.pen_capacity
+              ? `finished pen for ${b.pen_capacity} animals`
+              : b.store_capacity
             ? `finished store, ${storedFood(b)} of ${b.store_capacity} food`
             : `finished, shelters ${b.capacity}`,
       ],
@@ -227,6 +240,7 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
           <>
             <Bar label="Toolmaking" value={h.skills.toolmaking} />
             <Bar label="Brickmaking" value={h.skills.brickmaking} />
+            <Bar label="Farming" value={h.skills.farming ?? 0} />
             <Bar label="Building" value={h.skills.building} />
           </>
         )}

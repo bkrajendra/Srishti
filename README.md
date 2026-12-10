@@ -23,7 +23,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** to **M4b** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a** to **M5a** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -40,7 +40,9 @@ Milestones **M0a** to **M4b** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M5a part 1, seasons and ecology.** A 365-day year with four seasons that change plant regrowth, breeding and winter illness. Each land region supports a share of animals by its area, births slow as it fills, herds and wolf packs keep together, and when a species dies out, newcomers wander in at the map edge. The status bar shows the year and season.
 
-Next: M5a part 2 (farming and domestication), then the LLM spend cap. The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M5a part 2, farming and herding.** Settled people who pick bushes that are growing back may get the idea of planting. Fields grow by season, faster by water, and need weeding; ripe ones are picked into the store, and neglected ones go wild. Farmers who see young animals around their fields, or hunters who leave orphans behind, may think of keeping them: they hand-feed young deer and boar until tame, build pens, and the penned herd breeds and is slaughtered for meat. The observer shows fields growing and ripening, pens, tameness and the farming skill.
+
+Next: the LLM monthly spend cap, then M5b (production chains, upkeep and property). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 

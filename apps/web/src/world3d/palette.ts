@@ -27,6 +27,9 @@ export const STRUCTURE_COLOURS: Record<string, [number, number, number]> = {
   lean_to: [0.55, 0.45, 0.28],
   brick_hut: [0.72, 0.4, 0.28],
   store_pit: [0.45, 0.42, 0.38],
+  field: [0.42, 0.52, 0.22],
+  field_ripe: [0.62, 0.22, 0.38],
+  pen: [0.5, 0.38, 0.22],
   site: [0.6, 0.55, 0.45],
 };
 

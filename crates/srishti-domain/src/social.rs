@@ -80,16 +80,18 @@ pub enum Role {
     Builder,
     Teacher,
     Researcher,
+    Farmer,
 }
 
 impl Role {
-    pub const ALL: [Role; 6] = [
+    pub const ALL: [Role; 7] = [
         Role::Gatherer,
         Role::Hunter,
         Role::Craftsperson,
         Role::Builder,
         Role::Teacher,
         Role::Researcher,
+        Role::Farmer,
     ];
 }
 

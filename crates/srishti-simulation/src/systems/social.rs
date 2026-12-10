@@ -66,6 +66,7 @@ pub fn role_floor(role: Role) -> f32 {
         Role::Builder => 5.0,
         Role::Teacher => 3.0,
         Role::Researcher => 6.0,
+        Role::Farmer => 6.0,
     }
 }
 
@@ -131,7 +132,9 @@ pub fn digest_events(
             | EventKind::LeadershipProposed { .. }
             | EventKind::LeadershipEnded { .. }
             | EventKind::PriorityChosen { .. }
-            | EventKind::AnimalsArrived { .. } => chronicle_it = true,
+            | EventKind::AnimalsArrived { .. }
+            | EventKind::FieldWentWild { .. }
+            | EventKind::Tamed { .. } => chronicle_it = true,
             EventKind::LeaderElected { leader, .. } => {
                 // The new leader thinks about what the place should focus on.
                 ponder.want(*leader, Trigger::Lead, t);
@@ -560,7 +563,8 @@ pub fn weather_structures(clock: Res<Clock>, mut q: Query<&mut Structure>) {
         return;
     }
     for mut s in &mut q {
-        if s.0.complete {
+        // Fields wear out by neglect instead (see `farming`).
+        if s.0.complete && s.0.crop.is_none() {
             s.0.condition = (s.0.condition - 1.0 / crate::rules::STRUCTURE_LIFETIME_DAYS).max(0.0);
         }
     }
@@ -582,7 +586,9 @@ pub fn goal_bonus(goal: Option<GoalKind>, kind: srishti_domain::ActivityKind) ->
     use srishti_domain::ActivityKind as K;
     let Some(g) = goal else { return 0.0 };
     let fits = match g {
-        GoalKind::ProvideFamily => matches!(kind, K::Forage | K::Hunt | K::Feed),
+        GoalKind::ProvideFamily => {
+            matches!(kind, K::Forage | K::Hunt | K::Feed | K::Harvest | K::Tend)
+        }
         GoalKind::MasterCraft => matches!(kind, K::Craft | K::Gather),
         GoalKind::BuildShelter => matches!(kind, K::Build | K::Gather),
         GoalKind::TeachOthers | GoalKind::BeWithPeople => matches!(kind, K::Socialise),

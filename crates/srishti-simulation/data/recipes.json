@@ -93,5 +93,49 @@
     },
     "base_success": 0.6,
     "conditions": []
+  },
+  {
+    "id": "field",
+    "name": "Planted field",
+    "skill": "farming",
+    "idea": "regrowth",
+    "requires": [
+      "store_pit"
+    ],
+    "inputs": {
+      "berries": 4
+    },
+    "structure": {
+      "materials": {
+        "berries": 6,
+        "wood": 2
+      },
+      "work_hours": 5,
+      "field": true
+    },
+    "base_success": 0.5,
+    "conditions": []
+  },
+  {
+    "id": "pen",
+    "name": "Animal pen",
+    "skill": "farming",
+    "idea": "taming",
+    "requires": [
+      "field"
+    ],
+    "inputs": {
+      "berries": 2
+    },
+    "structure": {
+      "materials": {
+        "wood": 8,
+        "fibre": 4
+      },
+      "work_hours": 6,
+      "pen": 6
+    },
+    "base_success": 0.5,
+    "conditions": []
   }
 ]

@@ -241,7 +241,21 @@ Design notes: regions come from the existing terrain grid (connected land areas 
 
 Acceptance: 30-year soaks on 5 seeds with no species extinct unless the chronicle shows overhunting as the cause; animal counts stay within a band (for example 0.3x to 3x of the starting count) outside droughts; at least one seed discovers planting within 15 years and its settlement's stored food per person is steadier across seasons than a farming-free control run; tests for the field growth cycle, pen breeding and season clock.
 
-**M5a status: part 1 (seasons and ecology) done 2026-12-10; farming and domestication in progress.** Seasons, habitat capacity by region, density-dependent and seasonal births, herds and packs, pack sharing of kills, winter browsing and edge migration are in (rules in [simulation-model.md](simulation-model.md#seasons-and-ecology-m5a)). 15-year soaks at 96 ticks a day on seeds 42, 7 and 11 ended with all four species present (herbivores 3 to 13 per species, wolves 4 to 5) and no herbivore starvation; herbivore numbers sit low under predation and are left for the farming soaks to confirm. Crowding fixes found by the tests: separation now runs after work, a push blocked by water slides along the shore, and each person sleeps at their own spot around a shelter.
+**M5a status: done 2026-12-10** (part 1 seasons and ecology f68f875; part 2 farming and herding). Rules are in [simulation-model.md](simulation-model.md#seasons-and-ecology-m5a) and [farming and herding](simulation-model.md#farming-and-herding-m5a). Fields and pens are recipes with an `idea` trigger (regrowing bushes; young animals near fields or orphans after a kill), so teaching and loss work unchanged. New activities `tend`, `harvest`, `tame`; skill `farming`; role `farmer`; events `harvested`, `field_went_wild`, `tamed`, `slaughtered`, `animals_arrived`; crop state on structures and tameness on animals (additive serde fields, snapshot schema unchanged, sim 0.9.0). Tests: `a_tended_field_by_water_ripens_and_a_neglected_one_goes_wild`, `people_pick_a_ripe_field_nearby`, `a_pen_keeps_tame_animals_that_breed_there`, `someone_who_knows_about_pens_hand_feeds_a_young_animal`.
+
+30-year soaks at 96 ticks a day, against a control without farming (f68f875), store per person over years 16 to 30:
+
+| Seed | Planting found | Pen found | People at 30 | Store per person (control) | Variation, cv (control) | Starvation / thirst deaths (control) |
+|---|---|---|---|---|---|---|
+| 42 | year 13 | year 13 | 41 | 5.2 (3.7) | 0.42 (0.50) | 3 / 2 (6 / 1) |
+| 7 | year 2 | year 2 | 48 | 3.9 (2.0) | 0.52 (0.52) | 12 / 5 (9 / 1) |
+| 11 | year 16 | year 16 | 54 | 4.2 (4.1) | 0.25 (0.30) | 0 / 0 (0 / 0) |
+| 3 | year 10 | year 11 | 46 | 5.0 (3.5) | 0.23 (0.32) | 0 / 0 (0 / 0) |
+| 99 | year 1 | year 1 | 48 | 5.4 (2.9) | 0.41 (0.50) | 7 / 2 (8 / 1) |
+
+All four species were alive at year 30 on every seed; a species at zero in a quarterly sample (most often wolves on seed 3, which starts without any) came back through edge migration. Tame herds stay at or under 3x their wild start except boar on seed 11 (5 to 18, from a small start). Fields: 22 to 28 per world, 30,000 to 90,000 berries picked over 30 years, a few going wild where bands moved. Slaughter: 10 to 37 animals over 30 years.
+
+Known gaps: winter food is still short on crowded seeds (7 and 99) once people pass about 45, as in the control; thirst deaths in those famine winters are slightly up (fixed bug: people chased penned animals across water while thirsty). Herbivore numbers sit low under wolves (3 to 10 per species). Planting time varies widely by seed (year 1 to 16). Pens can outnumber herds (6 to 9 per world). Winter storage (pots, spoilage) is M5b.
 
 #### M5b: Production chains, upkeep and property (spec 10.3, 10.4, 15; carries M2 follow-ups)
 

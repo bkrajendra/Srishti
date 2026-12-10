@@ -132,6 +132,50 @@ pub fn plant_growth(season: srishti_domain::Season) -> f32 {
     }
 }
 
+/// How fast a planted crop grows in each season. Nothing grows in winter.
+pub fn crop_growth(season: srishti_domain::Season) -> f32 {
+    use srishti_domain::Season::*;
+    match season {
+        Spring => 1.2,
+        Summer => 1.0,
+        Autumn => 0.6,
+        Winter => 0.0,
+    }
+}
+
+/// Days a tended, watered field takes to ripen at a season factor of 1.
+pub const FIELD_GROW_DAYS: f32 = 45.0;
+/// Berries a ripe field gives.
+pub const FIELD_YIELD: u32 = 36;
+/// A field counts as tended for this many days after someone works it.
+pub const FIELD_TENDED_DAYS: u64 = 6;
+/// People come back to weed after this many days.
+pub const FIELD_TEND_EVERY_DAYS: u64 = 3;
+/// Untended for this long, a field goes back to wild bushes.
+pub const FIELD_WILD_DAYS: u64 = 60;
+/// Water within this range waters a field.
+pub const FIELD_WATER_RANGE: f32 = 6.0;
+/// Growth rate of a field without water nearby, and of one nobody tends.
+pub const FIELD_DRY_FACTOR: f32 = 0.5;
+pub const FIELD_WEEDY_FACTOR: f32 = 0.3;
+/// Daily-ish chance, per forage at a bush that is growing back, that a settled person
+/// connects the regrowth with seeds (scaled by 0.5 + curiosity).
+pub const PLANTING_IDEA_CHANCE: f64 = 0.00001;
+
+/// Chance per tend or harvest with a young herbivore nearby that a farmer thinks of keeping
+/// animals (scaled by 0.5 + curiosity).
+pub const TAMING_IDEA_CHANCE: f64 = 0.02;
+/// Chance, after a kill with young of that kind close by, that the hunter thinks of raising
+/// them instead (scaled by 0.5 + curiosity).
+pub const ORPHAN_IDEA_CHANCE: f64 = 0.15;
+/// Tameness gained per hand feeding, scaled by 0.5 + the feeder's empathy.
+pub const TAMING_PER_FEED: f32 = 0.15;
+/// Tameness above which an animal no longer flees people, and follows its keeper.
+pub const UNAFRAID: f32 = 0.3;
+pub const FOLLOWS_KEEPER: f32 = 0.6;
+/// A penned animal wanders back when further than this from its pen.
+pub const PEN_RANGE: f32 = 2.5;
+
 /// Whether a species gives birth in this season. Large animals breed in spring and summer;
 /// rabbits all year except winter.
 pub fn breeds_in(s: Species, season: srishti_domain::Season) -> bool {

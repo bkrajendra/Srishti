@@ -214,6 +214,16 @@ export class WorldScene {
     const pit = CreateCylinder("store_pit", { diameterTop: 1.8, diameterBottom: 1.4, height: 0.35, tessellation: 10 }, s);
     pit.bakeTransformIntoVertices(Matrix.Translation(0, 0.17, 0));
     add("store_pit", pit, STRUCTURE_COLOURS.store_pit!);
+    // A planted field: low rows that rise as the crop grows, berry-coloured once ripe.
+    for (const key of ["field", "field_ripe"]) {
+      const plot = CreateBox(key, { width: 2.2, height: 0.25, depth: 2.2 }, s);
+      plot.bakeTransformIntoVertices(Matrix.Translation(0, 0.125, 0));
+      add(key, plot, STRUCTURE_COLOURS[key]!);
+    }
+    // A pen: a low ring of fence.
+    const pen = CreateTorus("pen", { diameter: 3.2, thickness: 0.15, tessellation: 12 }, s);
+    pen.bakeTransformIntoVertices(Matrix.Translation(0, 0.35, 0));
+    add("pen", pen, STRUCTURE_COLOURS.pen!);
     const site = CreateBox("site", { width: 1.6, height: 0.3, depth: 1.6 }, s);
     site.bakeTransformIntoVertices(Matrix.Translation(0, 0.15, 0));
     add("site", site, STRUCTURE_COLOURS.site!);
@@ -404,6 +414,7 @@ export class WorldScene {
       case "resource":
         return e.body.kind;
       case "structure":
+        if (e.body.complete && e.body.crop) return e.body.crop.ripe > 0 ? "field_ripe" : "field";
         return e.body.complete && this.groups.has(e.body.kind) ? e.body.kind : "site";
     }
   }
@@ -426,7 +437,8 @@ export class WorldScene {
         const pos = this.ground(e.position.x, e.position.y);
         if (e.body.type === "structure") {
           // Static: placed once per snapshot. A site rises with its progress.
-          const h = e.body.complete ? 1 : 0.4 + 2.6 * e.body.progress;
+          const crop = e.body.complete ? e.body.crop : undefined;
+          const h = crop ? 0.3 + 1.2 * crop.growth : e.body.complete ? 1 : 0.4 + 2.6 * e.body.progress;
           Matrix.ComposeToRef(new Vector3(1, h, 1), Quaternion.Identity(), pos, this.tmp);
           group.set(slot, this.tmp);
           this.statics.set(e.id, pos);

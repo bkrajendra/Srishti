@@ -92,6 +92,10 @@ pub struct Social(pub d::SocialState);
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Mother(pub EntityId);
 
+/// An animal people have fed (M5a).
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Tame(pub d::Tameness);
+
 /// Marks an entity that died this tick; removed by the death-resolution system.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Dead(pub DeathCause);
@@ -267,8 +271,27 @@ pub struct Index {
     pub by_id: HashMap<EntityId, Entity>,
     pub humans: Vec<Seen<Sex>>,
     pub animals: Vec<Seen<Species>>,
+    /// Age, sex and tameness of each animal in `animals`.
+    pub animal_info: HashMap<EntityId, SeenAnimal>,
     pub resources: Vec<SeenResource>,
     pub structures: Vec<SeenStructure>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SeenAnimal {
+    pub birth_tick: i64,
+    pub sex: Sex,
+    pub tame: Option<d::Tameness>,
+}
+
+impl SeenAnimal {
+    pub fn pen(&self) -> Option<EntityId> {
+        self.tame.and_then(|t| t.pen)
+    }
+
+    pub fn tameness(&self) -> f32 {
+        self.tame.map_or(0.0, |t| t.level)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -286,6 +309,11 @@ pub struct SeenStructure {
     pub stored: u32,
     /// Materials still to deliver (or for repair), in a stable order.
     pub missing: Vec<(ResourceKind, u32)>,
+    /// A planted field's crop.
+    pub crop: Option<d::Crop>,
+    /// Animals a pen keeps, and how many live in it.
+    pub pen_capacity: u32,
+    pub penned: u32,
 }
 
 impl SeenStructure {

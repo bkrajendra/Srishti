@@ -58,7 +58,11 @@ impl PersonView {
         Self {
             age: clock.age_years(human.birth_tick),
             reputation: social.0.reputation,
-            competence: s.toolmaking.max(s.brickmaking).max(s.building)
+            competence: s
+                .toolmaking
+                .max(s.brickmaking)
+                .max(s.building)
+                .max(s.farming)
                 + 0.05 * social.0.roles.len() as f32,
             quarrels: memory
                 .0

@@ -36,7 +36,7 @@ pub fn wonder(
     rng: &mut ChaCha8Rng,
 ) {
     for r in &book.0 {
-        if mind.0.contains_key(&r.id) {
+        if r.idea.is_some() || mind.0.contains_key(&r.id) {
             continue;
         }
         let ready = r
@@ -47,6 +47,33 @@ pub fn wonder(
             && r.inputs.keys().all(|k| inv.count(*k) > 0)
             && rng.random_bool(f64::from(0.1 + 0.3 * curiosity))
         {
+            mind.0.insert(
+                r.id.clone(),
+                Knowledge::new(KnowledgeState::Hypothesised, tick),
+            );
+        }
+    }
+}
+
+/// A special observation (a recipe's `idea`) may spark that recipe's idea, once the person
+/// has proven what it requires.
+pub fn notice(
+    mind: &mut Mind,
+    book: &Book,
+    observation: &str,
+    chance: f64,
+    tick: u64,
+    rng: &mut ChaCha8Rng,
+) {
+    for r in &book.0 {
+        if r.idea.as_deref() != Some(observation) || mind.0.contains_key(&r.id) {
+            continue;
+        }
+        let ready = r
+            .requires
+            .iter()
+            .all(|q| mind.0.get(q).is_some_and(Knowledge::proven));
+        if ready && rng.random_bool(chance.clamp(0.0, 1.0)) {
             mind.0.insert(
                 r.id.clone(),
                 Knowledge::new(KnowledgeState::Hypothesised, tick),

@@ -216,6 +216,30 @@ pub enum EventKind {
         x: f32,
         y: f32,
     },
+    /// Someone picked a ripe field.
+    Harvested {
+        entity: EntityId,
+        field: EntityId,
+        amount: u32,
+    },
+    /// Someone fed a young animal until it no longer feared people.
+    Tamed {
+        entity: EntityId,
+        animal: EntityId,
+        species: Species,
+    },
+    /// Someone killed an animal from a pen for meat.
+    Slaughtered {
+        entity: EntityId,
+        animal: EntityId,
+        species: Species,
+    },
+    /// A field nobody tended for too long went back to wild bushes.
+    FieldWentWild {
+        field: EntityId,
+        x: f32,
+        y: f32,
+    },
     /// An observer chose which model thinks for this person (None: the world default).
     ModelAssigned {
         entity: EntityId,
@@ -256,6 +280,10 @@ impl EventKind {
             EventKind::LeadershipEnded { .. } => "leadership_ended",
             EventKind::PriorityChosen { .. } => "priority_chosen",
             EventKind::AnimalsArrived { .. } => "animals_arrived",
+            EventKind::Harvested { .. } => "harvested",
+            EventKind::Tamed { .. } => "tamed",
+            EventKind::Slaughtered { .. } => "slaughtered",
+            EventKind::FieldWentWild { .. } => "field_went_wild",
         }
     }
 }

@@ -111,6 +111,7 @@ pub fn new_animal_state(
             stats: LifeStats::default(),
         },
         mother,
+        tame: None,
     }
 }
 

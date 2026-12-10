@@ -10,6 +10,7 @@ pub mod crowd;
 pub mod death;
 pub mod ecology;
 pub mod environment;
+pub mod farming;
 pub mod governance;
 pub mod human_ai;
 pub mod index;
@@ -124,6 +125,7 @@ pub fn chases(kind: ActivityKind) -> bool {
             | ActivityKind::Socialise
             | ActivityKind::Court
             | ActivityKind::Follow
+            | ActivityKind::Tame
     )
 }
 

@@ -52,7 +52,8 @@ pub fn move_entities(
                 Some(p) => loco.0.path = p,
                 None => {
                     loco.0.target = None;
-                    if !chases(act.0.kind) {
+                    // Prey out of reach is given up; people may yet come closer.
+                    if !chases(act.0.kind) || matches!(act.0.kind, K::Hunt | K::Tame) {
                         finish(&mut act);
                     }
                     continue;

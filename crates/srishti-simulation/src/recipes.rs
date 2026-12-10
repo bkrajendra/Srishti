@@ -16,6 +16,12 @@ pub struct StructureSpec {
     /// Units of food it can hold for everyone.
     #[serde(default)]
     pub store: u32,
+    /// A planted field: once finished it grows a crop instead of sheltering anyone.
+    #[serde(default)]
+    pub field: bool,
+    /// A pen: how many tame animals it keeps.
+    #[serde(default)]
+    pub pen: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -39,6 +45,10 @@ pub struct Recipe {
     pub requires: Vec<String>,
     #[serde(default)]
     pub structure: Option<StructureSpec>,
+    /// A special observation that sparks the idea, instead of holding the inputs
+    /// (`regrowth`: foraging a bush that is growing back).
+    #[serde(default)]
+    pub idea: Option<String>,
 }
 
 impl Recipe {

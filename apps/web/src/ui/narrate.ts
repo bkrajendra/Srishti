@@ -7,6 +7,7 @@ export const ROLE_NAMES: Record<Role, string> = {
   builder: "builder",
   teacher: "teacher",
   researcher: "researcher",
+  farmer: "farmer",
 };
 
 export const GOAL_NAMES: Record<GoalKind, string> = {
@@ -80,6 +81,8 @@ const RECIPES: Record<string, string> = {
   lean_to: "a lean-to",
   brick_hut: "a brick hut",
   store_pit: "a storage pit",
+  field: "a planted field",
+  pen: "an animal pen",
 };
 
 export function recipeName(id: string): string {
@@ -158,6 +161,14 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return e.accepted
         ? `${who(e.entity)} resolved to ${GOAL_NAMES[e.goal ?? "be_with_people"]}${e.target !== undefined ? ` (${who(e.target)})` : ""}: “${e.text}”`
         : `${who(e.entity)} thought it over, but ${e.text}`;
+    case "harvested":
+      return `${who(e.entity)} picked ${e.amount} berries from a field`;
+    case "tamed":
+      return `${who(e.entity)} fed a young ${e.species} until it lost its fear of people`;
+    case "slaughtered":
+      return `${who(e.entity)} killed a ${e.species} from the pen for meat`;
+    case "field_went_wild":
+      return "A field nobody tended went back to wild bushes";
     case "animals_arrived":
       return e.count === 1
         ? `A ${e.species} wandered into the valley`
@@ -188,7 +199,7 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
 export function isNotable(e: HistoryEvent): boolean {
   if (e.kind === "born" || e.kind === "died") return e.name !== undefined;
   if (e.kind === "discovered") return e.first_in_world;
-  if (e.kind === "quarrelled" || e.kind === "shared" || e.kind === "goal_adopted") return false;
+  if (e.kind === "quarrelled" || e.kind === "shared" || e.kind === "goal_adopted" || e.kind === "harvested" || e.kind === "slaughtered") return false;
   // A considered choice after a death, a quarrel or a discovery is part of the story.
   // A leader's choice is told by priority_chosen.
   if (e.kind === "deliberated") return e.accepted && e.trigger !== "reconsider" && e.trigger !== "lead";

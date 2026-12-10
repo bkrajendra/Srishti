@@ -42,9 +42,23 @@ export interface StructureState {
   /** Shared store contents and capacity (zero for shelters). */
   stock?: Partial<Record<ResourceKind, number>>;
   store_capacity?: number;
+  /** A planted field's crop. */
+  crop?: Crop;
+  /** Animals a pen keeps; absent for other buildings. */
+  pen_capacity?: number;
 }
 
-export type Skill = "toolmaking" | "brickmaking" | "building";
+export interface Crop {
+  /** 0..1 towards ripeness. */
+  growth: number;
+  /** Berries left to pick; zero while growing. */
+  ripe: number;
+  planted_tick: number;
+  tended_tick: number;
+  harvests: number;
+}
+
+export type Skill = "toolmaking" | "brickmaking" | "building" | "farming";
 export type Skills = Record<Skill, number>;
 export type KnowledgeState = "hypothesised" | "taught" | "discovered" | "reproduced" | "mastered";
 export type Condition = "near_water" | "daylight" | "tool";
@@ -107,7 +121,7 @@ export interface Tie {
   quarrels?: number;
 }
 
-export type Role = "gatherer" | "hunter" | "craftsperson" | "builder" | "teacher" | "researcher";
+export type Role = "gatherer" | "hunter" | "craftsperson" | "builder" | "teacher" | "researcher" | "farmer";
 export type GoalKind = "provide_family" | "master_craft" | "build_shelter" | "teach_others" | "be_with_people" | "explore";
 export type GoalSource = "routine" | "deliberated";
 export type MemoryKind =
@@ -165,7 +179,7 @@ export interface Relations {
 export type ActivityKind =
   | "idle" | "wander" | "drink" | "forage" | "eat" | "sleep" | "flee"
   | "socialise" | "hunt" | "feed" | "court" | "follow" | "graze"
-  | "gather" | "craft" | "build" | "store" | "fetch";
+  | "gather" | "craft" | "build" | "store" | "fetch" | "tend" | "harvest" | "tame";
 
 export interface Activity {
   kind: ActivityKind;
@@ -206,6 +220,15 @@ export interface AnimalState {
   activity: Activity;
   life: Life;
   mother?: EntityId;
+  /** Present once someone has fed it by hand. */
+  tame?: Tameness;
+}
+
+export interface Tameness {
+  /** 0..1; above 0.3 it no longer flees people, at 1 it is tame. */
+  level: number;
+  keeper?: EntityId;
+  pen?: EntityId;
 }
 
 export interface EntityRecord {
@@ -466,6 +489,10 @@ export type EventKind =
       latency_ms: number;
     }
   | { kind: "model_assigned"; entity: EntityId; model?: string }
+  | { kind: "harvested"; entity: EntityId; field: EntityId; amount: number }
+  | { kind: "tamed"; entity: EntityId; animal: EntityId; species: Species }
+  | { kind: "slaughtered"; entity: EntityId; animal: EntityId; species: Species }
+  | { kind: "field_went_wild"; field: EntityId; x: number; y: number }
   | { kind: "animals_arrived"; species: Species; count: number; x: number; y: number }
   | { kind: "settlement_founded"; settlement: number; name: string; x: number; y: number; residents: number; structures: number }
   | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string }

@@ -240,6 +240,12 @@ pub enum ActivityKind {
     Store,
     /// Take food from a shared store.
     Fetch,
+    /// Weed and water a planted field.
+    Tend,
+    /// Pick a ripe field.
+    Harvest,
+    /// Feed a young animal by hand, so it gets used to people.
+    Tame,
 }
 
 /// What the agent is doing now and why. `reason` is a short, human-readable explanation.
@@ -316,6 +322,23 @@ pub struct AnimalState {
     pub life: Life,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mother: Option<EntityId>,
+    /// How used to people this animal is, once someone has fed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tame: Option<Tameness>,
+}
+
+/// A herbivore that people have fed (M5a). Fed often enough it stops fearing people, follows
+/// whoever feeds it, and can be kept in a pen.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct Tameness {
+    /// 0..=1. Above 0.3 it no longer flees people; at 1 it is tame.
+    pub level: f32,
+    /// Who last fed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeper: Option<EntityId>,
+    /// The pen it lives in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pen: Option<EntityId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -396,6 +419,8 @@ pub struct Skills {
     pub toolmaking: f32,
     pub brickmaking: f32,
     pub building: f32,
+    #[serde(default)]
+    pub farming: f32,
 }
 
 impl Skills {
@@ -404,6 +429,7 @@ impl Skills {
             Skill::Toolmaking => self.toolmaking,
             Skill::Brickmaking => self.brickmaking,
             Skill::Building => self.building,
+            Skill::Farming => self.farming,
         }
     }
 
@@ -412,6 +438,7 @@ impl Skills {
             Skill::Toolmaking => &mut self.toolmaking,
             Skill::Brickmaking => &mut self.brickmaking,
             Skill::Building => &mut self.building,
+            Skill::Farming => &mut self.farming,
         }
     }
 }
@@ -422,6 +449,7 @@ pub enum Skill {
     Toolmaking,
     Brickmaking,
     Building,
+    Farming,
 }
 
 /// Circumstances a recipe needs to succeed. Hidden until the person has succeeded or been taught.
@@ -507,6 +535,41 @@ pub struct StructureState {
     pub stock: BTreeMap<ResourceKind, u32>,
     #[serde(default)]
     pub store_capacity: u32,
+    /// A planted field's crop, once the field is finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<Crop>,
+    /// Animals a pen holds; zero for everything else.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pen_capacity: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// What grows in a planted field (M5a).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Crop {
+    /// 0..=1 towards ripeness.
+    pub growth: f32,
+    /// Berries still to pick once ripe; zero while growing.
+    pub ripe: u32,
+    pub planted_tick: u64,
+    /// Last time someone weeded and watered it.
+    pub tended_tick: u64,
+    pub harvests: u32,
+}
+
+impl Crop {
+    pub fn sown(tick: u64) -> Self {
+        Self {
+            growth: 0.0,
+            ripe: 0,
+            planted_tick: tick,
+            tended_tick: tick,
+            harvests: 0,
+        }
+    }
 }
 
 impl StructureState {

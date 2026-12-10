@@ -116,3 +116,22 @@ describe("ecology narration", () => {
     expect(narrate(e, () => "")).toBe("2 wolves wandered into the valley");
   });
 });
+
+describe("farming narration", () => {
+  it("tells of harvests and fields going wild", () => {
+    const h = { seq: 1, tick: 1, kind: "harvested", entity: 3, field: 9, amount: 12 } as const;
+    expect(narrate(h, () => "Asha")).toBe("Asha picked 12 berries from a field");
+    const w = { seq: 2, tick: 2, kind: "field_went_wild", field: 9, x: 1, y: 1 } as const;
+    expect(narrate(w, () => "")).toBe("A field nobody tended went back to wild bushes");
+  });
+});
+
+describe("herding narration", () => {
+  it("tells of taming and slaughter", () => {
+    const t = { seq: 1, tick: 1, kind: "tamed", entity: 3, animal: 9, species: "boar" } as const;
+    expect(narrate(t, () => "Asha")).toBe("Asha fed a young boar until it lost its fear of people");
+    const s = { seq: 2, tick: 2, kind: "slaughtered", entity: 3, animal: 9, species: "deer" } as const;
+    expect(narrate(s, () => "Asha")).toBe("Asha killed a deer from the pen for meat");
+    expect(isNotable(s)).toBe(false);
+  });
+});

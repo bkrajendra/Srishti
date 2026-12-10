@@ -96,6 +96,8 @@ fn build_schedule() -> Schedule {
                 needs::illness,
                 social::daily,
                 social::weather_structures,
+                farming::grow_fields,
+                farming::keep_animals,
                 settlement::stocktake,
                 governance::govern,
                 index::build_index, // 4. perception
@@ -695,6 +697,9 @@ fn spawn_record(world: &mut World, r: EntityRecord) -> Result<(), SimError> {
             if let Some(m) = state.mother {
                 e.insert(Mother(m));
             }
+            if let Some(t) = state.tame {
+                e.insert(Tame(t));
+            }
             e.insert((
                 Animal {
                     species,
@@ -747,6 +752,7 @@ struct Row {
     activity: Option<&'static Activity>,
     life: Option<&'static Life>,
     mother: Option<&'static Mother>,
+    tame: Option<&'static Tame>,
     structure: Option<&'static Structure>,
     skills: Option<&'static Skills>,
     mind: Option<&'static Mind>,
@@ -785,6 +791,7 @@ fn to_record(r: RowItem<'_, '_>) -> Option<EntityRecord> {
             activity: r.activity?.0.clone(),
             life: r.life?.0.clone(),
             mother: r.mother.map(|m| m.0),
+            tame: r.tame.map(|t| t.0),
         }));
         Body::Animal {
             species: a.species,

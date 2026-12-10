@@ -317,12 +317,28 @@ pub fn decide(
         if age >= ADULT_AGE
             && food.is_none()
             && n.hunger > 0.4
-            && let Some(prey) =
-                index.nearest_animal(pos, HUMAN_PERCEPTION * 1.5, |a| a.kind.is_herbivore())
+            && let Some(prey) = index.nearest_animal(pos, HUMAN_PERCEPTION * 1.5, |a| {
+                // Animals people keep or are taming are not game.
+                a.kind.is_herbivore()
+                    && index
+                        .animal_info
+                        .get(&a.id)
+                        .is_none_or(|i| i.tameness() < UNAFRAID)
+            })
         {
             let plan = Plan::new(K::Hunt, format!("hunting a {:?}", prey.kind).to_lowercase())
                 .at(prey.id, prey.pos);
             consider(n.hunger * 0.8 * (0.6 + p.courage * 0.6), plan, &mut rng);
+        }
+        // A pen with animals to spare: kill one for meat, keeping the young and the mothers.
+        if age >= ADULT_AGE
+            && food.is_none()
+            && n.hunger > 0.35
+            && let Some(prey) = spare_animal(&index, &clock, &nav.0, pos)
+        {
+            let plan = Plan::new(K::Hunt, "killing an animal from the pen").at(prey.0, prey.1);
+            // Below drinking: a thirsty person drinks first.
+            consider(0.05 + n.hunger * 0.9, plan, &mut rng);
         }
         if let Some(child) = hungry_child
             && food.is_some()
@@ -536,6 +552,7 @@ pub fn decide(
         // Making things.
         if age >= 12.0 {
             let ctx = super::craft_ai::Ctx {
+                me: id,
                 clock: &clock,
                 index: &index,
                 nav: &nav,
@@ -587,4 +604,35 @@ fn sleeping_spot(
     } else {
         shelter
     }
+}
+
+/// An adult from the nearest pen holding at least three, males first, then the oldest.
+fn spare_animal(
+    index: &Index,
+    clock: &Clock,
+    nav: &crate::nav::Regions,
+    from: Position,
+) -> Option<(EntityId, Position)> {
+    let pen = index
+        .structures
+        .iter()
+        .filter(|s| s.pen_capacity > 0 && s.penned >= 3 && s.pos.distance(from) <= 30.0)
+        .filter(|s| nav.reachable(from, s.pos))
+        .min_by(|a, b| {
+            a.pos
+                .distance(from)
+                .total_cmp(&b.pos.distance(from))
+                .then(a.id.cmp(&b.id))
+        })?;
+    index
+        .animals
+        .iter()
+        .filter_map(|a| index.animal_info.get(&a.id).map(|i| (a, i)))
+        .filter(|(a, i)| {
+            i.pen() == Some(pen.id)
+                && nav.reachable(from, a.pos)
+                && clock.age_years(i.birth_tick) >= species(a.kind).maturity_years
+        })
+        .min_by_key(|(a, i)| (i.sex != srishti_domain::Sex::Male, i.birth_tick, a.id))
+        .map(|(a, _)| (a.id, a.pos))
 }

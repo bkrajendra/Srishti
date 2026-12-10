@@ -83,7 +83,8 @@ pub fn separate(
                 // Step out of a doorway unless sleeping there or working on that building.
                 for &(bid, b) in doors.get(&(cx + dx, cy + dy)).into_iter().flatten() {
                     let using = kind == K::Sleep
-                        || (matches!(kind, K::Build | K::Store | K::Fetch) && target == Some(bid));
+                        || (matches!(kind, K::Build | K::Store | K::Fetch | K::Tend | K::Harvest)
+                            && target == Some(bid));
                     if using {
                         continue;
                     }

@@ -830,3 +830,368 @@ fn a_settlement_chooses_a_leader_who_sets_a_priority() {
     let back = Simulation::restore(sim.snapshot().unwrap()).unwrap();
     assert_eq!(back.settlements(), sim.settlements());
 }
+
+/// A finished field record at `pos`, sown at `tick`.
+fn field_at(id: EntityId, pos: Position, tick: u64) -> EntityRecord {
+    let book = crate::recipes::Book::load();
+    let spec = book.get("field").unwrap().structure.clone().unwrap();
+    EntityRecord {
+        id,
+        position: pos,
+        body: srishti_domain::Body::Structure(srishti_domain::StructureState {
+            kind: "field".into(),
+            delivered: spec.materials.clone(),
+            needed: spec.materials,
+            progress: 1.0,
+            condition: 1.0,
+            capacity: 0,
+            complete: true,
+            founder: id,
+            builders: Vec::new(),
+            stock: Default::default(),
+            store_capacity: 0,
+            crop: Some(srishti_domain::Crop::sown(tick)),
+            pen_capacity: 0,
+        }),
+        locomotion: None,
+        human: None,
+        animal: None,
+    }
+}
+
+fn crop_of(sim: &mut Simulation, id: EntityId) -> Option<srishti_domain::Crop> {
+    sim.entity(id).and_then(|e| match e.body {
+        srishti_domain::Body::Structure(st) => st.crop,
+        _ => None,
+    })
+}
+
+#[test]
+fn a_tended_field_by_water_ripens_and_a_neglected_one_goes_wild() {
+    use crate::rules::*;
+    let mut sim = Simulation::create("w", valley(42, 48)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    // Nobody about, so only the test tends the fields.
+    snap.entities
+        .retain(|e| matches!(e.body, srishti_domain::Body::Resource { .. }));
+    let waters: Vec<Position> = snap
+        .entities
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.body,
+                srishti_domain::Body::Resource {
+                    kind: ResourceKind::Water,
+                    ..
+                }
+            )
+        })
+        .map(|e| e.position)
+        .collect();
+    let terrain = snap.terrain.clone();
+    let walk = |p: &Position| terrain.walkable(p.x, p.y);
+    let wet = (0..terrain.width)
+        .flat_map(|x| {
+            (0..terrain.height).map(move |y| Position::new(x as f32 + 0.5, y as f32 + 0.5))
+        })
+        .find(|p| walk(p) && waters.iter().any(|w| w.distance(*p) <= 2.5))
+        .unwrap();
+    let dry = (0..terrain.width)
+        .flat_map(|x| {
+            (0..terrain.height).map(move |y| Position::new(x as f32 + 0.5, y as f32 + 0.5))
+        })
+        .find(|p| {
+            walk(p)
+                && waters
+                    .iter()
+                    .all(|w| w.distance(*p) > FIELD_WATER_RANGE + 2.0)
+        })
+        .unwrap();
+    let (a, b) = (
+        EntityId(snap.next_entity_id),
+        EntityId(snap.next_entity_id + 1),
+    );
+    snap.next_entity_id += 2;
+    snap.entities.push(field_at(a, wet, snap.tick));
+    snap.entities.push(field_at(b, dry, snap.tick));
+    let mut sim = Simulation::restore(snap).unwrap();
+    let d = day(&sim);
+    let mut wild = 0;
+
+    // Tend the wet field every two days through spring: it ripens in about 45 / 1.2 days.
+    let mut ripe_on = None;
+    for n in 1..=60 {
+        sim.step(d);
+        if n % 2 == 0 {
+            wild += sim
+                .drain_events()
+                .iter()
+                .filter(|e| matches!(e.kind, EventKind::FieldWentWild { .. }))
+                .count();
+            let mut snap = sim.snapshot().unwrap();
+            for e in &mut snap.entities {
+                if e.id == a
+                    && let srishti_domain::Body::Structure(st) = &mut e.body
+                {
+                    st.crop.as_mut().unwrap().tended_tick = snap.tick;
+                }
+            }
+            sim = Simulation::restore(snap).unwrap();
+        }
+        if ripe_on.is_none() && crop_of(&mut sim, a).unwrap().ripe > 0 {
+            ripe_on = Some(n);
+        }
+    }
+    let ripe_on = ripe_on.expect("a tended, watered field ripens in spring");
+    assert!((30..=45).contains(&ripe_on), "ripened on day {ripe_on}");
+    assert_eq!(crop_of(&mut sim, a).unwrap().ripe, FIELD_YIELD);
+    let dry_crop = crop_of(&mut sim, b).unwrap();
+    assert!(dry_crop.ripe == 0 && dry_crop.growth < 0.5, "{dry_crop:?}");
+
+    // Left alone, both go back to wild bushes (the dry one, never tended, already has).
+    sim.step(d * (FIELD_WILD_DAYS + 1));
+    assert!(sim.entity(a).is_none() && sim.entity(b).is_none());
+    wild += sim
+        .drain_events()
+        .iter()
+        .filter(|e| matches!(e.kind, EventKind::FieldWentWild { .. }))
+        .count();
+    assert_eq!(wild, 2);
+    let bushes = sim
+        .entities()
+        .into_iter()
+        .filter(|e| {
+            matches!(
+                e.body,
+                srishti_domain::Body::Resource {
+                    kind: ResourceKind::Berries,
+                    ..
+                }
+            ) && (e.position.distance(wet) < 0.01 || e.position.distance(dry) < 0.01)
+        })
+        .count();
+    assert_eq!(bushes, 2);
+}
+
+#[test]
+fn people_pick_a_ripe_field_nearby() {
+    let mut sim = Simulation::create("w", valley(42, 48)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let near = snap
+        .entities
+        .iter()
+        .find(|e| e.human.is_some())
+        .unwrap()
+        .position;
+    let spot = (0..12)
+        .map(|i| Position::new(near.x + 2.0 + i as f32 * 0.5, near.y))
+        .find(|p| snap.terrain.walkable(p.x, p.y))
+        .unwrap();
+    let id = EntityId(snap.next_entity_id);
+    snap.next_entity_id += 1;
+    let mut f = field_at(id, spot, snap.tick);
+    if let srishti_domain::Body::Structure(st) = &mut f.body {
+        let c = st.crop.as_mut().unwrap();
+        c.growth = 1.0;
+        c.ripe = crate::rules::FIELD_YIELD;
+    }
+    snap.entities.push(f);
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.step(day(&sim) * 4);
+    let picked: u32 = sim
+        .drain_events()
+        .into_iter()
+        .filter_map(|e| match e.kind {
+            EventKind::Harvested { field, amount, .. } if field == id => Some(amount),
+            _ => None,
+        })
+        .sum();
+    assert!(picked > 0, "nobody picked the field");
+    let crop = crop_of(&mut sim, id).unwrap();
+    if crop.harvests == 0 {
+        assert_eq!(crop.ripe + picked, crate::rules::FIELD_YIELD);
+    } else {
+        assert!(picked >= crate::rules::FIELD_YIELD && crop.ripe == 0);
+    }
+}
+
+#[test]
+fn a_pen_keeps_tame_animals_that_breed_there() {
+    let mut sim = Simulation::create("w", valley(42, 48)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    // No people or wild animals, so only the pen's herd is about.
+    snap.entities.retain(|e| {
+        !matches!(
+            e.body,
+            srishti_domain::Body::Human { .. } | srishti_domain::Body::Animal { .. }
+        )
+    });
+    let water: Vec<Position> = snap
+        .entities
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.body,
+                srishti_domain::Body::Resource {
+                    kind: ResourceKind::Water,
+                    ..
+                }
+            )
+        })
+        .map(|e| e.position)
+        .collect();
+    let terrain = snap.terrain.clone();
+    let spot = (0..terrain.width)
+        .flat_map(|x| {
+            (0..terrain.height).map(move |y| Position::new(x as f32 + 0.5, y as f32 + 0.5))
+        })
+        .find(|p| terrain.walkable(p.x, p.y) && water.iter().any(|w| w.distance(*p) <= 4.0))
+        .unwrap();
+    let pen = EntityId(snap.next_entity_id);
+    snap.next_entity_id += 1;
+    let mut rec = field_at(pen, spot, snap.tick);
+    if let srishti_domain::Body::Structure(st) = &mut rec.body {
+        st.kind = "pen".into();
+        st.crop = None;
+        st.pen_capacity = 6;
+    }
+    snap.entities.push(rec);
+    let mut rng = <rand_chacha::ChaCha8Rng as rand::SeedableRng>::seed_from_u64(3);
+    for (i, sex) in [Sex::Female, Sex::Female, Sex::Male]
+        .into_iter()
+        .enumerate()
+    {
+        let id = EntityId(snap.next_entity_id);
+        snap.next_entity_id += 1;
+        let mut state = crate::genetics::new_animal_state(&mut rng, Species::Boar, 1, None);
+        state.tame = Some(srishti_domain::Tameness {
+            level: 1.0,
+            keeper: None,
+            pen: Some(pen),
+        });
+        snap.entities.push(EntityRecord {
+            id,
+            position: Position::new(spot.x + i as f32 * 0.3, spot.y),
+            body: srishti_domain::Body::Animal {
+                species: Species::Boar,
+                sex,
+                birth_tick: -(4 * 365 * i64::from(snap.config.ticks_per_day)),
+            },
+            locomotion: Some(Locomotion {
+                speed: Species::Boar.speed(),
+                target: None,
+                idle_ticks: 0,
+                path: Vec::new(),
+            }),
+            human: None,
+            animal: Some(Box::new(state)),
+        });
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    // Spring and summer: they stay near the pen, and the sows farrow there.
+    for _ in 0..12 {
+        sim.step(day(&sim) * 15);
+        for e in sim.entities() {
+            if let Some(a) = &e.animal
+                && a.tame.is_some_and(|t| t.pen == Some(pen))
+                && a.activity.kind == srishti_domain::ActivityKind::Idle
+            {
+                assert!(e.position.distance(spot) <= 3.5, "{} strayed", e.id);
+            }
+        }
+    }
+    let kept: Vec<_> = sim
+        .entities()
+        .into_iter()
+        .filter(|e| {
+            e.animal
+                .as_ref()
+                .is_some_and(|a| a.tame.is_some_and(|t| t.pen == Some(pen)))
+        })
+        .collect();
+    assert!(kept.len() > 3, "no births in the pen ({} kept)", kept.len());
+    assert!(kept.len() <= 6, "pen over capacity ({})", kept.len());
+    // Kept animals survive a snapshot.
+    let snap = sim.snapshot().unwrap();
+    let mut back = Simulation::restore(snap).unwrap();
+    assert_eq!(
+        back.entities()
+            .into_iter()
+            .filter(|e| e.animal.as_ref().is_some_and(|a| a.tame.is_some()))
+            .count(),
+        sim.entities()
+            .into_iter()
+            .filter(|e| e.animal.as_ref().is_some_and(|a| a.tame.is_some()))
+            .count()
+    );
+}
+
+#[test]
+fn someone_who_knows_about_pens_hand_feeds_a_young_animal() {
+    let mut sim = Simulation::create("w", valley(42, 48)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let keeper = snap
+        .entities
+        .iter()
+        .find(|e| e.human.is_some())
+        .map(|e| (e.id, e.position))
+        .unwrap();
+    // One person, and one young boar close by.
+    snap.entities.retain(|e| {
+        e.id == keeper.0
+            || !matches!(
+                e.body,
+                srishti_domain::Body::Human { .. } | srishti_domain::Body::Animal { .. }
+            )
+    });
+    let tick = snap.tick;
+    let tpd = i64::from(snap.config.ticks_per_day);
+    for e in &mut snap.entities {
+        if let Some(h) = e.human.as_mut() {
+            for (id, state) in [
+                ("field", srishti_domain::KnowledgeState::Reproduced),
+                ("pen", srishti_domain::KnowledgeState::Hypothesised),
+            ] {
+                h.knowledge
+                    .insert(id.into(), srishti_domain::Knowledge::new(state, tick));
+            }
+            h.personality.empathy = 1.0;
+            h.inventory.add(ResourceKind::Berries, 8, 40);
+        }
+    }
+    let boar = EntityId(snap.next_entity_id);
+    snap.next_entity_id += 1;
+    let mut rng = <rand_chacha::ChaCha8Rng as rand::SeedableRng>::seed_from_u64(5);
+    let state = crate::genetics::new_animal_state(&mut rng, Species::Boar, 1, None);
+    let at = (1..20)
+        .map(|i| Position::new(keeper.1.x + i as f32 * 0.5, keeper.1.y))
+        .find(|p| snap.terrain.walkable(p.x, p.y) && p.distance(keeper.1) >= 3.0)
+        .unwrap();
+    snap.entities.push(EntityRecord {
+        id: boar,
+        position: at,
+        body: srishti_domain::Body::Animal {
+            species: Species::Boar,
+            sex: Sex::Female,
+            birth_tick: tick as i64 - 60 * tpd,
+        },
+        locomotion: Some(Locomotion {
+            speed: Species::Boar.speed(),
+            target: None,
+            idle_ticks: 0,
+            path: Vec::new(),
+        }),
+        human: None,
+        animal: Some(Box::new(state)),
+    });
+    snap.entities.sort_by_key(|e| e.id);
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.step(day(&sim) * 30);
+    let tame = sim
+        .entity(boar)
+        .and_then(|e| e.animal)
+        .and_then(|a| a.tame)
+        .expect("the boar was fed");
+    assert_eq!(tame.keeper, Some(keeper.0));
+    assert!(tame.level >= crate::rules::UNAFRAID, "{tame:?}");
+}

@@ -169,8 +169,15 @@ pub fn animal_births(
     mut stats: ResMut<Stats>,
     mut log: ResMut<EventLog>,
     mut commands: Commands,
-    mut q: Query<(Entity, &Id, &Pos, &Animal, &Needs, &mut Life), Without<Dead>>,
+    mut q: Query<(Entity, &Id, &Pos, &Animal, &Needs, &mut Life, Option<&Tame>), Without<Dead>>,
 ) {
+    // Room left in each pen, for births there.
+    let mut pen_room: std::collections::BTreeMap<srishti_domain::EntityId, u32> = index
+        .structures
+        .iter()
+        .filter(|s| s.pen_capacity > 0)
+        .map(|s| (s.id, s.pen_capacity.saturating_sub(s.penned)))
+        .collect();
     let tick = clock.tick;
     let mut total = index.animals.len();
     let max = config.0.max_animals as usize;
@@ -179,7 +186,12 @@ pub fn animal_births(
     let mut counts: std::collections::BTreeMap<(srishti_domain::Species, u32), usize> =
         Default::default();
     let mut herbivores: std::collections::BTreeMap<u32, usize> = Default::default();
-    for a in &index.animals {
+    // Kept animals live off what people give them, not the wild land's share.
+    for a in index
+        .animals
+        .iter()
+        .filter(|a| index.animal_info.get(&a.id).and_then(|i| i.pen()).is_none())
+    {
         let r = nav.0.at(a.pos);
         *counts.entry((a.kind, r)).or_default() += 1;
         if a.kind.is_herbivore() {
@@ -187,7 +199,7 @@ pub fn animal_births(
         }
     }
     for e in sorted(q.iter().map(|r| (r.0, r.1))) {
-        let Ok((_, id, pos, animal, needs, mut life)) = q.get_mut(e) else {
+        let Ok((_, id, pos, animal, needs, mut life, tame)) = q.get_mut(e) else {
             continue;
         };
         if animal.sex != Sex::Female
@@ -212,21 +224,35 @@ pub fn animal_births(
         if !breeds_in(s, season) {
             continue;
         }
+        let pen = tame.and_then(|t| t.0.pen);
         let region = nav.0.at(pos.0);
-        let area = nav.0.size(region) as f32 / land;
-        let mut cap = (max as f32 * habitat_share(s) * area).max(2.0);
-        if s.is_predator() {
-            let prey = herbivores.get(&region).copied().unwrap_or(0) as f32;
-            cap = cap.min(prey / 10.0);
-        }
-        let same = counts.get(&(s, region)).copied().unwrap_or(0) as f32;
-        let room = 1.0 - same / cap;
+        let room = if let Some(p) = pen {
+            // In a pen, births need a free place there; kept animals breed readily.
+            if pen_room.get(&p).copied().unwrap_or(0) == 0 {
+                continue;
+            }
+            0.5
+        } else {
+            let area = nav.0.size(region) as f32 / land;
+            let mut cap = (max as f32 * habitat_share(s) * area).max(2.0);
+            if s.is_predator() {
+                let prey = herbivores.get(&region).copied().unwrap_or(0) as f32;
+                cap = cap.min(prey / 10.0);
+            }
+            let same = counts.get(&(s, region)).copied().unwrap_or(0) as f32;
+            1.0 - same / cap
+        };
         if total >= max || room <= 0.0 || !rng.0.random_bool(f64::from(room) / 10.0) {
             continue;
         }
         life.0.last_birth_tick = Some(tick);
         let generation = life.0.generation + 1;
-        for _ in 0..rules.litter.min((max - total) as u32) {
+        // In a pen, only as many young as it has places for.
+        let litter = match pen {
+            Some(p) => rules.litter.min(pen_room.get(&p).copied().unwrap_or(0)),
+            None => rules.litter,
+        };
+        for _ in 0..litter.min((max - total) as u32) {
             let child = ids.alloc();
             let at = random_walkable_near(&terrain.0, &mut rng.0, pos.0, 1.0).unwrap_or(pos.0);
             let sex = if rng.0.random_bool(0.5) {
@@ -235,7 +261,7 @@ pub fn animal_births(
                 Sex::Male
             };
             let state = genetics::new_animal_state(&mut rng.0, s, generation, Some(id.0));
-            commands
+            let spawned = commands
                 .spawn((
                     Id(child),
                     Pos(at),
@@ -252,11 +278,26 @@ pub fn animal_births(
                     }),
                     Mother(id.0),
                 ))
-                .insert(animal_bundle(state));
+                .insert(animal_bundle(state))
+                .id();
             total += 1;
-            *counts.entry((s, region)).or_default() += 1;
-            if s.is_herbivore() {
-                *herbivores.entry(region).or_default() += 1;
+            if let Some(p) = pen {
+                // Born in the pen: used to people from the start, and kept while there is room.
+                let free = pen_room.entry(p).or_default();
+                let kept = (*free > 0).then_some(p);
+                *free = free.saturating_sub(1);
+                commands
+                    .entity(spawned)
+                    .insert(Tame(srishti_domain::Tameness {
+                        level: 1.0,
+                        keeper: None,
+                        pen: kept,
+                    }));
+            } else {
+                *counts.entry((s, region)).or_default() += 1;
+                if s.is_herbivore() {
+                    *herbivores.entry(region).or_default() += 1;
+                }
             }
             stats.0.animal_births += 1;
             log.record(

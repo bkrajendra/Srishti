@@ -27,6 +27,7 @@ fn main() {
         let mut acauses = std::collections::BTreeMap::new();
         let (mut born, mut bonded, mut hunted, mut taught) = (0, 0, 0, 0);
         let mut made: Vec<String> = Vec::new();
+        let (mut harvested, mut slaughtered) = (0u32, 0u32);
         for e in &events {
             match &e.kind {
                 EventKind::Died {
@@ -88,6 +89,10 @@ fn main() {
                 EventKind::AnimalsArrived { species, count, .. } => {
                     made.push(format!("{count} {species:?} arrived"))
                 }
+                EventKind::Harvested { amount, .. } => harvested += amount,
+                EventKind::Tamed { species, .. } => made.push(format!("tamed a {species:?}")),
+                EventKind::Slaughtered { .. } => slaughtered += 1,
+                EventKind::FieldWentWild { .. } => made.push("a field went wild".into()),
                 EventKind::PriorityChosen { name, priority, .. } => {
                     made.push(format!("{name}: priority {priority:?}"))
                 }
@@ -111,7 +116,7 @@ fn main() {
             c.animals
         );
         println!(
-            "          knowledge {:?} taught {taught} | buildings {:?} sites {} store {} | roles {:?}",
+            "          knowledge {:?} taught {taught} | buildings {:?} sites {} store {} harvested {harvested} slaughtered {slaughtered} | roles {:?}",
             c.knowledge, c.structures, c.sites, c.stored_food, c.roles
         );
         let places: Vec<String> = sim

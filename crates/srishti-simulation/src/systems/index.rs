@@ -6,7 +6,7 @@ use crate::components::*;
 pub fn build_index(
     mut index: ResMut<Index>,
     humans: Query<(Entity, &Id, &Pos, &Human), Without<Dead>>,
-    animals: Query<(Entity, &Id, &Pos, &Animal), Without<Dead>>,
+    animals: Query<(Entity, &Id, &Pos, &Animal, Option<&Tame>), Without<Dead>>,
     resources: Query<(Entity, &Id, &Pos, &ResourceNode)>,
     structures: Query<(Entity, &Id, &Pos, &Structure)>,
 ) {
@@ -41,6 +41,9 @@ pub fn build_index(
                     .filter(|(_, n)| *n > 0)
                     .collect()
             },
+            crop: st.0.crop,
+            pen_capacity: st.0.pen_capacity,
+            penned: 0,
         });
     }
     idx.structures.sort_unstable_by_key(|s| s.id);
@@ -53,8 +56,23 @@ pub fn build_index(
             kind: h.sex,
         });
     }
-    for (e, id, p, a) in &animals {
+    idx.animal_info.clear();
+    for (e, id, p, a, tame) in &animals {
         idx.by_id.insert(id.0, e);
+        let tame = tame.map(|t| t.0);
+        idx.animal_info.insert(
+            id.0,
+            SeenAnimal {
+                birth_tick: a.birth_tick,
+                sex: a.sex,
+                tame,
+            },
+        );
+        if let Some(pen) = tame.and_then(|t| t.pen)
+            && let Ok(i) = idx.structures.binary_search_by_key(&pen, |s| s.id)
+        {
+            idx.structures[i].penned += 1;
+        }
         idx.animals.push(Seen {
             id: id.0,
             entity: e,
