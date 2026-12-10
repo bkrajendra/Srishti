@@ -50,6 +50,19 @@ Status: living document. Current: M0a, M0b and M1 done; next M2 (crafting, learn
 | 13 | Cognition workers | In-process with bounded Tokio channels | As built; NATS only if profiling demands |
 | 14 | Database backends | SQLite default; PostgreSQL kept and tested in CI | See table above |
 
+### 2b. Owner decisions on the Phase 5 and 6 questions (2026-12-10)
+
+| # | Question | Decision | What it means for the plan |
+|---|---|---|---|
+| 1 | Language beyond typed messages | Yes | M5c part 2 (engine-tracked evolving vocabulary) is in scope |
+| 2 | Can people hurt or kill each other | Yes | M5f includes fights, raids and killing, so war is possible; every injury and death is a history event with a cause |
+| 3 | Monarchy and enforced authority | Let the world decide | Default chosen for M5g: no form is scripted. Hereditary rule and the king title appear only if a community keeps choosing a leader's kin; an office can compel (enforced contributions, exile, punishment) only once a norm or rule for it has been adopted by the community, and enforcement still needs people willing to carry it out. Acceptance keeps capping power |
+| 4 | Money | May emerge | M5e allows commodity money to emerge; currency is never seeded |
+| 5 | Deity acts | Decided by Claude, to fit the present world | Default for M5i: dreams and visions to one person, and omens (a sign tied to a natural event the observer triggers in nature mode, such as drought or bounty). No direct physical miracles: the world's physics stay the simulation's. Every act is recorded and marks the world influenced |
+| 6 | Scale target and LLM budget | Not decided; a spend cap is needed | New item **LLM spend cap** (below): a monthly cap in ₹ settable by env var and the admin UI. Scale target stays open until M6a benchmarks |
+| 7 | Read access beyond localhost | Spectator or view-only access needs no token | Reads (status, entities, events, chronicle, audit log, stream) stay open; every write keeps requiring the admin token, as now. M6e adds an explicit spectator mode flag and checks no write path is reachable without the token |
+| - | Custom Blender assets or licensed packs | Still open | Needed before M6b asset work |
+
 ## 3. Milestones
 
 Work is committed directly to `main`. "Done" means the exit test passes in CI.
@@ -246,7 +259,7 @@ Scope, part 1 (basic communication, needed by later milestones):
 - Typed messages between nearby people: warnings (predator, drought), locations (food, water, materials), requests (help build, share food) and teaching speech. Range and attention limits; messages become memories with provenance ("heard from").
 - Trust weights what is believed. False or stale information is possible (the place was empty when they got there).
 
-Part 2 (**owner decision**: build it, or stop at part 1): an engine-tracked vocabulary. Each group holds words for concepts (resources, animals, recipes, kin terms); words are coined, copied from people one talks to, and drift over generations. Two groups with diverging vocabularies teach and trade less well. Never free LLM text as the language itself (decision 5).
+Part 2 (in scope, decision 2b.1): an engine-tracked vocabulary. Each group holds words for concepts (resources, animals, recipes, kin terms); words are coined, copied from people one talks to, and drift over generations. Two groups with diverging vocabularies teach and trade less well. Never free LLM text as the language itself (decision 5).
 
 Acceptance: a warning reduces predator injuries in a controlled test; information spreads through a band in measurable hops; (part 2) two isolated bands show diverging vocabularies after N generations and lower teaching success when they meet.
 
@@ -268,7 +281,7 @@ Scope:
 - **Specialisation** measured from who produces what; a specialist trades output for food.
 - **Common stores and contributions**: the settlement store from M4a becomes a commons with contribution and withdrawal records; a leader's priority may ask for contributions (the start of taxation, still voluntary).
 - **Meeting places**: when exchanges cluster in one spot, a market place is recognised (like settlements in M4a).
-- **Money** only as an emergent medium: a good that is repeatedly accepted to pass on later (**owner decision**: allow commodity money to emerge in Phase 5, or barter only).
+- **Money** only as an emergent medium (decision 2b.4): a good that is repeatedly accepted to pass on later becomes commodity money; nothing is seeded.
 
 Depends on M5a and M5b (surplus and goods worth trading). Acceptance: conservation test (total goods in equal total goods out plus consumption, every exchange); in a soak, specialists with a role label trade for most of their food; exchange counts and an exchange-ratio history are exposed in the API.
 
@@ -278,7 +291,7 @@ Scope:
 - **Factions**: clusters of mutual trust inside a settlement; quarrels, theft (M5b) and norm breaches (M5d) erode trust so that leaders can lose support (the M4 lapse path that never triggered).
 - **Fission and new settlements**: under crowding or a split vote a faction leaves to found a new place; settlements already merge and are abandoned (M4a).
 - **Relations between settlements**: aggregate trust, exchange (M5e), marriages across places, alliances.
-- **Conflict and organised defence**: disputes over contested resources; defence first means watch, palisades and group response to predators (**owner decision**: whether people may injure or kill each other in raids or fights, and so whether war is possible).
+- **Conflict and organised defence**: disputes over contested resources; defence means watch, palisades and group response to predators and raiders. People may injure and kill each other (decision 2b.2): fights grow from quarrels and theft, raids from scarcity and hostile relations between settlements, and war is a sustained run of raids between groups. Every injury and killing is an event with its cause; killing deeply affects the killer's and witnesses' trust, memories and reputation.
 
 Depends on M5e and M6a (needs a few hundred people to be interesting). Acceptance: a 50-year soak on several seeds produces at least two concurrent settlements with recorded relations; a forced-pressure scenario shows fission with the faction structure visible in the API; a leader loses support in a scenario where trust erodes; defence test with a predator surge.
 
@@ -286,7 +299,7 @@ Depends on M5e and M6a (needs a few hundred people to be interesting). Acceptanc
 
 Scope:
 - **Councils** of elders or respected people as an alternative to single leaders; which form a settlement takes depends on its history (who proposed, how votes went), not on a script.
-- **Succession**: elected terms (M4b), designated heirs, and hereditary succession if a community repeatedly picks a leader's kin; the title king emerges only for a hereditary, lifelong office (**owner decision** on how far monarchy and enforced authority may go).
+- **Succession**: elected terms (M4b), designated heirs, and hereditary succession if a community repeatedly picks a leader's kin; the title king emerges only for a hereditary, lifelong office. How far authority goes is left to the world (decision 2b.3): compulsion needs a rule the community adopted and people willing to enforce it.
 - **Customary rules and laws**: norms (M5d) that a leader or council declares; breaches go to **dispute resolution** (a hearing with a recorded outcome: compensation, exile from the settlement).
 - **Public works**: a leader or council organises a shared build (granary, palisade, well) with contributions from the commons (M5e).
 - **Teaching institutions**: a teacher with regular pupils at a fixed place becomes a school record; knowledge loss across generations drops.
@@ -303,7 +316,7 @@ Depends on M5b and M5c. Acceptance: each new technique is discoverable from worl
 
 #### M5i: Deity mode (decision 9)
 
-Scope: the third intervention mode. Acts are messages, not miracles: a dream or vision sent to one person, which they may believe or dismiss according to personality, beliefs and trust in their own experience, and may tell others (M5c, M5d). Every act is a history event; raising a world to deity mode marks it influenced, as nature mode does now. **Owner decision** on the act list (dreams, omens, or also physical signs).
+Scope: the third intervention mode. Acts are messages, not miracles: a dream or vision sent to one person, which they may believe or dismiss according to personality, beliefs and trust in their own experience, and may tell others (M5c, M5d). Every act is a history event; raising a world to deity mode marks it influenced, as nature mode does now. Acts (decision 2b.5): dreams and visions to one person, and omens tied to a nature-mode event; no physical miracles.
 
 Depends on M5d. Acceptance: a dream changes behaviour only through belief and goals (validated like a deliberation); a sceptical person ignores it; mode gating and recording tests as for nature mode.
 
@@ -315,7 +328,7 @@ Acceptance: published benchmark table in this plan; 500 people at 1x and at leas
 
 #### M6b: Protocol and rendering at scale (spec 20.7, decision 10; carries M1 and M0b items)
 
-Scope: interest-filtered, compact deltas instead of full frames; incremental spawn and despawn messages (M1 follow-up); binary encoding only if payload profiling demands it; Babylon LOD, frustum culling and region-based asset streaming; glTF assets made in Blender or licensed (**owner decision** on source and licence); WebGPU behind feature detection with WebGL 2 fallback, validated on Chrome and Safari on macOS.
+Scope: interest-filtered, compact deltas instead of full frames; incremental spawn and despawn messages (M1 follow-up); binary encoding only if payload profiling demands it; Babylon LOD, frustum culling and region-based asset streaming; glTF assets made in Blender or licensed (**owner decision** on source and licence, still open); WebGPU behind feature detection with WebGL 2 fallback, validated on Chrome and Safari on macOS.
 
 Depends on M6a. Acceptance: 1080p at 60 fps with about 1,000 visible entities on an Apple M1 or Iris Xe class GPU; WebSocket bytes per second and frame time budgets recorded and enforced in the e2e run.
 
@@ -337,9 +350,15 @@ Acceptance: benchmark report with cost and validity rate per model; tool calls n
 
 #### M6e: Operations and world management (spec 20.5, 21.4, 30.14; carries audit items)
 
-Scope: create, load and switch worlds from the UI; save and restore points; advance to next day or next notable event; export and import of a world between SQLite and PostgreSQL (portable JSON snapshots plus events); crash tests that interrupt a checkpoint mid-write on both backends; long-duration runs (months of host uptime); time-based retention and export for the LLM audit log; optional token protection for read endpoints when bound beyond loopback (**owner decision**).
+Scope: create, load and switch worlds from the UI; save and restore points; advance to next day or next notable event; export and import of a world between SQLite and PostgreSQL (portable JSON snapshots plus events); crash tests that interrupt a checkpoint mid-write on both backends; long-duration runs (months of host uptime); time-based retention and export for the LLM audit log; a spectator mode for hosts exposed beyond localhost where reads stay open and every write needs the token (decision 2b.7), with a test that walks every route.
 
 Acceptance: an e2e run that creates, switches and restores worlds; interrupted-write recovery tests on both backends; export from SQLite and import into PostgreSQL reproduces the same next 1,000 ticks.
+
+#### LLM spend cap (decision 2b.6, scheduled right after M5a)
+
+Scope: price per model in the registry (₹ per million input and output tokens, configured, zero for scripted and local models); spend tracked per calendar month in the host's time zone and persisted with the world so restarts keep it; a monthly cap in ₹ set by `SRISHTI_LLM_MONTHLY_CAP_INR` or `[cognition] monthly_cap_inr`, and changeable at runtime from the admin UI (token required, recorded in history); when the cap is reached calls are skipped with reason "monthly spend cap reached" (visible in the audit log) and people carry on with routine goals; status, metrics and the observer show spend this month against the cap. The existing tokens-per-day budget stays.
+
+Acceptance: a host test with a tiny cap shows calls stop and are audited as skipped; the cap survives a restart; the UI change needs the token.
 
 ### Deferred items and where they land
 
@@ -389,14 +408,10 @@ Not covered by any milestone, by choice: a fully realistic natural-language evol
 
 ### Decisions only the owner can make
 
-1. **Language evolution** (M5c part 2): build the engine-tracked evolving vocabulary, or stop at typed communication.
-2. **Violence** (M5f): may people injure or kill each other in fights, raids or punishment, and so may war happen.
-3. **Monarchy and authority** (M5g): allow hereditary rule and the king title to emerge, and whether any office can compel (enforced contributions, exile) or only ask.
-4. **Money** (M5e): allow commodity money to emerge in Phase 5, or barter only.
-5. **Deity acts** (M5i): dreams and visions only, or also omens and physical signs.
-6. **Scale target and LLM spend** (M6a, M6d): commit to 1,000 entities after benchmarks or stop at 500, and a monthly LLM budget (in ₹) for benchmark and soak runs, including whether CI may hold a provider key.
-7. **Assets** (M6b): Blender models made for Srishti or licensed packs, and their licence.
-8. **Read access** (M6e): keep observer reads (including LLM prompt text) open, or require the token when the host is reachable beyond localhost.
+Answered 2026-12-10, see section 2b. Still open:
+
+1. **Assets** (M6b): Blender models made for Srishti or licensed packs, and their licence.
+2. **Scale target and budget amount** (M6a, M6d): 500 or 1,000 entities after benchmarks, the monthly cap value, and whether CI may hold a provider key.
 
 ## 4. Testing strategy
 
