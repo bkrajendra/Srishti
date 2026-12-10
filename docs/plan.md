@@ -81,6 +81,8 @@ Exit: browser attaches to a running world, disconnect/reconnect leaves the world
 
 Delivered: Babylon.js 9 scene with deep imports (about 1.5 MB JS, 450 KB gzip), flat-shaded tile terrain from the height field, one thin-instance draw call per entity kind, interpolation between absolute frames, day/night from the logical clock, picking, selection ring, follow camera, inspector (TanStack Query), roster, event feed, clock controls with token prompt. Host serves the build via `web_dir`. End-to-end Playwright test in CI checks rendering matches host counts, inspector, pause/step/resume, and that closing or reloading the viewer neither stops nor resets the world.
 
+Fixes after delivery (2026-12-10): interpolation restarted every slide from the snapshot position, so movers dashed and snapped back; slides now start where the mover is drawn and span the tick interval (b6218a5). Map picking missed almost everything because thin-instance group bounding boxes were never refreshed; they are now refreshed before each pick, and the end-to-end test clicks a person on the map and checks drawn motion at 1x.
+
 Deviations: shadcn/ui is not added yet; the few controls are plain Tailwind. It comes in when the UI needs dialogs, tables and forms (M3 model assignment). Humans and animals are primitive shapes until Blender glTF assets exist; no movement animation clips yet, only interpolated motion and facing.
 
 ### M1: Survival and lifecycle (spec Phase 1)
@@ -160,6 +162,8 @@ M3b, Srishti Agent Runtime with Rig (`crates/srishti-cognition`, Rig pinned):
 ### M4 onwards
 
 Settlement detection and governance (Phase 4), civilization systems (Phase 5), scale and visualization (Phase 6), as in the spec roadmap. Re-plan at the end of M3 with profiling data.
+
+Agreed for M4 (owner, 2026-12-10): **crowding.** Today people and animals can share a spot and only water blocks them. M4 adds soft separation in the simulation: movers within a small radius of each other are nudged apart each tick (bounded push, grid-aware, never into water), so the host stays authoritative and the viewer needs no physics. People also step aside at building doorways and narrow passages so a crowd queues instead of overlapping. No rigid-body physics (Rapier stays optional per spec section on physics). Acceptance: no two humans rest on the same point for long in the soak, tick cost stays within budget at the admin max population, and paths still reach their targets.
 
 ## 4. Testing strategy
 

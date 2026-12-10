@@ -96,6 +96,33 @@ await page.waitForTimeout(2000);
 }
 await api("POST", "/v1/world/speed", { multiplier: 10 });
 
+// Select by clicking a figure on the map (picking once missed everything away from the origin).
+await api("POST", "/v1/world/pause");
+{
+  const people = (await api("GET", "/v1/world/entities")).filter((e) => e.body.type === "human");
+  const box = await page.locator("canvas").boundingBox();
+  let picked = null;
+  for (const person of people.slice(0, 4)) {
+    await page.evaluate((id) => window.__srishti.focus(id), person.id);
+    await page.waitForTimeout(400);
+    const pt = await page.evaluate((id) => window.__srishti.screenPoint(id), person.id);
+    if (!pt) continue;
+    await page.mouse.click(box.x + pt[0], box.y + pt[1]);
+    const ok = await page
+      .getByTestId("inspector-title")
+      .filter({ hasText: person.body.name })
+      .waitFor({ timeout: 2000 })
+      .then(() => true, () => false);
+    if (ok) {
+      picked = person.body.name;
+      break;
+    }
+  }
+  if (!picked) fail("clicking a person on the map did not select them");
+  console.log("map click selects", picked);
+}
+await api("POST", "/v1/world/resume");
+
 // Pause through the UI: a command to the host, reflected back in status.
 await page.getByRole("button", { name: "Pause" }).click();
 await page.getByTestId("world-state").filter({ hasText: "paused" }).waitFor();

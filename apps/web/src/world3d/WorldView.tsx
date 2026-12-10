@@ -10,6 +10,7 @@ declare global {
       counts: () => Record<string, number>;
       focus: (id: number) => void;
       moverPositions: () => Record<number, [number, number]>;
+      screenPoint: (id: number) => [number, number] | null;
     };
   }
 }
@@ -31,6 +32,7 @@ export function WorldView() {
       counts: () => scene.counts(),
       focus: (id: number) => scene.focus(id),
       moverPositions: () => scene.moverPositions(),
+      screenPoint: (id: number) => scene.screenPoint(id),
     };
     return () => {
       controller.attach(null);

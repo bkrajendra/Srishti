@@ -134,6 +134,9 @@ export class WorldScene {
 
     this.scene.onPointerObservable.add((info) => {
       if (info.type !== PointerEventTypes.POINTERTAP) return;
+      // Picking first tests each group's overall bounding box, which Babylon does not update
+      // when thin instance matrices change. Refresh it, or clicks away from the origin miss.
+      for (const g of this.groups.values()) if (g.ids.length) g.mesh.thinInstanceRefreshBoundingInfo(false);
       const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY, (m) => m.isPickable && m !== this.terrainMesh);
       const group = pick?.pickedMesh ? [...this.groups.values()].find((g) => g.mesh === pick.pickedMesh) : undefined;
       const id = group && pick.thinInstanceIndex >= 0 ? group.ids[pick.thinInstanceIndex] : undefined;
@@ -273,6 +276,22 @@ export class WorldScene {
   /** Test and diagnostics hook: number of instances drawn per kind. */
   counts(): Record<string, number> {
     return Object.fromEntries([...this.groups].map(([k, g]) => [k, g.ids.length]));
+  }
+
+  /** Test and diagnostics hook: an entity's centre on the canvas in CSS pixels, if drawn. */
+  screenPoint(id: EntityId): [number, number] | null {
+    const p = this.positionOf(id);
+    if (!p) return null;
+    const w = this.engine.getRenderWidth();
+    const h = this.engine.getRenderHeight();
+    const v = Vector3.Project(
+      p.add(new Vector3(0, 0.4, 0)),
+      Matrix.IdentityReadOnly,
+      this.scene.getTransformMatrix(),
+      this.camera.viewport.toGlobal(w, h),
+    );
+    const canvas = this.engine.getRenderingCanvas()!;
+    return [(v.x * canvas.clientWidth) / w, (v.y * canvas.clientHeight) / h];
   }
 
   /** Test and diagnostics hook: where each mover is drawn right now, as [x, y] in tiles. */
