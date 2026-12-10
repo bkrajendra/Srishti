@@ -184,7 +184,14 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
         .with_context(|| format!("binding {}", cfg.server.bind))?;
     let addr = listener.local_addr()?;
     let (server_stop, stop_rx) = oneshot::channel::<()>();
-    let app = api::router(state);
+    let web_dir = cfg.server.web_dir.as_deref().filter(|d| {
+        let ok = d.join("index.html").is_file();
+        if !ok {
+            tracing::warn!(dir = %d.display(), "web_dir has no index.html; browser observer not served");
+        }
+        ok
+    });
+    let app = api::router(state, web_dir);
     let server = tokio::spawn(async move {
         let result = axum::serve(listener, app)
             .with_graceful_shutdown(async {

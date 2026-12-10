@@ -8,6 +8,7 @@ max_connections = 5
 
 [server]
 bind = "127.0.0.1:8080"               # non-loopback requires SRISHTI_ADMIN_TOKEN
+# web_dir = "./apps/web/dist"         # serve the built browser observer at / (or SRISHTI_WEB_DIR)
 
 [runtime]
 base_ticks_per_second = 1.0           # speed 1x: 1 tick (1 simulated minute) per real second

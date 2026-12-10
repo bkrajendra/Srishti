@@ -1,0 +1,51 @@
+import type { EntityRecord, RuntimeState } from "./protocol";
+
+const TOKEN_KEY = "srishti.adminToken";
+
+export function getToken(): string {
+  return localStorage.getItem(TOKEN_KEY) ?? "";
+}
+
+export function setToken(token: string): void {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const token = getToken();
+  if (method === "POST" && token) headers["Authorization"] = `Bearer ${token}`;
+  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      msg = ((await res.json()) as { error?: string }).error ?? msg;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, msg);
+  }
+  return (await res.json()) as T;
+}
+
+/** Clock controls. They are commands to the host; the browser never advances time itself. */
+export const control = {
+  pause: () => request<RuntimeState>("POST", "/v1/world/pause"),
+  resume: () => request<RuntimeState>("POST", "/v1/world/resume"),
+  speed: (multiplier: number) => request<RuntimeState>("POST", "/v1/world/speed", { multiplier }),
+  maxSpeed: () => request<RuntimeState>("POST", "/v1/world/speed", { max: true }),
+  step: (ticks: number) => request<RuntimeState>("POST", "/v1/world/step", { ticks }),
+  checkpoint: () => request<RuntimeState>("POST", "/v1/world/checkpoint"),
+};
+
+export const fetchEntity = (id: number) => request<EntityRecord>("GET", `/v1/world/entities/${id}`);

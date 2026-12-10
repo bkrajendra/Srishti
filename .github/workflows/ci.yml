@@ -49,3 +49,67 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @srishti/web typecheck
+      - run: pnpm --filter @srishti/web test
+      - run: pnpm --filter @srishti/web build
+
+  e2e:
+    # Browser observer against a real host: render, inspect, controls, and the world keeps
+    # running with no viewer connected.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile && pnpm --filter @srishti/web build
+      - run: cargo build --locked -p srishti-host
+      - name: Install Playwright
+        run: npm install -g playwright@1.65.2 && npx playwright install --with-deps chromium
+      - name: Run host and observer test
+        run: |
+          mkdir -p /tmp/srishti && cd /tmp/srishti
+          "$GITHUB_WORKSPACE/target/debug/srishti-host" init --seed 42
+          SRISHTI_WEB_DIR="$GITHUB_WORKSPACE/apps/web/dist" "$GITHUB_WORKSPACE/target/debug/srishti-host" run > host.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8080/ready && break; sleep 1; done
+          NODE_PATH="$(npm root -g)" node "$GITHUB_WORKSPACE/apps/web/e2e/observer.e2e.cjs" http://127.0.0.1:8080 observer.png
+      - if: failure()
+        run: cat /tmp/srishti/host.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: observer-screenshot
+          path: /tmp/srishti/observer.png
+          if-no-files-found: ignore

@@ -1,0 +1,84 @@
+// End-to-end check of the browser observer against a real host.
+// Usage: node e2e/observer.e2e.cjs http://127.0.0.1:8080 [screenshot.png]
+// The host must be running with web_dir pointing at apps/web/dist and no admin token.
+const { chromium } = require("playwright");
+
+const base = process.argv[2] ?? "http://127.0.0.1:8080";
+const shot = process.argv[3];
+const fail = (msg) => {
+  console.error(`FAIL: ${msg}`);
+  process.exit(1);
+};
+const api = async (method, path, body) => {
+  const res = await fetch(base + path, {
+    method,
+    headers: body ? { "content-type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) fail(`${method} ${path}: ${res.status}`);
+  return res.json();
+};
+const tick = async () => (await api("GET", "/v1/world")).tick;
+
+(async () => {
+const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const context = await browser.newContext({ viewport: { width: 1400, height: 860 }, deviceScaleFactor: 1 });
+let page = await context.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+
+await api("POST", "/v1/world/resume");
+await api("POST", "/v1/world/speed", { multiplier: 10 });
+
+await page.goto(base);
+await page.getByTestId("connection").filter({ hasText: "Viewer connected" }).waitFor({ timeout: 15000 });
+await page.getByTestId("world-state").filter({ hasText: "running" }).waitFor();
+await page.waitForFunction(() => (window.__srishti?.counts().human ?? 0) > 0, null, { timeout: 15000 });
+const counts = await page.evaluate(() => window.__srishti.counts());
+const world = await api("GET", "/v1/world");
+if (counts.human !== world.humans) fail(`rendered ${counts.human} humans, host has ${world.humans}`);
+console.log("rendered instances:", JSON.stringify(counts));
+
+// Select a person from the roster; the inspector loads their record from the host.
+const firstPerson = page.getByRole("region", { name: "Population" }).getByRole("button").first();
+const name = (await firstPerson.textContent()).trim();
+await firstPerson.click();
+await page.getByTestId("inspector-title").filter({ hasText: name }).waitFor();
+console.log("inspector shows", name);
+await page.waitForTimeout(1500);
+if (shot) await page.screenshot({ path: shot });
+
+// Pause through the UI: a command to the host, reflected back in status.
+await page.getByRole("button", { name: "Pause" }).click();
+await page.getByTestId("world-state").filter({ hasText: "paused" }).waitFor();
+const pausedAt = await tick();
+await page.waitForTimeout(800);
+if ((await tick()) !== pausedAt) fail("tick moved while paused");
+await page.getByRole("button", { name: "Step 1 h" }).click();
+await page.waitForFunction(async (t) => (await (await fetch("/v1/world")).json()).tick === t + 60, pausedAt);
+await page.getByRole("button", { name: "Resume" }).click();
+await page.getByTestId("world-state").filter({ hasText: "running" }).waitFor();
+
+// Closing every viewer must not stop or reset the world.
+await page.close();
+const closedAt = await tick();
+await new Promise((r) => setTimeout(r, 1500));
+const reopenedAt = await tick();
+if (!(reopenedAt > closedAt)) fail(`world did not advance with no viewer (${closedAt} -> ${reopenedAt})`);
+page = await context.newPage();
+page.on("pageerror", (e) => errors.push(e.message));
+await page.goto(base);
+await page.getByTestId("connection").filter({ hasText: "Viewer connected" }).waitFor();
+const shownText = await page.getByTestId("world-tick").textContent();
+const shown = Number(shownText.replace(/[^0-9]/g, " ").trim().split(/\s+/)[0]);
+if (!(shown >= reopenedAt)) fail(`new viewer shows tick ${shown}, expected >= ${reopenedAt} (no reset)`);
+
+// Reload while running: same world, still advancing.
+await page.reload();
+await page.getByTestId("connection").filter({ hasText: "Viewer connected" }).waitFor();
+if (!((await tick()) > reopenedAt)) fail("world did not keep running across reload");
+
+if (errors.length) fail(`page errors: ${errors.join("; ")}`);
+console.log(`PASS: paused at ${pausedAt}, closed at ${closedAt}, advanced to ${reopenedAt} with no viewer`);
+await browser.close();
+})().catch((e) => fail(e.stack ?? String(e)));

@@ -46,6 +46,8 @@ pub struct WorldStatus {
     pub paused: bool,
     pub speed: f64,
     pub max_speed: bool,
+    /// Logical ticks per simulated day (fixed per world).
+    pub ticks_per_day: u32,
     /// Logical ticks per real second at the configured multiplier 1.0.
     pub base_ticks_per_second: f64,
     /// Measured logical ticks per real second over the last window.

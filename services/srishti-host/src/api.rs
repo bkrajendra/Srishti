@@ -31,7 +31,7 @@ pub struct AppState {
     pub admin_token: Option<Arc<str>>,
 }
 
-pub fn router(state: AppState) -> Router {
+pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
     let control = Router::new()
         .route("/v1/world/pause", post(pause))
         .route("/v1/world/resume", post(resume))
@@ -39,7 +39,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/world/step", post(step))
         .route("/v1/world/checkpoint", post(checkpoint))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_admin));
-    Router::new()
+    let api = Router::new()
         .route("/health", get(health))
         .route("/ready", get(ready))
         .route("/metrics", get(metrics))
@@ -50,7 +50,15 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/world/events", get(events))
         .route("/v1/world/stream", get(stream))
         .merge(control)
-        .with_state(state)
+        .with_state(state);
+    match web_dir {
+        // Static observer app; unknown paths fall back to index.html for client-side routing.
+        Some(dir) => api.fallback_service(
+            tower_http::services::ServeDir::new(dir)
+                .fallback(tower_http::services::ServeFile::new(dir.join("index.html"))),
+        ),
+        None => api,
+    }
 }
 
 struct ApiFailure(StatusCode, String);

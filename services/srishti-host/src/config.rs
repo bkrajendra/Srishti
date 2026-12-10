@@ -22,6 +22,8 @@ pub struct ServerConfig {
     /// Never put the token in the file for shared deployments; use `SRISHTI_ADMIN_TOKEN`.
     #[serde(skip)]
     pub admin_token: Option<String>,
+    /// Directory with the built browser observer (`apps/web/dist`). Served at `/` when set.
+    pub web_dir: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -58,6 +60,7 @@ impl Default for ServerConfig {
         Self {
             bind: SocketAddr::from(([127, 0, 0, 1], 8080)),
             admin_token: None,
+            web_dir: None,
         }
     }
 }
@@ -95,6 +98,10 @@ impl HostConfig {
         }
         if let Ok(v) = std::env::var("SRISHTI_BIND") {
             cfg.server.bind = v.parse().context("SRISHTI_BIND")?;
+        }
+        if let Ok(v) = std::env::var("SRISHTI_WEB_DIR") {
+            cfg.server.web_dir =
+                Some(v.into()).filter(|p: &std::path::PathBuf| !p.as_os_str().is_empty());
         }
         cfg.server.admin_token = std::env::var("SRISHTI_ADMIN_TOKEN")
             .ok()

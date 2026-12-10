@@ -1,6 +1,6 @@
 # Srishti implementation plan
 
-Status: living document. Current: M0a done; next M0b (browser observer). Source of truth for requirements is [spec.md](spec.md) (v0.3). This file records how we build it, in what order, and the choices the spec left open.
+Status: living document. Current: M0a and M0b done; next M1 (survival and lifecycle). Source of truth for requirements is [spec.md](spec.md) (v0.3). This file records how we build it, in what order, and the choices the spec left open.
 
 ## 1. Approach
 
@@ -70,7 +70,7 @@ Exit: headless world runs many simulated days without corruption, with no browse
 
 Delivered as described. CI is green on GitHub (fmt, clippy, tests on SQLite and PostgreSQL). Not yet verified: the `Dockerfile` build (Docker Hub rate-limited in the dev container).
 
-### M0b: Browser observer bootstrap
+### M0b: Browser observer bootstrap (done, 2026-12-10)
 
 - `apps/web`: React + TS + Vite, Babylon.js scene in a managed component, WebGL 2.
 - Terrain, resources, humans and animals as instanced meshes; interpolation between frames.
@@ -78,6 +78,10 @@ Delivered as described. CI is green on GitHub (fmt, clippy, tests on SQLite and 
 - Entity picking and a basic inspector panel.
 
 Exit: browser attaches to a running world, disconnect/reconnect leaves the world unaffected (spec 25.5).
+
+Delivered: Babylon.js 9 scene with deep imports (about 1.5 MB JS, 450 KB gzip), flat-shaded tile terrain from the height field, one thin-instance draw call per entity kind, interpolation between absolute frames, day/night from the logical clock, picking, selection ring, follow camera, inspector (TanStack Query), roster, event feed, clock controls with token prompt. Host serves the build via `web_dir`. End-to-end Playwright test in CI checks rendering matches host counts, inspector, pause/step/resume, and that closing or reloading the viewer neither stops nor resets the world.
+
+Deviations: shadcn/ui is not added yet; the few controls are plain Tailwind. It comes in when the UI needs dialogs, tables and forms (M3 model assignment). Humans and animals are primitive shapes until Blender glTF assets exist; no movement animation clips yet, only interpolated motion and facing.
 
 ### M1: Survival and lifecycle (spec Phase 1)
 

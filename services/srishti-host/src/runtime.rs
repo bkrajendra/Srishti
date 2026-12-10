@@ -491,6 +491,7 @@ impl SimLoop {
             paused: self.runtime.paused,
             speed: self.runtime.speed,
             max_speed: self.runtime.max_speed,
+            ticks_per_day: cfg.ticks_per_day,
             base_ticks_per_second: self.cfg.base_ticks_per_second,
             measured_ticks_per_second: (self.measured_tps * 10.0).round() / 10.0,
             dropped_ticks: self.dropped_ticks,

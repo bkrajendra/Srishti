@@ -8,7 +8,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestone **M0a (simulation foundation, backend)** is in place: seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host` with HTTP and WebSocket observer APIs. Needs, learning, lifecycle, the browser client and LLM cognition come in later milestones.
+Milestones **M0a** (simulation foundation, backend) and **M0b** (browser observer) are in place: seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, the always-on `srishti-host`, and a Babylon.js observer that attaches to the running world. Needs, learning, lifecycle and LLM cognition come in later milestones.
 
 ## Layout
 
@@ -19,6 +19,7 @@ Milestone **M0a (simulation foundation, backend)** is in place: seeded world gen
 | `crates/srishti-persistence` | Repository contract, SQLite and PostgreSQL adapters, migrations |
 | `crates/srishti-protocol` | Versioned HTTP/WebSocket DTOs |
 | `services/srishti-host` | Long-running host: scheduler thread, checkpoints, lease, Axum API, CLI |
+| `apps/web` | Browser observer: React + Vite + Babylon.js (WebGL 2), Tailwind, Zustand, TanStack Query |
 | `infra/compose` | PostgreSQL (and optional containerised host) for local use |
 
 ## Quick start (SQLite, no services needed)
@@ -47,6 +48,24 @@ Headless batch run, for example 30 simulated days at maximum speed:
 ```sh
 cargo run --release -p srishti-host -- advance --ticks 43200
 ```
+
+## Browser observer
+
+The browser only watches and sends commands; closing it never pauses or resets the world. Requires Node 22 and pnpm 10.
+
+```sh
+pnpm install
+pnpm --filter @srishti/web dev          # http://localhost:5173, proxies to the host on :8080
+```
+
+Or build it and let the host serve it on the same port:
+
+```sh
+pnpm --filter @srishti/web build
+SRISHTI_WEB_DIR=apps/web/dist cargo run -p srishti-host -- run   # http://localhost:8080
+```
+
+You can pan, rotate and zoom, click any person, animal or resource to inspect it, pick people from the roster, follow one with the camera, and pause, step or change speed. Connection status and world status are shown separately. If the host has `SRISHTI_ADMIN_TOKEN` set, the controls ask for it once and keep it in local storage.
 
 ## PostgreSQL
 
@@ -86,4 +105,6 @@ SRISHTI_TEST_POSTGRES_URL=postgres://srishti:srishti@localhost:5432/srishti_test
 SRISHTI_REQUIRE_POSTGRES=1 cargo test --workspace        # plus PostgreSQL contract
 ```
 
-CI runs fmt, clippy (`-D warnings`) and the full suite against both backends.
+Web: `pnpm --filter @srishti/web typecheck`, `test` and `build`. End to end (needs a running host serving `apps/web/dist`): `node apps/web/e2e/observer.e2e.cjs http://127.0.0.1:8080`.
+
+CI runs fmt, clippy (`-D warnings`), the Rust suite against both backends, the web checks, and the end-to-end observer test in headless Chromium.

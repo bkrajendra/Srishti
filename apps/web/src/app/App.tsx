@@ -1,0 +1,32 @@
+import { useEffect } from "react";
+import { Controls } from "../ui/Controls";
+import { EventFeed } from "../ui/EventFeed";
+import { Inspector } from "../ui/Inspector";
+import { Roster } from "../ui/Roster";
+import { StatusBar } from "../ui/StatusBar";
+import { controller } from "../world3d/controller";
+import { WorldView } from "../world3d/WorldView";
+
+export function App() {
+  useEffect(() => {
+    controller.start();
+    return () => controller.stop();
+  }, []);
+
+  return (
+    <div className="flex h-full flex-col">
+      <StatusBar />
+      <div className="relative flex min-h-0 flex-1">
+        <main className="min-w-0 flex-1">
+          <WorldView />
+        </main>
+        <aside className="w-80 shrink-0 space-y-5 overflow-y-auto border-l border-stone-800 bg-stone-900/95 p-4">
+          <Controls />
+          <Inspector />
+          <Roster />
+          <EventFeed />
+        </aside>
+      </div>
+    </div>
+  );
+}
