@@ -1,0 +1,416 @@
+//! Human utility AI: score every option from needs, personality and surroundings, add a
+//! little noise, and commit to the best. Agents only reconsider when their activity ends,
+//! when danger appears, or after a time limit, so behaviour is stable and explainable.
+
+use bevy_ecs::prelude::*;
+use bevy_ecs::query::QueryData;
+use rand::RngExt;
+use srishti_domain::{ActivityKind as K, EntityId, LifeStage, Position, ResourceKind, Sex};
+
+use super::{Plan, is_free, sorted};
+use crate::components::*;
+use crate::rules::*;
+use crate::worldgen::random_walkable_near;
+
+/// Longest any activity runs before the agent reconsiders.
+pub const MAX_ACTIVITY_MINUTES: u32 = 240;
+
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub struct Me {
+    entity: Entity,
+    id: &'static Id,
+    pos: &'static Pos,
+    human: &'static Human,
+    personality: &'static Personality,
+    needs: &'static Needs,
+    inventory: &'static Inventory,
+    relations: &'static Relations,
+    life: &'static Life,
+    act: &'static mut Activity,
+    loco: &'static mut Loco,
+}
+
+/// What others can see of a person when deciding.
+#[derive(Clone, Copy)]
+struct Peer {
+    id: EntityId,
+    pos: Position,
+    sex: Sex,
+    age: f32,
+    hunger: f32,
+    pregnant: bool,
+    partner: Option<EntityId>,
+}
+
+pub fn decide(
+    clock: Res<Clock>,
+    config: Res<Config>,
+    terrain: Res<Terrain>,
+    index: Res<Index>,
+    mut rng: ResMut<SimRng>,
+    mut q: Query<Me, Without<Dead>>,
+) {
+    let tick = clock.tick;
+    let mut peers: Vec<Peer> = q
+        .iter()
+        .map(|m| Peer {
+            id: m.id.0,
+            pos: m.pos.0,
+            sex: m.human.sex,
+            age: clock.age_years(m.human.birth_tick),
+            hunger: m.needs.0.hunger,
+            pregnant: m.life.0.pregnancy.is_some(),
+            partner: m.relations.0.partner,
+        })
+        .collect();
+    peers.sort_unstable_by_key(|p| p.id);
+    let peer = |id: EntityId| {
+        peers
+            .binary_search_by_key(&id, |p| p.id)
+            .ok()
+            .map(|i| peers[i])
+    };
+    let pregnancies = peers.iter().filter(|p| p.pregnant).count();
+    let room_for_births = peers.len() + pregnancies < config.0.max_humans as usize;
+    let limit = u64::from(clock.minutes(MAX_ACTIVITY_MINUTES));
+
+    for e in sorted(q.iter().map(|m| (m.entity, m.id))) {
+        let Ok(mut me) = q.get_mut(e) else { continue };
+        let id = me.id.0;
+        let pos = me.pos.0;
+        let age = clock.age_years(me.human.birth_tick);
+        let stage = LifeStage::human(age);
+        let n = me.needs.0;
+        let p = me.personality.0;
+        let rel = &me.relations.0;
+
+        if stage == LifeStage::Infant {
+            let carer = [rel.mother, rel.father]
+                .into_iter()
+                .flatten()
+                .find(|c| peer(*c).is_some())
+                .or_else(|| {
+                    peers
+                        .iter()
+                        .filter(|o| o.age >= ADULT_AGE)
+                        .min_by(|a, b| a.pos.distance(pos).total_cmp(&b.pos.distance(pos)))
+                        .map(|o| o.id)
+                });
+            if let Some(c) = carer
+                && (me.act.0.kind != K::Follow || me.act.0.target != Some(c))
+            {
+                let mut plan = Plan::new(K::Follow, "stays close to a carer");
+                plan.target = Some(c);
+                plan.apply(tick, &mut me.act, &mut me.loco);
+            }
+            continue;
+        }
+
+        let act = &me.act.0;
+        let danger = n.safety > 0.5 && act.kind != K::Flee;
+        if act.kind == K::Sleep {
+            let wake = n.thirst > 0.85
+                || n.hunger > 0.9
+                || danger
+                || (n.fatigue <= 0.02 && clock.is_daylight());
+            if !wake {
+                continue;
+            }
+        } else if act.kind == K::Idle && act.timer > 0 {
+            if !danger && n.thirst < 0.6 && n.hunger < 0.6 {
+                continue;
+            }
+        } else if !is_free(&me.act) && !danger && tick < act.since_tick + limit {
+            continue;
+        }
+
+        // Survival comes first: leisure and courtship fade when hunger or thirst is pressing.
+        let leisure = if n.hunger.max(n.thirst) > 0.7 {
+            0.3
+        } else {
+            1.0
+        };
+        let mut best: Option<(f32, Plan)> = None;
+        let (cur_kind, cur_target) = (me.act.0.kind, me.act.0.target);
+        let mut consider = |score: f32, plan: Plan, rng: &mut SimRng| {
+            // Hysteresis: carrying on with the current activity is slightly preferred.
+            let keep = if plan.kind == cur_kind && plan.target == cur_target && cur_kind != K::Idle
+            {
+                0.15
+            } else {
+                0.0
+            };
+            let s = score + keep + rng.0.random_range(0.0..0.05);
+            if best.as_ref().is_none_or(|(b, _)| s > *b) {
+                best = Some((s, plan));
+            }
+        };
+
+        // Safety.
+        if n.safety > 0.3
+            && let Some(wolf) =
+                index.nearest_animal(pos, HUMAN_PERCEPTION, |a| a.kind.is_predator())
+        {
+            let (dx, dy) = (pos.x - wolf.pos.x, pos.y - wolf.pos.y);
+            let len = (dx * dx + dy * dy).sqrt().max(0.01);
+            let away = Position::new(pos.x + dx / len * 8.0, pos.y + dy / len * 8.0);
+            let goto = if terrain.0.walkable(away.x, away.y) {
+                Some(away)
+            } else {
+                random_walkable_near(&terrain.0, &mut rng.0, pos, 6.0)
+            };
+            if let Some(g) = goto {
+                consider(
+                    n.safety * (1.3 - p.courage * 0.6) * 1.5,
+                    Plan::new(K::Flee, "a wolf is near").to(g),
+                    &mut rng,
+                );
+            }
+        }
+
+        // Water. With none in sight, search for it.
+        if n.thirst > 0.3 {
+            match index.nearest_water(&terrain.0, pos) {
+                Some((w, true)) => {
+                    let plan = Plan::new(K::Drink, format!("thirsty ({:.0}%)", n.thirst * 100.0))
+                        .at(w.id, w.pos);
+                    consider(0.2 + n.thirst, plan, &mut rng);
+                }
+                other => {
+                    // No water in sight: alternate between heading for distant water and searching.
+                    let goto = match other {
+                        Some((w, _)) if rng.0.random_bool(0.5) => Some(w.pos),
+                        _ => random_walkable_near(&terrain.0, &mut rng.0, pos, 12.0),
+                    };
+                    if let Some(g) = goto {
+                        consider(
+                            0.1 + n.thirst * 0.9,
+                            Plan::new(K::Wander, "searching for water").to(g),
+                            &mut rng,
+                        );
+                    }
+                }
+            }
+        }
+
+        // Food.
+        let food = me.inventory.0.food();
+        if food.is_some() && n.hunger > 0.2 {
+            consider(
+                0.25 + n.hunger,
+                Plan::new(K::Eat, "hungry and carrying food").work(clock.minutes(10)),
+                &mut rng,
+            );
+        }
+        let capacity = if age < ADULT_AGE {
+            CHILD_CAPACITY
+        } else {
+            ADULT_CAPACITY
+        };
+        let hungry_child = if stage.is_independent() {
+            peers
+                .iter()
+                .filter(|c| c.age < 12.0 && c.hunger > 0.5 && c.pos.distance(pos) < 25.0)
+                .filter(|c| c.age >= 1.0 || rel.children.contains(&c.id))
+                .max_by(|a, b| {
+                    let own = |c: &Peer| rel.children.contains(&c.id) as u8;
+                    own(a)
+                        .cmp(&own(b))
+                        .then(a.hunger.total_cmp(&b.hunger))
+                        .then(b.id.cmp(&a.id))
+                })
+                .copied()
+        } else {
+            None
+        };
+        let berries = index.nearest_reachable(&terrain.0, pos, 60.0, |r| {
+            r.kind == ResourceKind::Berries && r.quantity >= 1.0
+        });
+        if me.inventory.0.load() < capacity
+            && let Some(b) = berries
+        {
+            let near = if b.pos.distance(pos) <= 20.0 {
+                1.0
+            } else {
+                0.8
+            };
+            let stock = if me.inventory.0.count(ResourceKind::Berries) < 4 {
+                0.15 * (1.0 - n.hunger)
+            } else {
+                0.0
+            };
+            let family = if hungry_child.is_some() && food.is_none() {
+                0.2 + 0.3 * p.empathy
+            } else {
+                0.0
+            };
+            if n.hunger > 0.15 || stock + family > 0.0 {
+                let plan = Plan::new(
+                    K::Forage,
+                    format!("gathering berries (hunger {:.0}%)", n.hunger * 100.0),
+                )
+                .at(b.id, b.pos)
+                .work(clock.minutes(20));
+                consider((n.hunger * 1.1 + stock + family) * near, plan, &mut rng);
+            }
+        }
+        if berries.is_none()
+            && food.is_none()
+            && n.hunger > 0.4
+            && let Some(g) = random_walkable_near(&terrain.0, &mut rng.0, pos, 15.0)
+        {
+            consider(
+                0.1 + n.hunger * 0.6,
+                Plan::new(K::Wander, "searching for food").to(g),
+                &mut rng,
+            );
+        }
+        if age >= ADULT_AGE
+            && food.is_none()
+            && n.hunger > 0.4
+            && let Some(prey) =
+                index.nearest_animal(pos, HUMAN_PERCEPTION * 1.5, |a| a.kind.is_herbivore())
+        {
+            let plan = Plan::new(K::Hunt, format!("hunting a {:?}", prey.kind).to_lowercase())
+                .at(prey.id, prey.pos);
+            consider(n.hunger * 0.8 * (0.6 + p.courage * 0.6), plan, &mut rng);
+        }
+        if let Some(child) = hungry_child
+            && food.is_some()
+        {
+            let own = rel.children.contains(&child.id);
+            let score = 0.4 + child.hunger * 0.6 * (0.5 + p.empathy) + if own { 0.2 } else { 0.0 };
+            let plan = Plan::new(
+                K::Feed,
+                if own {
+                    "feeding own child"
+                } else {
+                    "feeding a hungry child"
+                },
+            )
+            .at(child.id, child.pos)
+            .work(clock.minutes(5));
+            consider(score, plan, &mut rng);
+        }
+
+        // Rest.
+        if !clock.is_daylight() && n.fatigue > 0.25 {
+            consider(
+                0.5 + n.fatigue,
+                Plan::new(K::Sleep, "night and tired"),
+                &mut rng,
+            );
+        } else if n.fatigue > 0.8 {
+            consider(n.fatigue, Plan::new(K::Sleep, "exhausted"), &mut rng);
+        }
+
+        // Company.
+        if n.social > 0.3 {
+            let friend = peers
+                .iter()
+                .filter(|o| o.id != id && o.age >= 3.0 && o.pos.distance(pos) <= HUMAN_PERCEPTION)
+                .max_by(|a, b| {
+                    let aff = |o: &Peer| rel.ties.get(&o.id).map_or(0.0, |t| t.affinity);
+                    aff(a).total_cmp(&aff(b)).then(b.id.cmp(&a.id))
+                });
+            if let Some(f) = friend {
+                let plan = Plan::new(K::Socialise, "wants company")
+                    .at(f.id, f.pos)
+                    .work(clock.minutes(30));
+                consider(
+                    n.social * (0.3 + 0.4 * p.sociability) * leisure,
+                    plan,
+                    &mut rng,
+                );
+            }
+        }
+
+        // Courtship and partnership.
+        let fertile = |sex: Sex, age: f32| {
+            let (lo, hi) = if sex == Sex::Female {
+                FERTILE_FEMALE
+            } else {
+                FERTILE_MALE
+            };
+            (lo..hi).contains(&age)
+        };
+        if room_for_births
+            && fertile(me.human.sex, age)
+            && n.hunger < 0.5
+            && n.thirst < 0.5
+            && !(me.life.0.pregnancy.is_some())
+        {
+            let day = u64::from(clock.ticks_per_day);
+            let mate = peers
+                .iter()
+                .filter(|o| {
+                    o.id != id && o.sex != me.human.sex && fertile(o.sex, o.age) && !o.pregnant
+                })
+                .filter(|o| {
+                    o.pos.distance(pos)
+                        <= if rel.partner == Some(o.id) {
+                            30.0
+                        } else {
+                            HUMAN_PERCEPTION
+                        }
+                })
+                .filter(|o| match rel.partner {
+                    Some(partner) => partner == o.id,
+                    None => o.partner.is_none(),
+                })
+                .filter_map(|o| rel.ties.get(&o.id).map(|t| (o, t)))
+                .filter(|(o, t)| {
+                    t.affinity > if rel.partner == Some(o.id) { 0.2 } else { 0.5 }
+                        && tick >= t.last_tick + day
+                })
+                .max_by(|(a, ta), (b, tb)| {
+                    ta.affinity.total_cmp(&tb.affinity).then(b.id.cmp(&a.id))
+                });
+            if let Some((o, t)) = mate {
+                let plan = Plan::new(K::Court, "drawn to a close companion")
+                    .at(o.id, o.pos)
+                    .work(clock.minutes(30));
+                consider((0.35 + 0.3 * t.affinity) * leisure, plan, &mut rng);
+            }
+        }
+
+        // Idle tendencies.
+        let band: Vec<Position> = index
+            .humans_within(pos, 25.0)
+            .filter(|h| h.id != id)
+            .map(|h| h.pos)
+            .collect();
+        let centre = if band.is_empty() {
+            pos
+        } else {
+            let k = band.len() as f32;
+            Position::new(
+                band.iter().map(|b| b.x).sum::<f32>() / k,
+                band.iter().map(|b| b.y).sum::<f32>() / k,
+            )
+        };
+        let anchor = if centre.distance(pos) > 8.0 {
+            centre
+        } else {
+            pos
+        };
+        if let Some(g) = random_walkable_near(&terrain.0, &mut rng.0, anchor, 6.0) {
+            consider(
+                0.1 + 0.15 * p.curiosity,
+                Plan::new(K::Wander, "exploring nearby").to(g),
+                &mut rng,
+            );
+        }
+        let rest = clock.minutes(rng.0.random_range(20..60));
+        consider(
+            0.08 + 0.12 * p.patience,
+            Plan::new(K::Idle, "resting").work(rest),
+            &mut rng,
+        );
+
+        if let Some((_, plan)) = best {
+            plan.adopt(tick, &mut me.act, &mut me.loco);
+        }
+    }
+}

@@ -1,0 +1,99 @@
+//! Tunable rule constants. Rates are per simulated day and converted per tick with
+//! [`crate::components::Clock::per_tick`]. Kept in one place so balancing is reviewable.
+
+use srishti_domain::{ResourceKind, Species};
+
+pub const REACH: f32 = 1.5;
+pub const HUMAN_PERCEPTION: f32 = 14.0;
+
+// Human needs.
+pub const THIRST_PER_DAY: f32 = 1.2;
+pub const HUNGER_PER_DAY: f32 = 0.6;
+pub const FATIGUE_PER_DAY: f32 = 1.4;
+pub const SLEEP_RECOVERY_PER_DAY: f32 = 3.0;
+pub const SOCIAL_PER_DAY: f32 = 0.4;
+
+// Health.
+pub const DEHYDRATION_DAMAGE_PER_DAY: f32 = 0.6;
+pub const STARVATION_DAMAGE_PER_DAY: f32 = 0.25;
+pub const ILLNESS_DAMAGE_PER_DAY: f32 = 0.12;
+pub const HEALING_PER_DAY: f32 = 0.08;
+pub const ILLNESS_DAILY_CHANCE: f64 = 0.004;
+
+// Carrying (weight units).
+pub const ADULT_CAPACITY: u32 = 12;
+pub const CHILD_CAPACITY: u32 = 5;
+
+// Lifecycle (years).
+pub const ADULT_AGE: f32 = 16.0;
+pub const FERTILE_FEMALE: (f32, f32) = (16.0, 45.0);
+pub const FERTILE_MALE: (f32, f32) = (16.0, 65.0);
+pub const BIRTH_SPACING_DAYS: f32 = 730.0;
+pub const GENE_MUTATION: f32 = 0.05;
+
+/// How much hunger one unit of food removes.
+pub fn food_value(kind: ResourceKind) -> f32 {
+    match kind {
+        ResourceKind::Meat => 0.5,
+        ResourceKind::Berries => 0.25,
+        _ => 0.0,
+    }
+}
+
+pub struct SpeciesRules {
+    pub lifespan_years: f32,
+    pub maturity_years: f32,
+    pub birth_interval_days: f32,
+    pub litter: u32,
+    /// Meat yielded to a successful hunter.
+    pub meat: u32,
+    /// Chance a single hunting attempt by a human succeeds before skill modifiers.
+    pub hunt_difficulty: f32,
+    pub sleeps_at_night: bool,
+    pub hunger_per_day: f32,
+}
+
+pub fn species(s: Species) -> SpeciesRules {
+    match s {
+        Species::Deer => SpeciesRules {
+            lifespan_years: 12.0,
+            maturity_years: 1.5,
+            birth_interval_days: 300.0,
+            litter: 1,
+            meat: 5,
+            hunt_difficulty: 0.0,
+            sleeps_at_night: true,
+            hunger_per_day: 0.5,
+        },
+        Species::Rabbit => SpeciesRules {
+            lifespan_years: 4.0,
+            maturity_years: 0.5,
+            birth_interval_days: 90.0,
+            litter: 3,
+            meat: 1,
+            hunt_difficulty: 0.15,
+            sleeps_at_night: true,
+            hunger_per_day: 0.6,
+        },
+        Species::Boar => SpeciesRules {
+            lifespan_years: 10.0,
+            maturity_years: 1.5,
+            birth_interval_days: 300.0,
+            litter: 3,
+            meat: 5,
+            hunt_difficulty: 0.15,
+            sleeps_at_night: true,
+            hunger_per_day: 0.5,
+        },
+        Species::Wolf => SpeciesRules {
+            lifespan_years: 10.0,
+            maturity_years: 2.0,
+            birth_interval_days: 365.0,
+            litter: 2,
+            meat: 3,
+            hunt_difficulty: 0.25,
+            sleeps_at_night: false,
+            hunger_per_day: 0.025,
+        },
+    }
+}

@@ -1,11 +1,15 @@
 //! Seeded world generation. Pure function of [`WorldConfig`]; no wall-clock or OS randomness.
 
+use std::collections::BTreeSet;
+
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use srishti_domain::{
-    Body, EntityId, EntityRecord, Locomotion, Position, ResourceKind, Sex, Species, Terrain,
-    TerrainGrid, WorldConfig,
+    Body, EntityId, EntityRecord, Locomotion, Position, Relations, ResourceKind, Sex, Species,
+    Terrain, TerrainGrid, Tie, WorldConfig,
 };
+
+use crate::genetics;
 
 /// Simulated days per year, used for founder ages.
 pub const DAYS_PER_YEAR: i64 = 365;
@@ -17,6 +21,7 @@ pub struct Generated {
     pub rng: ChaCha8Rng,
     pub humans: u32,
     pub animals: u32,
+    pub names: BTreeSet<String>,
 }
 
 pub fn generate(config: &WorldConfig) -> Generated {
@@ -35,13 +40,35 @@ pub fn generate(config: &WorldConfig) -> Generated {
     let home = choose_home(&terrain, &mut rng);
     let ticks_per_year = DAYS_PER_YEAR * i64::from(config.ticks_per_day);
     let females = (config.humans as f32 * config.female_ratio).round() as u32;
-    let mut used_names = Vec::new();
+    let mut names = BTreeSet::new();
+    let first_human = entities.len() as u64;
+    let founder_ids: Vec<EntityId> = (0..u64::from(config.humans))
+        .map(|k| EntityId(first_human + k))
+        .collect();
     for i in 0..config.humans {
+        let id = next_id();
         let position = random_walkable_near(&terrain, &mut rng, home, 4.0).unwrap_or(home);
         let age_years = rng.random_range(18..=35i64);
-        let name = unique_name(&mut rng, &mut used_names);
+        let name = genetics::unique_name(&mut rng, &mut names);
+        // Founders are a small band that already knows each other a little.
+        let mut relations = Relations::default();
+        for other in founder_ids.iter().filter(|o| **o != id) {
+            relations.ties.insert(
+                *other,
+                Tie {
+                    affinity: rng.random_range(0.0..0.35),
+                    trust: rng.random_range(0.2..0.4),
+                    interactions: 0,
+                    last_tick: 0,
+                },
+            );
+        }
+        let genome = genetics::founder_genome(&mut rng);
+        let mut state = genetics::new_human_state(&mut rng, genome, relations, 0);
+        let min_lifespan = ((age_years + 10) * DAYS_PER_YEAR) as u32;
+        state.life.lifespan_days = state.life.lifespan_days.max(min_lifespan);
         entities.push(EntityRecord {
-            id: next_id(),
+            id,
             position,
             body: Body::Human {
                 name,
@@ -49,19 +76,17 @@ pub fn generate(config: &WorldConfig) -> Generated {
                 birth_tick: -(age_years * ticks_per_year + rng.random_range(0..ticks_per_year)),
             },
             locomotion: Some(Locomotion {
-                speed: 0.5,
+                speed: 1.0,
                 target: None,
                 idle_ticks: rng.random_range(0..30),
             }),
+            human: Some(Box::new(state)),
+            animal: None,
         });
     }
 
     let animal_count = rng.random_range(config.animals_min..=config.animals_max);
-    let predators = if animal_count >= 8 {
-        config.predators_max.min(animal_count / 8)
-    } else {
-        0
-    };
+    let predators = config.predators_max.min(animal_count / 12);
     let herbivores = [Species::Deer, Species::Rabbit, Species::Boar];
     for i in 0..animal_count {
         let species = if i < predators {
@@ -71,7 +96,16 @@ pub fn generate(config: &WorldConfig) -> Generated {
         };
         let min_dist = if species.is_predator() { 30.0 } else { 12.0 };
         let position = random_walkable_far(&terrain, &mut rng, home, min_dist);
-        let age_years = rng.random_range(1..=6i64);
+        let state = genetics::new_animal_state(&mut rng, species, 0, None);
+        // Starting animals are young or middle-aged adults for their species.
+        let rules = crate::rules::species(species);
+        let age_days = rng.random_range(
+            rules.maturity_years
+                ..(rules
+                    .maturity_years
+                    .max(state.life.lifespan_days as f32 / 365.0 * 0.5))
+                    + 0.01,
+        ) * 365.0;
         entities.push(EntityRecord {
             id: next_id(),
             position,
@@ -82,13 +116,15 @@ pub fn generate(config: &WorldConfig) -> Generated {
                 } else {
                     Sex::Male
                 },
-                birth_tick: -(age_years * ticks_per_year),
+                birth_tick: -((age_days as i64) * i64::from(config.ticks_per_day)),
             },
             locomotion: Some(Locomotion {
                 speed: species.speed(),
                 target: None,
                 idle_ticks: rng.random_range(0..30),
             }),
+            human: None,
+            animal: Some(Box::new(state)),
         });
     }
 
@@ -99,6 +135,7 @@ pub fn generate(config: &WorldConfig) -> Generated {
         rng,
         humans: config.humans,
         animals: animal_count,
+        names,
     }
 }
 
@@ -204,7 +241,7 @@ fn generate_terrain(config: &WorldConfig, rng: &mut ChaCha8Rng) -> TerrainGrid {
     }
 }
 
-fn resource_params(kind: ResourceKind) -> (f32, f32) {
+pub fn resource_params(kind: ResourceKind) -> (f32, f32) {
     // (capacity, regeneration per day)
     match kind {
         ResourceKind::Water => (1000.0, 1000.0),
@@ -213,6 +250,7 @@ fn resource_params(kind: ResourceKind) -> (f32, f32) {
         ResourceKind::Wood => (50.0, 1.0),
         ResourceKind::Stone => (200.0, 0.0),
         ResourceKind::Clay => (100.0, 0.5),
+        ResourceKind::Meat => (10.0, 0.0),
     }
 }
 
@@ -258,6 +296,8 @@ fn place_resources(
                         depleted: false,
                     },
                     locomotion: None,
+                    human: None,
+                    animal: None,
                 });
             }
         }
@@ -321,26 +361,6 @@ fn random_walkable_far(
         }
     }
     fallback
-}
-
-const SYLLABLES_A: &[&str] = &[
-    "A", "Ka", "Ma", "Ra", "Su", "De", "Vi", "Na", "Ta", "Ja", "Ri", "Pa", "Ish", "Ud", "Om",
-];
-const SYLLABLES_B: &[&str] = &[
-    "ru", "ya", "vi", "la", "sha", "ni", "dha", "ka", "ma", "ra", "ti", "va", "na", "ji", "ha",
-];
-
-fn unique_name(rng: &mut ChaCha8Rng, used: &mut Vec<String>) -> String {
-    loop {
-        let mut name = String::from(SYLLABLES_A[rng.random_range(0..SYLLABLES_A.len())]);
-        for _ in 0..rng.random_range(1..=2) {
-            name.push_str(SYLLABLES_B[rng.random_range(0..SYLLABLES_B.len())]);
-        }
-        if !used.contains(&name) {
-            used.push(name.clone());
-            return name;
-        }
-    }
 }
 
 #[cfg(test)]

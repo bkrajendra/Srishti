@@ -21,6 +21,13 @@ pub struct WorldConfig {
     pub animals_max: u32,
     /// Maximum number of predators among the starting animals.
     pub predators_max: u32,
+    /// Safety ceiling: births are blocked at this many living humans.
+    pub max_humans: u32,
+    /// Safety ceiling for animals, including migrations.
+    pub max_animals: u32,
+    pub gestation_days: u32,
+    /// Which observer interventions are allowed. Only ever raised, never lowered.
+    pub intervention_mode: crate::agent::InterventionMode,
 }
 
 impl Default for WorldConfig {
@@ -37,6 +44,10 @@ impl Default for WorldConfig {
             animals_min: 10,
             animals_max: 20,
             predators_max: 2,
+            max_humans: 200,
+            max_animals: 80,
+            gestation_days: 270,
+            intervention_mode: crate::agent::InterventionMode::Observer,
         }
     }
 }
@@ -51,8 +62,12 @@ pub enum ConfigError {
     FemaleRatio,
     #[error("animals_min must not exceed animals_max")]
     AnimalRange,
-    #[error("population exceeds the prototype limit of 5000 entities")]
+    #[error(
+        "population limits exceed 5000 entities, or starting counts exceed the configured maximums"
+    )]
     Population,
+    #[error("gestation_days must be between 30 and 400")]
+    Gestation,
     #[error("tile_size_m must be positive")]
     TileSize,
 }
@@ -72,7 +87,13 @@ impl WorldConfig {
         if self.animals_min > self.animals_max {
             return Err(ConfigError::AnimalRange);
         }
-        if self.humans + self.animals_max > 5000 {
+        if self.humans > self.max_humans || self.animals_max > self.max_animals {
+            return Err(ConfigError::Population);
+        }
+        if !(30..=400).contains(&self.gestation_days) {
+            return Err(ConfigError::Gestation);
+        }
+        if self.max_humans + self.max_animals > 5000 {
             return Err(ConfigError::Population);
         }
         if self.tile_size_m.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {

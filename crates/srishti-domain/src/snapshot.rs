@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 use crate::{config::WorldConfig, entity::EntityRecord, terrain::TerrainGrid};
 
 /// Bump on any incompatible change to [`WorldSnapshot`]; add a migration in the loader.
-pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 2;
+
+/// Oldest snapshot schema the loader can upgrade.
+pub const MIN_SNAPSHOT_SCHEMA_VERSION: u32 = 1;
 
 /// A complete, internally consistent copy of authoritative world state at one tick.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -20,6 +23,32 @@ pub struct WorldSnapshot {
     pub terrain: TerrainGrid,
     /// Sorted by entity id.
     pub entities: Vec<EntityRecord>,
+    #[serde(default)]
+    pub weather: Weather,
+    #[serde(default)]
+    pub stats: WorldStats,
+    /// True once any intervention mode above `observer` was ever enabled.
+    #[serde(default)]
+    pub influenced: bool,
+    /// Every human name ever used, so names never repeat.
+    #[serde(default)]
+    pub names: std::collections::BTreeSet<String>,
+}
+
+/// Temporary environmental modifiers, set by nature interventions.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct Weather {
+    pub drought_until_tick: u64,
+    pub bounty_until_tick: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct WorldStats {
+    pub human_births: u32,
+    pub human_deaths: u32,
+    pub animal_births: u32,
+    pub animal_deaths: u32,
+    pub deaths_by_cause: std::collections::BTreeMap<crate::agent::DeathCause, u32>,
 }
 
 /// Operator-controlled runtime settings persisted with each checkpoint.

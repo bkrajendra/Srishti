@@ -1,0 +1,251 @@
+//! Phase 9: births, coming of age and animal reproduction.
+
+use bevy_ecs::prelude::*;
+use rand::RngExt;
+use srishti_domain::{EventKind, Locomotion, Sex, Tie};
+
+use super::sorted;
+use crate::components::*;
+use crate::genetics;
+use crate::rules::*;
+use crate::worldgen::random_walkable_near;
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn human_births(
+    clock: Res<Clock>,
+    mut rng: ResMut<SimRng>,
+    mut ids: ResMut<IdAllocator>,
+    mut names: ResMut<Names>,
+    mut stats: ResMut<Stats>,
+    mut log: ResMut<EventLog>,
+    mut commands: Commands,
+    mut q: Query<
+        (
+            Entity,
+            &Id,
+            &Pos,
+            &Human,
+            &mut Life,
+            &mut Relations,
+            &mut Vitals,
+            &mut Needs,
+        ),
+        Without<Dead>,
+    >,
+) {
+    let tick = clock.tick;
+    for e in sorted(q.iter().map(|r| (r.0, r.1))) {
+        let Ok((_, id, pos, human, mut life, mut rel, mut vitals, mut needs)) = q.get_mut(e) else {
+            continue;
+        };
+        let mother = id.0;
+        if clock.daily_for(mother) && clock.age_days(human.birth_tick) == (ADULT_AGE * 365.0) as u32
+        {
+            log.record(
+                tick,
+                EventKind::Matured {
+                    entity: mother,
+                    name: human.name.clone(),
+                },
+            );
+        }
+        let Some(preg) = life.0.pregnancy.filter(|p| p.due_tick <= tick) else {
+            continue;
+        };
+        life.0.pregnancy = None;
+        life.0.last_birth_tick = Some(tick);
+        vitals.0.health = (vitals.0.health - 0.1).max(0.05);
+        needs.0.hunger = (needs.0.hunger + 0.1).min(1.0);
+        let generation = life.0.generation + 1;
+        let child = ids.alloc();
+        rel.0.children.push(child);
+        rel.0.ties.insert(
+            child,
+            Tie {
+                affinity: 0.8,
+                trust: 0.8,
+                interactions: 0,
+                last_tick: tick,
+            },
+        );
+        let at = pos.0;
+
+        let name = genetics::unique_name(&mut rng.0, &mut names.0);
+        let sex = if rng.0.random_bool(0.5) {
+            Sex::Female
+        } else {
+            Sex::Male
+        };
+        let mut relations = srishti_domain::Relations {
+            mother: Some(mother),
+            father: Some(preg.father),
+            ..Default::default()
+        };
+        for parent in [mother, preg.father] {
+            relations.ties.insert(
+                parent,
+                Tie {
+                    affinity: 0.6,
+                    trust: 0.8,
+                    interactions: 0,
+                    last_tick: tick,
+                },
+            );
+        }
+        let mut state =
+            genetics::new_human_state(&mut rng.0, preg.child_genome, relations, generation);
+        state.needs.hunger = 0.0;
+        state.needs.thirst = 0.0;
+        commands
+            .spawn((
+                Id(child),
+                Pos(at),
+                Human {
+                    name: name.clone(),
+                    sex,
+                    birth_tick: tick as i64,
+                },
+                Loco(Locomotion {
+                    speed: 0.6,
+                    target: None,
+                    idle_ticks: 0,
+                }),
+            ))
+            .insert(human_bundle(state));
+        stats.0.human_births += 1;
+        log.record(
+            tick,
+            EventKind::Born {
+                entity: child,
+                name: Some(name),
+                species: None,
+                mother: Some(mother),
+                father: Some(preg.father),
+                generation,
+            },
+        );
+
+        // The father learns of the child.
+        if let Some(fe) = q.iter().find(|r| r.1.0 == preg.father).map(|r| r.0)
+            && let Ok((.., mut frel, _, _)) = q.get_mut(fe)
+        {
+            frel.0.children.push(child);
+            frel.0.ties.insert(
+                child,
+                Tie {
+                    affinity: 0.7,
+                    trust: 0.8,
+                    interactions: 0,
+                    last_tick: tick,
+                },
+            );
+        }
+    }
+}
+
+/// Children walk faster as they grow.
+pub fn grow(clock: Res<Clock>, mut q: Query<(&Id, &Human, &mut Loco), Without<Dead>>) {
+    for (id, human, mut loco) in &mut q {
+        if clock.daily_for(id.0) {
+            let age = clock.age_years(human.birth_tick);
+            loco.0.speed = (0.6 + 0.4 * (age / 12.0)).min(1.0);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn animal_births(
+    clock: Res<Clock>,
+    config: Res<Config>,
+    terrain: Res<Terrain>,
+    index: Res<Index>,
+    mut rng: ResMut<SimRng>,
+    mut ids: ResMut<IdAllocator>,
+    mut stats: ResMut<Stats>,
+    mut log: ResMut<EventLog>,
+    mut commands: Commands,
+    mut q: Query<(Entity, &Id, &Pos, &Animal, &Needs, &mut Life), Without<Dead>>,
+) {
+    let tick = clock.tick;
+    let mut total = index.animals.len();
+    let max = config.0.max_animals as usize;
+    for e in sorted(q.iter().map(|r| (r.0, r.1))) {
+        let Ok((_, id, pos, animal, needs, mut life)) = q.get_mut(e) else {
+            continue;
+        };
+        if animal.sex != Sex::Female
+            || !clock.daily_for(id.0)
+            || needs.0.hunger > 0.6
+            || needs.0.thirst > 0.6
+        {
+            continue;
+        }
+        let s = animal.species;
+        let rules = species(s);
+        if clock.age_years(animal.birth_tick) < rules.maturity_years
+            || life
+                .0
+                .last_birth_tick
+                .is_some_and(|t| tick < t + clock.ticks(rules.birth_interval_days))
+        {
+            continue;
+        }
+        let same = index.animals.iter().filter(|a| a.kind == s).count();
+        // Predators only breed when prey is plentiful.
+        let prey = index
+            .animals
+            .iter()
+            .filter(|a| a.kind.is_herbivore())
+            .count();
+        let cap = if s.is_predator() {
+            (prey / 8).min(max / 10)
+        } else {
+            max / 2
+        };
+        if total >= max || same >= cap || !rng.0.random_bool(1.0 / 20.0) {
+            continue;
+        }
+        life.0.last_birth_tick = Some(tick);
+        let generation = life.0.generation + 1;
+        for _ in 0..rules.litter.min((max - total) as u32) {
+            let child = ids.alloc();
+            let at = random_walkable_near(&terrain.0, &mut rng.0, pos.0, 1.0).unwrap_or(pos.0);
+            let sex = if rng.0.random_bool(0.5) {
+                Sex::Female
+            } else {
+                Sex::Male
+            };
+            let state = genetics::new_animal_state(&mut rng.0, s, generation, Some(id.0));
+            commands
+                .spawn((
+                    Id(child),
+                    Pos(at),
+                    Animal {
+                        species: s,
+                        sex,
+                        birth_tick: tick as i64,
+                    },
+                    Loco(Locomotion {
+                        speed: s.speed(),
+                        target: None,
+                        idle_ticks: 0,
+                    }),
+                    Mother(id.0),
+                ))
+                .insert(animal_bundle(state));
+            total += 1;
+            stats.0.animal_births += 1;
+            log.record(
+                tick,
+                EventKind::Born {
+                    entity: child,
+                    name: None,
+                    species: Some(s),
+                    mother: Some(id.0),
+                    father: None,
+                    generation,
+                },
+            );
+        }
+    }
+}

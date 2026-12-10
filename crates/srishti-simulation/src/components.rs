@@ -1,14 +1,17 @@
-//! ECS components and resources. Components are thin wrappers so that the domain crate
-//! stays free of ECS dependencies.
+//! ECS components and resources. Components wrap domain types so the domain crate stays
+//! free of ECS dependencies and snapshots map one-to-one onto components.
+
+use std::collections::{BTreeSet, HashMap};
 
 use bevy_ecs::prelude::*;
 use rand_chacha::ChaCha8Rng;
+use srishti_domain as d;
 use srishti_domain::{
-    EntityId, EventKind, HistoryEvent, Locomotion, Position, ResourceKind, Sex, Species,
-    TerrainGrid, WorldConfig,
+    DeathCause, EntityId, EventKind, HistoryEvent, Locomotion, Position, ResourceKind, Sex,
+    Species, TerrainGrid, WorldConfig,
 };
 
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Id(pub EntityId);
 
 #[derive(Component, Debug, Clone, Copy)]
@@ -40,11 +43,82 @@ pub struct ResourceNode {
 #[derive(Component, Debug, Clone)]
 pub struct Loco(pub Locomotion);
 
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Genome(pub d::Genome);
+
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Personality(pub d::Personality);
+
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Needs(pub d::Needs);
+
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Vitals(pub d::Vitals);
+
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct Emotions(pub d::Emotions);
+
+#[derive(Component, Debug, Clone, Default)]
+pub struct Inventory(pub d::Inventory);
+
+#[derive(Component, Debug, Clone, Default)]
+pub struct Relations(pub d::Relations);
+
+#[derive(Component, Debug, Clone, Default)]
+pub struct Activity(pub d::Activity);
+
+#[derive(Component, Debug, Clone)]
+pub struct Life(pub d::Life);
+
+/// Mother of an animal, for herd following. Humans keep parents in [`Relations`].
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Mother(pub EntityId);
+
+/// Marks an entity that died this tick; removed by the death-resolution system.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Dead(pub DeathCause);
+
 /// Authoritative logical clock. Advanced only by the schedule.
 #[derive(Resource, Debug, Clone, Copy)]
 pub struct Clock {
     pub tick: u64,
     pub ticks_per_day: u32,
+}
+
+impl Clock {
+    pub fn per_tick(&self, per_day: f32) -> f32 {
+        per_day / self.ticks_per_day as f32
+    }
+
+    pub fn ticks(&self, days: f32) -> u64 {
+        (days * self.ticks_per_day as f32).round().max(1.0) as u64
+    }
+
+    pub fn minutes_per_tick(&self) -> f32 {
+        1440.0 / self.ticks_per_day as f32
+    }
+
+    /// Duration of `minutes` of simulated time in ticks, at least one.
+    pub fn minutes(&self, minutes: u32) -> u32 {
+        ((u64::from(minutes) * u64::from(self.ticks_per_day)) / 1440).max(1) as u32
+    }
+
+    pub fn age_days(&self, birth_tick: i64) -> u32 {
+        ((self.tick as i64 - birth_tick).max(0) / i64::from(self.ticks_per_day)) as u32
+    }
+
+    pub fn age_years(&self, birth_tick: i64) -> f32 {
+        (self.tick as i64 - birth_tick) as f32 / (self.ticks_per_day as f32 * 365.0)
+    }
+
+    /// True once per simulated day for each entity, spread across the day by id.
+    pub fn daily_for(&self, id: EntityId) -> bool {
+        (self.tick + id.0).is_multiple_of(u64::from(self.ticks_per_day))
+    }
+
+    pub fn is_daylight(&self) -> bool {
+        d::WorldTime::from_tick(self.tick, self.ticks_per_day).is_daylight
+    }
 }
 
 #[derive(Resource)]
@@ -64,6 +138,27 @@ pub struct IdAllocator {
     pub next: u64,
 }
 
+impl IdAllocator {
+    pub fn alloc(&mut self) -> EntityId {
+        let id = EntityId(self.next);
+        self.next += 1;
+        id
+    }
+}
+
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct Weather(pub d::Weather);
+
+#[derive(Resource, Debug, Default, Clone)]
+pub struct Stats(pub d::WorldStats);
+
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct Influenced(pub bool);
+
+/// Names of every human who ever lived, so new names never repeat.
+#[derive(Resource, Debug, Default, Clone)]
+pub struct Names(pub BTreeSet<String>);
+
 /// Significant events produced during ticks, waiting to be drained by the host.
 #[derive(Resource, Debug, Default)]
 pub struct EventLog {
@@ -77,4 +172,200 @@ impl EventLog {
         self.next_seq += 1;
         self.pending.push(HistoryEvent { seq, tick, kind });
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Seen<K> {
+    pub id: EntityId,
+    pub entity: Entity,
+    pub pos: Position,
+    pub kind: K,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SeenResource {
+    pub id: EntityId,
+    pub entity: Entity,
+    pub pos: Position,
+    pub kind: ResourceKind,
+    pub quantity: f32,
+}
+
+/// Per-tick spatial index of living entities, sorted by id. Rebuilt before decisions so
+/// every agent perceives the same world state regardless of iteration order.
+#[derive(Resource, Debug, Default)]
+pub struct Index {
+    pub by_id: HashMap<EntityId, Entity>,
+    pub humans: Vec<Seen<Sex>>,
+    pub animals: Vec<Seen<Species>>,
+    pub resources: Vec<SeenResource>,
+}
+
+impl Index {
+    pub fn nearest_resource(
+        &self,
+        from: Position,
+        max: f32,
+        pred: impl Fn(&SeenResource) -> bool,
+    ) -> Option<SeenResource> {
+        nearest(
+            self.resources
+                .iter()
+                .filter(|r| pred(r))
+                .map(|r| (r.pos, *r)),
+            from,
+            max,
+        )
+    }
+
+    pub fn nearest_animal(
+        &self,
+        from: Position,
+        max: f32,
+        pred: impl Fn(&Seen<Species>) -> bool,
+    ) -> Option<Seen<Species>> {
+        nearest(
+            self.animals.iter().filter(|a| pred(a)).map(|a| (a.pos, *a)),
+            from,
+            max,
+        )
+    }
+
+    pub fn nearest_human(
+        &self,
+        from: Position,
+        max: f32,
+        pred: impl Fn(&Seen<Sex>) -> bool,
+    ) -> Option<Seen<Sex>> {
+        nearest(
+            self.humans.iter().filter(|h| pred(h)).map(|h| (h.pos, *h)),
+            from,
+            max,
+        )
+    }
+
+    /// Nearest matching resource that can be walked to in a straight line.
+    pub fn nearest_reachable(
+        &self,
+        terrain: &TerrainGrid,
+        from: Position,
+        max: f32,
+        pred: impl Fn(&SeenResource) -> bool,
+    ) -> Option<SeenResource> {
+        let mut c: Vec<(f32, SeenResource)> = self
+            .resources
+            .iter()
+            .filter(|r| pred(r))
+            .map(|r| (r.pos.distance(from), *r))
+            .filter(|(d, _)| *d <= max)
+            .collect();
+        c.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.id.cmp(&b.1.id)));
+        c.into_iter()
+            .take(16)
+            .map(|(_, r)| r)
+            .find(|r| clear_line(terrain, from, r.pos))
+    }
+
+    /// Like [`Self::nearest_reachable`], but falls back to the nearest match at any distance
+    /// when nothing is in a straight line (the agent then works its way around obstacles).
+    pub fn nearest_water(
+        &self,
+        terrain: &TerrainGrid,
+        from: Position,
+    ) -> Option<(SeenResource, bool)> {
+        let water = |r: &SeenResource| r.kind == ResourceKind::Water;
+        self.nearest_reachable(terrain, from, 60.0, water)
+            .map(|r| (r, true))
+            .or_else(|| {
+                self.nearest_resource(from, f32::MAX, water)
+                    .map(|r| (r, false))
+            })
+    }
+
+    pub fn human(&self, id: EntityId) -> Option<&Seen<Sex>> {
+        self.humans
+            .binary_search_by_key(&id, |s| s.id)
+            .ok()
+            .map(|i| &self.humans[i])
+    }
+
+    pub fn animal(&self, id: EntityId) -> Option<&Seen<Species>> {
+        self.animals
+            .binary_search_by_key(&id, |s| s.id)
+            .ok()
+            .map(|i| &self.animals[i])
+    }
+
+    pub fn resource(&self, id: EntityId) -> Option<&SeenResource> {
+        self.resources
+            .binary_search_by_key(&id, |s| s.id)
+            .ok()
+            .map(|i| &self.resources[i])
+    }
+
+    /// Position of a living mobile entity as of the start of this tick.
+    pub fn mobile_pos(&self, id: EntityId) -> Option<Position> {
+        self.human(id)
+            .map(|h| h.pos)
+            .or_else(|| self.animal(id).map(|a| a.pos))
+    }
+
+    pub fn humans_within(&self, from: Position, r: f32) -> impl Iterator<Item = &Seen<Sex>> {
+        self.humans
+            .iter()
+            .filter(move |h| h.pos.distance(from) <= r)
+    }
+}
+
+/// True if every point on the straight line is walkable, ignoring the last tile before the
+/// target (so shoreline water counts as reachable).
+pub fn clear_line(terrain: &TerrainGrid, from: Position, to: Position) -> bool {
+    let d = from.distance(to);
+    let steps = (d / 0.5).ceil() as u32;
+    (1..steps).all(|i| {
+        let t = i as f32 / steps as f32;
+        let p = Position::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+        p.distance(to) <= 1.0 || terrain.walkable(p.x, p.y)
+    })
+}
+
+/// Closest candidate within `max`; ties keep the earliest (lowest id), so results are stable.
+pub fn nearest<T: Copy>(
+    items: impl Iterator<Item = (Position, T)>,
+    from: Position,
+    max: f32,
+) -> Option<T> {
+    let mut best: Option<(f32, T)> = None;
+    for (p, t) in items {
+        let d = p.distance(from);
+        if d <= max && best.as_ref().is_none_or(|(bd, _)| d < *bd) {
+            best = Some((d, t));
+        }
+    }
+    best.map(|(_, t)| t)
+}
+
+/// Components of a human's inner state. Paired with [`Id`], [`Pos`], [`Human`] and [`Loco`].
+pub fn human_bundle(s: d::HumanState) -> impl Bundle {
+    (
+        Genome(s.genome),
+        Personality(s.personality),
+        Needs(s.needs),
+        Vitals(s.vitals),
+        Emotions(s.emotions),
+        Inventory(s.inventory),
+        Relations(s.relations),
+        Activity(s.activity),
+        Life(s.life),
+    )
+}
+
+/// Components of an animal's inner state, excluding the optional [`Mother`].
+pub fn animal_bundle(s: d::AnimalState) -> impl Bundle {
+    (
+        Needs(s.needs),
+        Vitals(s.vitals),
+        Activity(s.activity),
+        Life(s.life),
+    )
 }

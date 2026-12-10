@@ -39,7 +39,7 @@ pub enum Sex {
     Male,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Species {
     Deer,
@@ -57,18 +57,18 @@ impl Species {
         matches!(self, Species::Deer | Species::Rabbit | Species::Boar)
     }
 
-    /// Movement speed in tiles per tick.
+    /// Movement speed in tiles per simulated minute.
     pub fn speed(self) -> f32 {
         match self {
-            Species::Deer => 0.6,
-            Species::Rabbit => 0.5,
-            Species::Boar => 0.4,
-            Species::Wolf => 0.7,
+            Species::Deer => 1.2,
+            Species::Rabbit => 1.0,
+            Species::Boar => 0.8,
+            Species::Wolf => 1.4,
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResourceKind {
     Water,
@@ -77,12 +77,19 @@ pub enum ResourceKind {
     Stone,
     Clay,
     Fibre,
+    /// From hunting. Spoils over a few days.
+    Meat,
 }
 
 impl ResourceKind {
     /// Edible by herbivores (and later, by humans).
     pub fn is_forage(self) -> bool {
         matches!(self, ResourceKind::Berries | ResourceKind::Fibre)
+    }
+
+    /// Edible by humans.
+    pub fn is_food(self) -> bool {
+        matches!(self, ResourceKind::Berries | ResourceKind::Meat)
     }
 }
 
@@ -119,12 +126,18 @@ pub struct EntityRecord {
     pub body: Body,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locomotion: Option<Locomotion>,
+    /// Present for humans (schema v2+).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub human: Option<Box<crate::agent::HumanState>>,
+    /// Present for animals (schema v2+).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animal: Option<Box<crate::agent::AnimalState>>,
 }
 
 /// Movement state of a mobile entity.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Locomotion {
-    /// Tiles per tick.
+    /// Tiles per simulated minute.
     pub speed: f32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Position>,

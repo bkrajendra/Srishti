@@ -4,18 +4,27 @@
 //! decides how many logical ticks to run; this crate guarantees that the same snapshot and
 //! the same number of ticks produce the same result on the same build and platform.
 
+// ECS system signatures are long by nature; splitting them into aliases hurts readability.
+#![allow(clippy::type_complexity, clippy::too_many_arguments)]
+
 mod components;
+mod genetics;
+mod rules;
 mod systems;
 pub mod worldgen;
 
 use std::collections::BTreeMap;
 
 use bevy_ecs::prelude::*;
+use bevy_ecs::query::QueryData;
 use bevy_ecs::schedule::SingleThreadedExecutor;
+use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use srishti_domain::{
-    Body, EntityId, EntityRecord, EventKind, HistoryEvent, SIM_VERSION, SNAPSHOT_SCHEMA_VERSION,
-    TerrainGrid, WorldConfig, WorldSnapshot, WorldTime,
+    AnimalState, Body, EntityId, EntityRecord, EventKind, HistoryEvent, HumanState, Intervention,
+    InterventionMode, LifeStage, Locomotion, MIN_SNAPSHOT_SCHEMA_VERSION, Position, ResourceKind,
+    SIM_VERSION, SNAPSHOT_SCHEMA_VERSION, Sex, TerrainGrid, WorldConfig, WorldSnapshot, WorldStats,
+    WorldTime,
 };
 
 use components::*;
@@ -24,12 +33,16 @@ use components::*;
 pub enum SimError {
     #[error("invalid world config: {0}")]
     Config(#[from] srishti_domain::ConfigError),
-    #[error("snapshot schema {found} is not supported (expected {expected})")]
-    SchemaVersion { found: u32, expected: u32 },
+    #[error("snapshot schema {found} is not supported (expected {min}..={expected})")]
+    SchemaVersion { found: u32, min: u32, expected: u32 },
     #[error("snapshot is inconsistent: {0}")]
     Inconsistent(String),
     #[error("rng state could not be (de)serialised: {0}")]
     Rng(#[from] serde_json::Error),
+    #[error("intervention not allowed: {0}")]
+    NotAllowed(String),
+    #[error("invalid intervention: {0}")]
+    InvalidIntervention(String),
 }
 
 /// Entity counts for status and metrics.
@@ -38,6 +51,11 @@ pub struct Census {
     pub humans: u32,
     pub animals: BTreeMap<String, u32>,
     pub resources: BTreeMap<String, u32>,
+    /// Living humans by life stage.
+    pub stages: BTreeMap<String, u32>,
+    pub pregnancies: u32,
+    pub max_generation: u32,
+    pub stats: WorldStats,
 }
 
 pub struct Simulation {
@@ -45,22 +63,48 @@ pub struct Simulation {
     schedule: Schedule,
 }
 
-/// Documented system order for one logical tick (spec section 16.4). Later phases slot in
-/// between these without reordering existing ones.
+/// Documented system order for one logical tick (spec section 16.4, `docs/simulation-model.md`).
+/// Commands (spawns, deaths) are applied between chained systems.
 fn build_schedule() -> Schedule {
+    use systems::*;
     let mut schedule = Schedule::default();
     schedule.set_executor(SingleThreadedExecutor::new());
     schedule.add_systems(
         (
-            systems::advance_clock,        // 1. clock
-            systems::regenerate_resources, // 2. environment
-            systems::choose_destinations,  // 5. routine behaviour
-            systems::move_entities,        // 7. movement
-            systems::graze,                // 7. work: consumption
+            (
+                environment::advance_clock,        // 1. clock
+                environment::regenerate_resources, // 2. environment
+                needs::update_humans,              // 3. biology
+                needs::update_animals,
+                needs::illness,
+                index::build_index, // 4. perception
+                human_ai::decide,   // 5. decisions
+                animal_ai::decide,
+            )
+                .chain(),
+            (
+                movement::move_entities, // 6. movement
+                act::humans,             // 7. work and interaction
+                act::animals,
+                life::human_births, // 8. life cycle
+                life::grow,
+                life::animal_births,
+                death::resolve, // 9. death and legacy
+            )
+                .chain(),
         )
             .chain(),
     );
     schedule
+}
+
+/// State restored alongside entities that is not part of world generation.
+#[derive(Default)]
+struct Extras {
+    weather: srishti_domain::Weather,
+    stats: WorldStats,
+    influenced: bool,
+    names: std::collections::BTreeSet<String>,
 }
 
 impl Simulation {
@@ -68,6 +112,11 @@ impl Simulation {
     pub fn create(world_id: impl Into<String>, config: WorldConfig) -> Result<Self, SimError> {
         config.validate()?;
         let g = worldgen::generate(&config);
+        let extras = Extras {
+            names: g.names,
+            influenced: config.intervention_mode > InterventionMode::Observer,
+            ..Default::default()
+        };
         let mut sim = Self::assemble(
             world_id.into(),
             config.clone(),
@@ -77,6 +126,7 @@ impl Simulation {
             g.rng,
             g.terrain,
             g.entities,
+            extras,
         )?;
         let mut log = sim.world.resource_mut::<EventLog>();
         log.record(
@@ -92,14 +142,37 @@ impl Simulation {
 
     /// Rebuild a world from a snapshot. Pending events are not part of a snapshot; the host
     /// must persist drained events together with the snapshot it pairs them with.
+    /// Schema 1 worlds (before agents had inner state) are upgraded deterministically.
     pub fn restore(snapshot: WorldSnapshot) -> Result<Self, SimError> {
-        if snapshot.schema_version != SNAPSHOT_SCHEMA_VERSION {
+        if !(MIN_SNAPSHOT_SCHEMA_VERSION..=SNAPSHOT_SCHEMA_VERSION)
+            .contains(&snapshot.schema_version)
+        {
             return Err(SimError::SchemaVersion {
                 found: snapshot.schema_version,
+                min: MIN_SNAPSHOT_SCHEMA_VERSION,
                 expected: SNAPSHOT_SCHEMA_VERSION,
             });
         }
         let rng: ChaCha8Rng = serde_json::from_value(snapshot.rng)?;
+        let mut entities = snapshot.entities;
+        let mut names = snapshot.names;
+        for e in &mut entities {
+            upgrade_record(
+                e,
+                snapshot.config.seed,
+                snapshot.tick,
+                snapshot.config.ticks_per_day,
+            );
+            if let Body::Human { name, .. } = &e.body {
+                names.insert(name.clone());
+            }
+        }
+        let extras = Extras {
+            weather: snapshot.weather,
+            stats: snapshot.stats,
+            influenced: snapshot.influenced,
+            names,
+        };
         Self::assemble(
             snapshot.world_id,
             snapshot.config,
@@ -108,7 +181,8 @@ impl Simulation {
             snapshot.next_event_seq,
             rng,
             snapshot.terrain,
-            snapshot.entities,
+            entities,
+            extras,
         )
     }
 
@@ -122,6 +196,7 @@ impl Simulation {
         rng: ChaCha8Rng,
         terrain: TerrainGrid,
         mut entities: Vec<EntityRecord>,
+        extras: Extras,
     ) -> Result<Self, SimError> {
         if terrain.tiles.len() != (terrain.width * terrain.height) as usize
             || terrain.elevation.len() != terrain.tiles.len()
@@ -154,8 +229,13 @@ impl Simulation {
             next_seq: next_event_seq,
             pending: Vec::new(),
         });
+        world.insert_resource(Weather(extras.weather));
+        world.insert_resource(Stats(extras.stats));
+        world.insert_resource(Influenced(extras.influenced));
+        world.insert_resource(Names(extras.names));
+        world.insert_resource(Index::default());
         for record in entities {
-            spawn_record(&mut world, record);
+            spawn_record(&mut world, record)?;
         }
         Ok(Self {
             world,
@@ -191,6 +271,11 @@ impl Simulation {
         &self.world.resource::<Terrain>().0
     }
 
+    /// True once interventions were ever allowed in this world.
+    pub fn influenced(&self) -> bool {
+        self.world.resource::<Influenced>().0
+    }
+
     /// Take events produced since the last drain. The caller owns persisting them.
     pub fn drain_events(&mut self) -> Vec<HistoryEvent> {
         std::mem::take(&mut self.world.resource_mut::<EventLog>().pending)
@@ -198,41 +283,40 @@ impl Simulation {
 
     /// All entities in ascending id order.
     pub fn entities(&mut self) -> Vec<EntityRecord> {
-        let mut q = self.world.query::<(
-            &Id,
-            &Pos,
-            Option<&Human>,
-            Option<&Animal>,
-            Option<&ResourceNode>,
-            Option<&Loco>,
-        )>();
+        let mut q = self.world.query::<Row>();
         let mut out: Vec<EntityRecord> = q.iter(&self.world).filter_map(to_record).collect();
         out.sort_by_key(|e| e.id);
         out
     }
 
     pub fn entity(&mut self, id: EntityId) -> Option<EntityRecord> {
-        let mut q = self.world.query::<(
-            &Id,
-            &Pos,
-            Option<&Human>,
-            Option<&Animal>,
-            Option<&ResourceNode>,
-            Option<&Loco>,
-        )>();
+        let mut q = self.world.query::<Row>();
         q.iter(&self.world)
-            .find(|row| row.0.0 == id)
+            .find(|row| row.id.0 == id)
             .and_then(to_record)
     }
 
     pub fn census(&mut self) -> Census {
-        let mut c = Census::default();
-        let mut q = self
-            .world
-            .query::<(Option<&Human>, Option<&Animal>, Option<&ResourceNode>)>();
-        for (h, a, r) in q.iter(&self.world) {
-            if h.is_some() {
+        let clock = *self.world.resource::<Clock>();
+        let mut c = Census {
+            stats: self.world.resource::<Stats>().0.clone(),
+            ..Default::default()
+        };
+        let mut q = self.world.query::<(
+            Option<&Human>,
+            Option<&Life>,
+            Option<&Animal>,
+            Option<&ResourceNode>,
+        )>();
+        for (h, life, a, r) in q.iter(&self.world) {
+            if let Some(h) = h {
                 c.humans += 1;
+                let stage = LifeStage::human(clock.age_years(h.birth_tick));
+                *c.stages.entry(enum_name(&stage)).or_default() += 1;
+                if let Some(l) = life {
+                    c.pregnancies += u32::from(l.0.pregnancy.is_some());
+                    c.max_generation = c.max_generation.max(l.0.generation);
+                }
             }
             if let Some(a) = a {
                 *c.animals.entry(enum_name(&a.species)).or_default() += 1;
@@ -242,6 +326,158 @@ impl Simulation {
             }
         }
         c
+    }
+
+    /// Raise the intervention mode. Lowering is refused so a world's history stays honest:
+    /// once influenced, always marked influenced.
+    pub fn set_intervention_mode(&mut self, mode: InterventionMode) -> Result<(), SimError> {
+        let from = self.config().intervention_mode;
+        if mode < from {
+            return Err(SimError::NotAllowed(format!(
+                "intervention mode can only be raised (currently {})",
+                enum_name(&from)
+            )));
+        }
+        if mode == InterventionMode::Deity {
+            return Err(SimError::NotAllowed(
+                "deity mode is not implemented yet".into(),
+            ));
+        }
+        if mode == from {
+            return Ok(());
+        }
+        self.world.resource_mut::<Config>().0.intervention_mode = mode;
+        self.world.resource_mut::<Influenced>().0 = true;
+        let tick = self.tick();
+        self.world
+            .resource_mut::<EventLog>()
+            .record(tick, EventKind::InterventionModeChanged { from, to: mode });
+        Ok(())
+    }
+
+    /// Apply an observer intervention at the current tick. Recorded in history.
+    pub fn intervene(&mut self, act: Intervention) -> Result<(), SimError> {
+        if self.config().intervention_mode < InterventionMode::Nature {
+            return Err(SimError::NotAllowed(
+                "this world is in observer mode".into(),
+            ));
+        }
+        let tick = self.tick();
+        let tpd = u64::from(self.config().ticks_per_day);
+        let walkable = |t: &TerrainGrid, x: f32, y: f32| t.walkable(x, y);
+        match &act {
+            Intervention::Drought { days } | Intervention::Bounty { days } => {
+                if !(1..=365).contains(days) {
+                    return Err(SimError::InvalidIntervention("days must be 1..=365".into()));
+                }
+                let until = tick + u64::from(*days) * tpd;
+                let mut w = self.world.resource_mut::<Weather>();
+                if matches!(act, Intervention::Drought { .. }) {
+                    w.0.drought_until_tick = until;
+                    w.0.bounty_until_tick = 0;
+                } else {
+                    w.0.bounty_until_tick = until;
+                    w.0.drought_until_tick = 0;
+                }
+            }
+            Intervention::SpawnResource { kind, x, y } => {
+                let t = self.terrain();
+                let ok = match kind {
+                    ResourceKind::Water => {
+                        t.index(x.floor() as i64, y.floor() as i64).is_some()
+                            && !walkable(t, *x, *y)
+                    }
+                    ResourceKind::Meat => false,
+                    _ => walkable(t, *x, *y),
+                };
+                if !ok {
+                    return Err(SimError::InvalidIntervention(
+                        "resource cannot be placed on that tile".into(),
+                    ));
+                }
+                let (capacity, regen_per_day) = worldgen::resource_params(*kind);
+                let id = self.world.resource_mut::<IdAllocator>().alloc();
+                let pos = Position::new(x.floor() + 0.5, y.floor() + 0.5);
+                spawn_record(
+                    &mut self.world,
+                    EntityRecord {
+                        id,
+                        position: pos,
+                        body: Body::Resource {
+                            kind: *kind,
+                            quantity: capacity,
+                            capacity,
+                            regen_per_day,
+                            depleted: false,
+                        },
+                        locomotion: None,
+                        human: None,
+                        animal: None,
+                    },
+                )?;
+            }
+            Intervention::SpawnAnimals {
+                species,
+                count,
+                x,
+                y,
+            } => {
+                let living = self.census().animals.values().sum::<u32>();
+                let max = self.config().max_animals;
+                if *count == 0 || *count > 10 || living + count > max {
+                    return Err(SimError::InvalidIntervention(format!(
+                        "count must be 1..=10 and stay within max_animals ({max})"
+                    )));
+                }
+                if !walkable(self.terrain(), *x, *y) {
+                    return Err(SimError::InvalidIntervention(
+                        "animals must arrive on land".into(),
+                    ));
+                }
+                let terrain = self.terrain().clone();
+                for _ in 0..*count {
+                    let mut rng = self.world.resource_mut::<SimRng>();
+                    let rules = rules::species(*species);
+                    let state = genetics::new_animal_state(&mut rng.0, *species, 0, None);
+                    let age_days = rng
+                        .0
+                        .random_range(rules.maturity_years..rules.maturity_years * 2.0 + 0.01)
+                        * 365.0;
+                    let sex = if rng.0.random_bool(0.5) {
+                        Sex::Female
+                    } else {
+                        Sex::Male
+                    };
+                    let centre = Position::new(*x, *y);
+                    let at = worldgen::random_walkable_near(&terrain, &mut rng.0, centre, 2.0)
+                        .unwrap_or(centre);
+                    let id = self.world.resource_mut::<IdAllocator>().alloc();
+                    spawn_record(
+                        &mut self.world,
+                        EntityRecord {
+                            id,
+                            position: at,
+                            body: Body::Animal {
+                                species: *species,
+                                sex,
+                                birth_tick: tick as i64 - (age_days as i64) * tpd as i64,
+                            },
+                            locomotion: Some(Locomotion {
+                                speed: species.speed(),
+                                target: None,
+                                idle_ticks: 0,
+                            }),
+                            human: None,
+                            animal: Some(Box::new(state)),
+                        },
+                    )?;
+                }
+            }
+        }
+        self.world
+            .resource_mut::<EventLog>()
+            .record(tick, EventKind::Intervened { intervention: act });
+        Ok(())
     }
 
     /// Consistent copy of the authoritative state at the current tick.
@@ -260,6 +496,10 @@ impl Simulation {
             rng,
             terrain: self.terrain().clone(),
             entities,
+            weather: self.world.resource::<Weather>().0,
+            stats: self.world.resource::<Stats>().0.clone(),
+            influenced: self.influenced(),
+            names: self.world.resource::<Names>().0.clone(),
         })
     }
 }
@@ -271,7 +511,41 @@ fn enum_name<T: serde::Serialize>(v: &T) -> String {
         .unwrap_or_default()
 }
 
-fn spawn_record(world: &mut World, r: EntityRecord) {
+/// Give schema-1 agents an inner state, seeded from the world seed and entity id so the
+/// upgrade is deterministic.
+fn upgrade_record(e: &mut EntityRecord, seed: u64, tick: u64, ticks_per_day: u32) {
+    let mut rng = ChaCha8Rng::seed_from_u64(
+        seed ^ e.id.0.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x5352_4953_4854_4932,
+    );
+    match &e.body {
+        Body::Human { birth_tick, .. } if e.human.is_none() => {
+            let genome = genetics::founder_genome(&mut rng);
+            let mut state: HumanState = genetics::new_human_state(
+                &mut rng,
+                genome,
+                srishti_domain::Relations::default(),
+                0,
+            );
+            let age_days = ((tick as i64 - birth_tick).max(0) / i64::from(ticks_per_day)) as u32;
+            state.life.lifespan_days = state.life.lifespan_days.max(age_days + 3650);
+            e.human = Some(Box::new(state));
+        }
+        Body::Animal {
+            species,
+            birth_tick,
+            ..
+        } if e.animal.is_none() => {
+            let mut state: AnimalState = genetics::new_animal_state(&mut rng, *species, 0, None);
+            let age_days = ((tick as i64 - birth_tick).max(0) / i64::from(ticks_per_day)) as u32;
+            state.life.lifespan_days = state.life.lifespan_days.max(age_days + 365);
+            e.animal = Some(Box::new(state));
+        }
+        _ => {}
+    }
+}
+
+fn spawn_record(world: &mut World, r: EntityRecord) -> Result<(), SimError> {
+    let id = r.id;
     let mut e = world.spawn((Id(r.id), Pos(r.position)));
     match r.body {
         Body::Human {
@@ -279,22 +553,37 @@ fn spawn_record(world: &mut World, r: EntityRecord) {
             sex,
             birth_tick,
         } => {
-            e.insert(Human {
-                name,
-                sex,
-                birth_tick,
-            });
+            let state = r
+                .human
+                .ok_or_else(|| SimError::Inconsistent(format!("human {id} has no state")))?;
+            e.insert((
+                Human {
+                    name,
+                    sex,
+                    birth_tick,
+                },
+                human_bundle(*state),
+            ));
         }
         Body::Animal {
             species,
             sex,
             birth_tick,
         } => {
-            e.insert(Animal {
-                species,
-                sex,
-                birth_tick,
-            });
+            let state = r
+                .animal
+                .ok_or_else(|| SimError::Inconsistent(format!("animal {id} has no state")))?;
+            if let Some(m) = state.mother {
+                e.insert(Mother(m));
+            }
+            e.insert((
+                Animal {
+                    species,
+                    sex,
+                    birth_tick,
+                },
+                animal_bundle(*state),
+            ));
         }
         Body::Resource {
             kind,
@@ -315,45 +604,79 @@ fn spawn_record(world: &mut World, r: EntityRecord) {
     if let Some(l) = r.locomotion {
         e.insert(Loco(l));
     }
+    Ok(())
 }
 
-type RecordRow<'a> = (
-    &'a Id,
-    &'a Pos,
-    Option<&'a Human>,
-    Option<&'a Animal>,
-    Option<&'a ResourceNode>,
-    Option<&'a Loco>,
-);
+#[derive(QueryData)]
+struct Row {
+    id: &'static Id,
+    pos: &'static Pos,
+    loco: Option<&'static Loco>,
+    human: Option<&'static Human>,
+    animal: Option<&'static Animal>,
+    resource: Option<&'static ResourceNode>,
+    genome: Option<&'static Genome>,
+    personality: Option<&'static Personality>,
+    needs: Option<&'static Needs>,
+    vitals: Option<&'static Vitals>,
+    emotions: Option<&'static Emotions>,
+    inventory: Option<&'static Inventory>,
+    relations: Option<&'static Relations>,
+    activity: Option<&'static Activity>,
+    life: Option<&'static Life>,
+    mother: Option<&'static Mother>,
+}
 
-fn to_record((id, pos, h, a, r, l): RecordRow<'_>) -> Option<EntityRecord> {
-    let body = if let Some(h) = h {
+fn to_record(r: RowItem<'_, '_>) -> Option<EntityRecord> {
+    let mut human = None;
+    let mut animal = None;
+    let body = if let Some(h) = r.human {
+        human = Some(Box::new(HumanState {
+            genome: r.genome?.0,
+            personality: r.personality?.0,
+            needs: r.needs?.0,
+            vitals: r.vitals?.0,
+            emotions: r.emotions?.0,
+            inventory: r.inventory?.0.clone(),
+            relations: r.relations?.0.clone(),
+            activity: r.activity?.0.clone(),
+            life: r.life?.0.clone(),
+        }));
         Body::Human {
             name: h.name.clone(),
             sex: h.sex,
             birth_tick: h.birth_tick,
         }
-    } else if let Some(a) = a {
+    } else if let Some(a) = r.animal {
+        animal = Some(Box::new(AnimalState {
+            needs: r.needs?.0,
+            vitals: r.vitals?.0,
+            activity: r.activity?.0.clone(),
+            life: r.life?.0.clone(),
+            mother: r.mother.map(|m| m.0),
+        }));
         Body::Animal {
             species: a.species,
             sex: a.sex,
             birth_tick: a.birth_tick,
         }
     } else {
-        let r = r?;
+        let n = r.resource?;
         Body::Resource {
-            kind: r.kind,
-            quantity: r.quantity,
-            capacity: r.capacity,
-            regen_per_day: r.regen_per_day,
-            depleted: r.depleted,
+            kind: n.kind,
+            quantity: n.quantity,
+            capacity: n.capacity,
+            regen_per_day: n.regen_per_day,
+            depleted: n.depleted,
         }
     };
     Some(EntityRecord {
-        id: id.0,
-        position: pos.0,
+        id: r.id.0,
+        position: r.pos.0,
         body,
-        locomotion: l.map(|l| l.0.clone()),
+        locomotion: r.loco.map(|l| l.0.clone()),
+        human,
+        animal,
     })
 }
 
