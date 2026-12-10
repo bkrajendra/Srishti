@@ -61,7 +61,7 @@ pub enum Command {
     Chronicle(oneshot::Sender<Vec<srishti_domain::HistoryEvent>>),
     Settlements(oneshot::Sender<Vec<srishti_domain::Settlement>>),
     Deliberations(usize, f32, oneshot::Sender<Vec<DeliberationRequest>>),
-    Deliberate(Box<DeliberationOutcome>, oneshot::Sender<bool>),
+    Deliberate(Box<DeliberationOutcome>, oneshot::Sender<Verdict>),
     AssignModel(
         EntityId,
         Option<String>,
@@ -114,6 +114,16 @@ impl CognitionCell {
         let mut guard = self.0.lock().unwrap_or_else(|p| p.into_inner());
         f(guard.get_or_insert_with(CognitionStatus::default));
     }
+}
+
+/// What the simulation made of a deliberation.
+#[derive(Debug, Clone)]
+pub struct Verdict {
+    pub adopted: bool,
+    /// The explanation when adopted, otherwise why not.
+    pub text: String,
+    /// Tick it was applied at.
+    pub tick: u64,
 }
 
 /// Handles to talk to the running simulation.
@@ -194,7 +204,7 @@ impl SimHandle {
     }
 
     /// Hand a finished deliberation to the simulation. True when a goal was adopted.
-    pub async fn deliberate(&self, outcome: DeliberationOutcome) -> Result<bool, SendError> {
+    pub async fn deliberate(&self, outcome: DeliberationOutcome) -> Result<Verdict, SendError> {
         let (tx, rx) = oneshot::channel();
         self.send(Command::Deliberate(Box::new(outcome), tx))?;
         rx.await.map_err(|_| SendError::Stopped)
@@ -491,9 +501,14 @@ impl SimLoop {
                 let _ = reply.send(self.sim.deliberation_requests(max, cooldown));
             }
             Command::Deliberate(outcome, reply) => {
-                let adopted = self.sim.deliberate(*outcome);
+                let tick = self.sim.tick();
+                let (adopted, text) = self.sim.deliberate_verdict(*outcome);
                 self.collect_events();
-                let _ = reply.send(adopted);
+                let _ = reply.send(Verdict {
+                    adopted,
+                    text,
+                    tick,
+                });
             }
             Command::AssignModel(id, model, reply) => {
                 tracing::info!(entity = id.0, ?model, "model assigned");

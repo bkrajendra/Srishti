@@ -275,6 +275,42 @@ export interface CognitionStatus {
   tokens_today: number;
   tokens_per_day: number;
   tokens_total: number;
+  /** Model calls written to the audit log, and those dropped when the writer lagged. */
+  audit_recorded?: number;
+  audit_dropped?: number;
+}
+
+export type CallOutcome = "accepted" | "rejected" | "unparsable" | "timeout" | "error" | "skipped";
+
+/** One model call from the audit log. Listings omit the prompt and reply text. */
+export interface LlmCall {
+  id: number;
+  entity: EntityId;
+  name: string;
+  trigger: Trigger;
+  tick: number;
+  applied_tick?: number;
+  wall_ms: number;
+  model: string;
+  provider: string;
+  model_name: string;
+  prompt_version: number;
+  outcome: CallOutcome;
+  tokens_in: number;
+  tokens_out: number;
+  latency_ms: number;
+  goal?: GoalKind;
+  target?: EntityId;
+  detail: string;
+  system_prompt?: string;
+  user_prompt?: string;
+  response?: string;
+  redacted: boolean;
+}
+
+export interface CallsPage {
+  calls: LlmCall[];
+  next_before?: number;
 }
 
 export type Provider = "scripted" | "anthropic" | "openai" | "openrouter" | "ollama";

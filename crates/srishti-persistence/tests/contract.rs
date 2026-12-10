@@ -3,7 +3,9 @@
 //! SQLite always runs. PostgreSQL runs when `SRISHTI_TEST_POSTGRES_URL` is set; set
 //! `SRISHTI_REQUIRE_POSTGRES=1` (as CI does) to fail instead of skipping when it is missing.
 
-use srishti_domain::{RuntimeState, WorldConfig};
+use srishti_domain::{
+    CallOutcome, EntityId, GoalKind, LlmCall, RuntimeState, Trigger, WorldConfig,
+};
 use srishti_persistence::*;
 use srishti_simulation::Simulation;
 
@@ -54,6 +56,99 @@ async fn contract<R: WorldRepository>(repo: &R) {
     leases(repo).await;
     events_and_retention(repo).await;
     huge_seed_round_trips(repo).await;
+    llm_call_audit(repo).await;
+}
+
+fn call(entity: u64, outcome: CallOutcome, text: bool) -> LlmCall {
+    LlmCall {
+        id: 0,
+        entity: EntityId(entity),
+        name: format!("P{entity}"),
+        trigger: Trigger::Reconsider,
+        tick: 100 + entity,
+        applied_tick: Some(101 + entity),
+        wall_ms: 1_700_000_000_000,
+        model: "scripted".into(),
+        provider: "scripted".into(),
+        model_name: "rules".into(),
+        prompt_version: 2,
+        outcome,
+        tokens_in: 120,
+        tokens_out: 30,
+        latency_ms: 5,
+        goal: Some(GoalKind::Explore),
+        target: None,
+        detail: "I want to see the hills.".into(),
+        system_prompt: text.then(|| "system".into()),
+        user_prompt: text.then(|| "user \u{1F600} ünï".into()),
+        response: text.then(|| "{\"goal\":\"explore\"}".into()),
+        redacted: !text,
+    }
+}
+
+async fn llm_call_audit<R: WorldRepository>(repo: &R) {
+    let (_, record, cp0) = new_world();
+    repo.create_world(&record, &cp0).await.unwrap();
+    let w = &record.id;
+    let calls = vec![
+        call(1, CallOutcome::Accepted, true),
+        call(2, CallOutcome::Rejected, true),
+        call(1, CallOutcome::Timeout, false),
+        call(3, CallOutcome::Accepted, true),
+        call(1, CallOutcome::Error, true),
+    ];
+    repo.record_llm_calls(w, &calls).await.unwrap();
+    let q = |entity: Option<u64>, outcome, before, limit| CallQuery {
+        entity: entity.map(EntityId),
+        outcome,
+        before,
+        limit,
+    };
+
+    // Newest first, without text.
+    let all = repo.llm_calls(w, &q(None, None, None, 50)).await.unwrap();
+    assert_eq!(all.len(), 5);
+    assert!(all.windows(2).all(|p| p[0].id > p[1].id));
+    assert_eq!(all[0].outcome, CallOutcome::Error);
+    assert!(
+        all.iter()
+            .all(|c| c.user_prompt.is_none() && c.response.is_none())
+    );
+
+    // Per person, paged.
+    let p1 = repo.llm_calls(w, &q(Some(1), None, None, 2)).await.unwrap();
+    assert_eq!(p1.len(), 2);
+    let rest = repo
+        .llm_calls(w, &q(Some(1), None, Some(p1[1].id), 2))
+        .await
+        .unwrap();
+    assert_eq!(rest.len(), 1);
+    assert!(rest[0].id < p1[1].id && rest[0].entity == EntityId(1));
+    let ok = repo
+        .llm_calls(w, &q(None, Some(CallOutcome::Accepted), None, 50))
+        .await
+        .unwrap();
+    assert_eq!(ok.len(), 2);
+
+    // One record, with its text exactly as stored.
+    let full = repo.llm_call(w, all[1].id).await.unwrap().unwrap();
+    let mut want = calls[3].clone();
+    want.id = full.id;
+    assert_eq!(full, want);
+    let bare = repo.llm_call(w, p1[1].id).await.unwrap().unwrap();
+    assert!(bare.redacted && bare.user_prompt.is_none());
+    assert!(repo.llm_call(w, 9_999_999).await.unwrap().is_none());
+    // Another world sees none of them.
+    assert!(repo.llm_call("nope", full.id).await.unwrap().is_none());
+
+    // Retention keeps the newest.
+    assert_eq!(repo.prune_llm_calls(w, 2).await.unwrap(), 3);
+    let left = repo.llm_calls(w, &q(None, None, None, 50)).await.unwrap();
+    assert_eq!(
+        left.iter().map(|c| c.id).collect::<Vec<_>>(),
+        all[..2].iter().map(|c| c.id).collect::<Vec<_>>()
+    );
+    assert_eq!(repo.prune_llm_calls(w, 2).await.unwrap(), 0);
 }
 
 async fn create_and_read<R: WorldRepository>(repo: &R) {

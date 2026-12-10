@@ -220,6 +220,50 @@ fn registry_marks_models_without_keys_unavailable() {
     assert!(bad.validate().is_err());
 }
 
+#[test]
+fn registry_scrubs_keys_and_describes_models() {
+    let cfg = CognitionConfig {
+        models: vec![ModelSpec {
+            id: "claude".into(),
+            provider: Provider::Anthropic,
+            model: "claude-haiku-4-5".into(),
+            api_key_env: Some("SRISHTI_TEST_KEY".into()),
+            base_url: None,
+            max_output_tokens: 300,
+            temperature: 0.7,
+        }],
+        ..Default::default()
+    };
+    let reg = Registry::with_env(&cfg, |_| Some("sk-test-0123456789".into()));
+    assert_eq!(
+        reg.scrub("401 for key sk-test-0123456789, again sk-test-0123456789"),
+        "401 for key [redacted], again [redacted]"
+    );
+    let (p, m) = reg.describe("claude").unwrap();
+    assert_eq!((p.as_str(), m), ("anthropic", "claude-haiku-4-5"));
+    assert_eq!(reg.describe("scripted").unwrap().1, "rules");
+}
+
+#[tokio::test]
+async fn traced_thinking_keeps_prompts_and_reply() {
+    let reg = Registry::new(&CognitionConfig::default());
+    let (id, backend) = reg.resolve(None).unwrap();
+    let r = request(Trigger::Reconsider);
+    let (out, t) = srishti_cognition::think_traced(
+        backend.as_ref(),
+        id,
+        &r,
+        Duration::from_secs(5),
+        timeout(),
+    )
+    .await;
+    assert!(out.result.is_ok());
+    assert!(t.failure.is_none());
+    assert_eq!(t.user, prompt::user_prompt(&r));
+    assert_eq!(t.system, prompt::system_prompt());
+    assert!(t.reply.unwrap().contains("\"goal\""));
+}
+
 /// A minimal OpenAI-compatible server, to prove the Rig path end to end without a network.
 async fn fake_openai(reply: &'static str, delay: Duration) -> String {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

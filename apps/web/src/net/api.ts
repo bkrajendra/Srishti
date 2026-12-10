@@ -1,4 +1,4 @@
-import type { EntityRecord, HistoryEvent, Intervention, InterventionMode, ModelsResponse, RuntimeState } from "./protocol";
+import type { CallOutcome, CallsPage, EntityRecord, HistoryEvent, Intervention, InterventionMode, LlmCall, ModelsResponse, RuntimeState } from "./protocol";
 
 const TOKEN_KEY = "srishti.adminToken";
 
@@ -51,6 +51,19 @@ export const control = {
 export const fetchEntity = (id: number) => request<EntityRecord>("GET", `/v1/world/entities/${id}`);
 export const fetchChronicle = () => request<HistoryEvent[]>("GET", "/v1/world/chronicle");
 export const fetchModels = () => request<ModelsResponse>("GET", "/v1/cognition/models");
+
+/** The model call audit log, newest first: the world's, or one person's when `entity` is set. */
+export function fetchCalls(opts: { entity?: number; outcome?: CallOutcome; before?: number; limit?: number }) {
+  const q = new URLSearchParams();
+  if (opts.outcome) q.set("outcome", opts.outcome);
+  if (opts.before !== undefined) q.set("before", String(opts.before));
+  q.set("limit", String(opts.limit ?? 20));
+  const base = opts.entity !== undefined ? `/v1/agents/${opts.entity}/llm-calls` : "/v1/world/llm-calls";
+  return request<CallsPage>("GET", `${base}?${q}`);
+}
+
+/** One call with its prompt and reply text. */
+export const fetchCall = (id: number) => request<LlmCall>("GET", `/v1/world/llm-calls/${id}`);
 
 /** Choose which model thinks for a person; null returns them to the world default. */
 export const assignModel = (id: number, model: string | null) =>

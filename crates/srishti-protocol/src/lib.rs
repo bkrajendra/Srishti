@@ -92,6 +92,11 @@ pub struct CognitionStatus {
     pub tokens_today: u64,
     pub tokens_per_day: u64,
     pub tokens_total: u64,
+    /// Model calls written to the audit log, and those dropped because the writer lagged.
+    #[serde(default)]
+    pub audit_recorded: u64,
+    #[serde(default)]
+    pub audit_dropped: u64,
 }
 
 /// Human population breakdown and lifetime totals.

@@ -12,7 +12,9 @@ mod sqlite;
 use std::future::Future;
 
 use serde::{Deserialize, Serialize};
-use srishti_domain::{HistoryEvent, RuntimeState, WorldConfig, WorldSnapshot};
+use srishti_domain::{
+    CallOutcome, EntityId, HistoryEvent, LlmCall, RuntimeState, WorldConfig, WorldSnapshot,
+};
 
 pub use postgres::PostgresRepository;
 pub use sqlite::SqliteRepository;
@@ -123,6 +125,15 @@ pub struct Checkpoint {
     pub wall_ms: i64,
 }
 
+/// Which audit records to list. Newest first; page with `before` (an id from the last page).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CallQuery {
+    pub entity: Option<EntityId>,
+    pub outcome: Option<CallOutcome>,
+    pub before: Option<u64>,
+    pub limit: u32,
+}
+
 /// The persistence contract every backend must satisfy.
 pub trait WorldRepository: Send + Sync {
     fn backend(&self) -> Backend;
@@ -185,6 +196,34 @@ pub trait WorldRepository: Send + Sync {
 
     fn release_lease(&self, world_id: &str, owner: &str)
     -> impl Future<Output = Result<()>> + Send;
+
+    /// Append model call audit records; ids are assigned by the store.
+    fn record_llm_calls(
+        &self,
+        world_id: &str,
+        calls: &[LlmCall],
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Audit records without their text, newest first.
+    fn llm_calls(
+        &self,
+        world_id: &str,
+        query: &CallQuery,
+    ) -> impl Future<Output = Result<Vec<LlmCall>>> + Send;
+
+    /// One audit record with its text.
+    fn llm_call(
+        &self,
+        world_id: &str,
+        id: u64,
+    ) -> impl Future<Output = Result<Option<LlmCall>>> + Send;
+
+    /// Delete all but the newest `keep` records of a world; returns how many went.
+    fn prune_llm_calls(
+        &self,
+        world_id: &str,
+        keep: u64,
+    ) -> impl Future<Output = Result<u64>> + Send;
 }
 
 /// Runtime-selected repository. Enum dispatch keeps the trait free of boxing.
@@ -295,7 +334,70 @@ impl WorldRepository for Repository {
     async fn release_lease(&self, world_id: &str, owner: &str) -> Result<()> {
         dispatch!(self, r => r.release_lease(world_id, owner).await)
     }
+    async fn record_llm_calls(&self, world_id: &str, calls: &[LlmCall]) -> Result<()> {
+        dispatch!(self, r => r.record_llm_calls(world_id, calls).await)
+    }
+    async fn llm_calls(&self, world_id: &str, query: &CallQuery) -> Result<Vec<LlmCall>> {
+        dispatch!(self, r => r.llm_calls(world_id, query).await)
+    }
+    async fn llm_call(&self, world_id: &str, id: u64) -> Result<Option<LlmCall>> {
+        dispatch!(self, r => r.llm_call(world_id, id).await)
+    }
+    async fn prune_llm_calls(&self, world_id: &str, keep: u64) -> Result<u64> {
+        dispatch!(self, r => r.prune_llm_calls(world_id, keep).await)
+    }
 }
+
+/// Prompt and reply text, stored apart from the searchable metadata.
+#[derive(Serialize, Deserialize)]
+struct CallBody {
+    #[serde(default)]
+    system: Option<String>,
+    #[serde(default)]
+    user: Option<String>,
+    #[serde(default)]
+    response: Option<String>,
+}
+
+/// Split a record into metadata JSON and optional text JSON.
+pub(crate) fn call_parts(c: &LlmCall) -> Result<(serde_json::Value, Option<String>)> {
+    let mut meta = c.clone();
+    let body = CallBody {
+        system: meta.system_prompt.take(),
+        user: meta.user_prompt.take(),
+        response: meta.response.take(),
+    };
+    meta.id = 0;
+    let has_text = body.system.is_some() || body.user.is_some() || body.response.is_some();
+    let body = has_text.then(|| serde_json::to_string(&body)).transpose()?;
+    Ok((serde_json::to_value(&meta)?, body))
+}
+
+pub(crate) fn call_from_parts(
+    id: i64,
+    meta: serde_json::Value,
+    body: Option<&str>,
+) -> Result<LlmCall> {
+    let mut c: LlmCall = serde_json::from_value(meta)?;
+    c.id = to_u64(id);
+    if let Some(b) = body {
+        let b: CallBody = serde_json::from_str(b)?;
+        c.system_prompt = b.system;
+        c.user_prompt = b.user;
+        c.response = b.response;
+    }
+    Ok(c)
+}
+
+pub(crate) fn outcome_name(o: CallOutcome) -> String {
+    serde_json::to_value(o)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// Page size bounds for audit listings.
+pub const MAX_CALL_PAGE: u32 = 200;
 
 pub(crate) fn to_i64(v: u64) -> i64 {
     v as i64

@@ -331,6 +331,12 @@ impl Simulation {
     /// Validate a finished deliberation and apply it at the current tick. Every outcome is
     /// recorded as a `Deliberated` event. Returns whether a new goal was adopted.
     pub fn deliberate(&mut self, outcome: DeliberationOutcome) -> bool {
+        self.deliberate_verdict(outcome).0
+    }
+
+    /// [`Simulation::deliberate`], also returning the recorded text: the explanation when
+    /// adopted, otherwise why not.
+    pub fn deliberate_verdict(&mut self, outcome: DeliberationOutcome) -> (bool, String) {
         let tick = self.tick();
         let DeliberationOutcome {
             entity,
@@ -449,7 +455,12 @@ impl Simulation {
                 },
             );
         }
-        accepted && alive
+        let text = if alive {
+            text
+        } else {
+            "died before deciding".into()
+        };
+        (accepted && alive, text)
     }
 
     fn judge(

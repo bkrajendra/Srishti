@@ -5,6 +5,7 @@ import { useUi } from "../state/store";
 import { controller } from "../world3d/controller";
 import { ageYears, lifeStage, pct } from "./format";
 import { Mind } from "./Mind";
+import { LlmCalls } from "./LlmCalls";
 import { GOAL_NAMES, PRIORITY_NAMES, ROLE_NAMES, recall, recipeName } from "./narrate";
 
 /** Details for the selected entity, fetched on demand from the host. */
@@ -219,6 +220,7 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
         )}
       </div>
       {h.social && <Mind id={id} social={h.social} status={status} who={who} />}
+      <LlmCalls entity={id} />
       <div className="space-y-1" data-testid="knowledge">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Skills and knowledge</h3>
         {h.skills && (

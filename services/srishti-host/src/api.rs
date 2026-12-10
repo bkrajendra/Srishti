@@ -57,6 +57,9 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/v1/world/events", get(events))
         .route("/v1/world/chronicle", get(chronicle))
         .route("/v1/world/settlements", get(settlements))
+        .route("/v1/world/llm-calls", get(llm_calls))
+        .route("/v1/world/llm-calls/{id}", get(llm_call))
+        .route("/v1/agents/{id}/llm-calls", get(agent_llm_calls))
         .route("/v1/cognition/models", get(models))
         .route("/v1/world/stream", get(stream))
         .merge(control)
@@ -184,6 +187,18 @@ async fn metrics(State(s): State<AppState>) -> impl IntoResponse {
         "Settlements people live in",
         st.population.settlements.len().to_string(),
     );
+    if let Some(c) = &st.cognition {
+        gauge(
+            "srishti_llm_audit_recorded_total",
+            "Model calls written to the audit log",
+            c.audit_recorded.to_string(),
+        );
+        gauge(
+            "srishti_llm_audit_dropped_total",
+            "Model call audit records dropped because the writer lagged or failed",
+            c.audit_dropped.to_string(),
+        );
+    }
     gauge(
         "srishti_leaders",
         "Settlements with a recognised leader",
@@ -313,6 +328,72 @@ async fn events(
         .await
         .map(Json)
         .map_err(|e| ApiFailure(StatusCode::SERVICE_UNAVAILABLE, e.to_string()))
+}
+
+#[derive(Deserialize)]
+struct CallsQuery {
+    entity: Option<u64>,
+    outcome: Option<srishti_domain::CallOutcome>,
+    before: Option<u64>,
+    limit: Option<u32>,
+}
+
+/// A page of the model call audit log, newest first, without prompt text.
+#[derive(serde::Serialize)]
+struct CallsPage {
+    calls: Vec<srishti_domain::LlmCall>,
+    /// Pass as `before` for the next (older) page; absent on the last page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_before: Option<u64>,
+}
+
+async fn list_calls(s: &AppState, q: CallsQuery) -> ApiResult<Json<CallsPage>> {
+    let limit = q
+        .limit
+        .unwrap_or(50)
+        .clamp(1, srishti_persistence::MAX_CALL_PAGE);
+    let query = srishti_persistence::CallQuery {
+        entity: q.entity.map(srishti_domain::EntityId),
+        outcome: q.outcome,
+        before: q.before,
+        limit,
+    };
+    let calls = s
+        .repo
+        .llm_calls(&s.world_id, &query)
+        .await
+        .map_err(|e| ApiFailure(StatusCode::SERVICE_UNAVAILABLE, e.to_string()))?;
+    let next_before = (calls.len() as u32 == limit)
+        .then(|| calls.last().map(|c| c.id))
+        .flatten();
+    Ok(Json(CallsPage { calls, next_before }))
+}
+
+async fn llm_calls(
+    State(s): State<AppState>,
+    Query(q): Query<CallsQuery>,
+) -> ApiResult<impl IntoResponse> {
+    list_calls(&s, q).await
+}
+
+async fn agent_llm_calls(
+    State(s): State<AppState>,
+    Path(id): Path<u64>,
+    Query(mut q): Query<CallsQuery>,
+) -> ApiResult<impl IntoResponse> {
+    q.entity = Some(id);
+    list_calls(&s, q).await
+}
+
+async fn llm_call(State(s): State<AppState>, Path(id): Path<u64>) -> ApiResult<impl IntoResponse> {
+    match s.repo.llm_call(&s.world_id, id).await {
+        Ok(Some(c)) => Ok(Json(c)),
+        Ok(None) => Err(ApiFailure(
+            StatusCode::NOT_FOUND,
+            format!("model call {id} not found"),
+        )),
+        Err(e) => Err(ApiFailure(StatusCode::SERVICE_UNAVAILABLE, e.to_string())),
+    }
 }
 
 async fn pause(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {

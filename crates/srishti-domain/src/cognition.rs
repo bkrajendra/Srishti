@@ -173,6 +173,69 @@ pub struct Thought {
     pub text: String,
 }
 
+/// How a model call ended, for the audit log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CallOutcome {
+    /// The proposal was valid and the simulation adopted it.
+    Accepted,
+    /// The model answered, but the simulation refused the proposal.
+    Rejected,
+    /// The reply could not be read as a proposal.
+    Unparsable,
+    /// No answer within the time limit.
+    Timeout,
+    /// The provider returned an error.
+    Error,
+    /// No call was made: over the token budget, no model available or no free slot.
+    Skipped,
+}
+
+/// One entry of the model call audit log: who thought, with which model, what was sent and
+/// received, what it cost and what came of it. Never holds provider keys.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LlmCall {
+    /// Assigned by the store; 0 before it is saved.
+    #[serde(default)]
+    pub id: u64,
+    pub entity: EntityId,
+    pub name: String,
+    pub trigger: Trigger,
+    /// Simulation tick when the person was asked to think.
+    pub tick: u64,
+    /// Tick the answer was applied, when it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_tick: Option<u64>,
+    /// Real time the call finished, Unix milliseconds.
+    pub wall_ms: i64,
+    /// Registry id, provider and the provider's model name.
+    pub model: String,
+    pub provider: String,
+    pub model_name: String,
+    pub prompt_version: u32,
+    pub outcome: CallOutcome,
+    pub tokens_in: u32,
+    pub tokens_out: u32,
+    pub latency_ms: u32,
+    /// The proposal's goal and target, when there was one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<GoalKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<EntityId>,
+    /// Explanation when accepted; why it failed or was refused otherwise.
+    pub detail: String,
+    /// Prompt and reply text, unless the host keeps metadata only. Capped in size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response: Option<String>,
+    /// True when text was withheld by configuration or cut to the size cap.
+    #[serde(default)]
+    pub redacted: bool,
+}
+
 /// Trim, strip control characters and cap the length of model text before it is stored.
 pub fn clean_text(s: &str) -> String {
     let s: String = s

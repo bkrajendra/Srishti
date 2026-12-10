@@ -4,6 +4,7 @@ import { Controls } from "../ui/Controls";
 import { EventFeed } from "../ui/EventFeed";
 import { Inspector } from "../ui/Inspector";
 import { Interventions } from "../ui/Interventions";
+import { LlmCalls } from "../ui/LlmCalls";
 import { Roster } from "../ui/Roster";
 import { StatusBar } from "../ui/StatusBar";
 import { controller } from "../world3d/controller";
@@ -28,6 +29,7 @@ export function App() {
           <Roster />
           <EventFeed />
           <Chronicle />
+          <LlmCalls />
           <Interventions />
         </aside>
       </div>

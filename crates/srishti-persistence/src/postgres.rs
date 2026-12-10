@@ -321,4 +321,74 @@ impl WorldRepository for PostgresRepository {
             .await?;
         Ok(())
     }
+
+    async fn record_llm_calls(&self, world_id: &str, calls: &[LlmCall]) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        for c in calls {
+            let (meta, body) = call_parts(c)?;
+            sqlx::query(
+                "INSERT INTO llm_calls (world_id, entity, tick, wall_ms, model, outcome, meta, body) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            )
+            .bind(world_id)
+            .bind(to_i64(c.entity.0))
+            .bind(to_i64(c.tick))
+            .bind(c.wall_ms)
+            .bind(&c.model)
+            .bind(outcome_name(c.outcome))
+            .bind(Json(&meta))
+            .bind(body)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn llm_calls(&self, world_id: &str, q: &CallQuery) -> Result<Vec<LlmCall>> {
+        let rows = sqlx::query(
+            "SELECT id, meta FROM llm_calls WHERE world_id = $1 AND id < $2 AND ($3::BIGINT IS NULL OR entity = $4) AND ($5::TEXT IS NULL OR outcome = $6) ORDER BY id DESC LIMIT $7",
+        )
+        .bind(world_id)
+        .bind(q.before.map_or(i64::MAX, to_i64))
+        .bind(q.entity.map(|e| to_i64(e.0)))
+        .bind(q.entity.map(|e| to_i64(e.0)))
+        .bind(q.outcome.map(outcome_name))
+        .bind(q.outcome.map(outcome_name))
+        .bind(i64::from(q.limit.clamp(1, MAX_CALL_PAGE)))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|r| {
+                let Json(meta): Json<serde_json::Value> = r.try_get("meta")?;
+                call_from_parts(r.try_get("id")?, meta, None)
+            })
+            .collect()
+    }
+
+    async fn llm_call(&self, world_id: &str, id: u64) -> Result<Option<LlmCall>> {
+        let row =
+            sqlx::query("SELECT id, meta, body FROM llm_calls WHERE world_id = $1 AND id = $2")
+                .bind(world_id)
+                .bind(to_i64(id))
+                .fetch_optional(&self.pool)
+                .await?;
+        row.map(|r| {
+            let Json(meta): Json<serde_json::Value> = r.try_get("meta")?;
+            let body: Option<String> = r.try_get("body")?;
+            call_from_parts(r.try_get("id")?, meta, body.as_deref())
+        })
+        .transpose()
+    }
+
+    async fn prune_llm_calls(&self, world_id: &str, keep: u64) -> Result<u64> {
+        let done = sqlx::query(
+            "DELETE FROM llm_calls WHERE world_id = $1 AND id <= (SELECT id FROM llm_calls WHERE world_id = $2 ORDER BY id DESC LIMIT 1 OFFSET $3)",
+        )
+        .bind(world_id)
+        .bind(world_id)
+        .bind(to_i64(keep))
+        .execute(&self.pool)
+        .await?;
+        Ok(done.rows_affected())
+    }
 }

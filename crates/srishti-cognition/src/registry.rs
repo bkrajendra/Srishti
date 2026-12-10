@@ -25,6 +25,18 @@ pub enum Provider {
     Ollama,
 }
 
+impl Provider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Provider::Scripted => "scripted",
+            Provider::Anthropic => "anthropic",
+            Provider::Openai => "openai",
+            Provider::Openrouter => "openrouter",
+            Provider::Ollama => "ollama",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelSpec {
@@ -69,6 +81,35 @@ pub struct CognitionConfig {
     /// How often the host looks for people waiting to think, in milliseconds.
     pub poll_ms: u64,
     pub models: Vec<ModelSpec>,
+    /// The model call audit log.
+    pub audit: AuditConfig,
+}
+
+/// What the host keeps of each model call. Keys are never kept.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AuditConfig {
+    pub enabled: bool,
+    /// Keep prompt and reply text; false keeps metadata only (who, model, outcome, cost).
+    pub record_text: bool,
+    /// Each of prompt, context and reply is cut to this many bytes.
+    pub max_text_bytes: usize,
+    /// Calls kept per world; the oldest are deleted beyond this.
+    pub keep_calls: u64,
+    /// Also log the offline scripted mind's answers.
+    pub include_scripted: bool,
+}
+
+impl Default for AuditConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            record_text: true,
+            max_text_bytes: 16 * 1024,
+            keep_calls: 10_000,
+            include_scripted: true,
+        }
+    }
 }
 
 impl Default for CognitionConfig {
@@ -82,6 +123,7 @@ impl Default for CognitionConfig {
             tokens_per_day: 200_000,
             poll_ms: 500,
             models: Vec::new(),
+            audit: AuditConfig::default(),
         }
     }
 }
@@ -99,6 +141,12 @@ impl CognitionConfig {
         }
         if self.poll_ms < 50 {
             return Err("cognition.poll_ms must be at least 50".into());
+        }
+        if self.audit.max_text_bytes < 256 || self.audit.max_text_bytes > 1024 * 1024 {
+            return Err("cognition.audit.max_text_bytes must be in 256..=1048576".into());
+        }
+        if self.audit.keep_calls == 0 || self.audit.keep_calls > 10_000_000 {
+            return Err("cognition.audit.keep_calls must be in 1..=10000000".into());
         }
         let mut seen = std::collections::BTreeSet::from([SCRIPTED_ID.to_string()]);
         for m in &self.models {
@@ -157,6 +205,8 @@ struct Entry {
 pub struct Registry {
     entries: BTreeMap<String, Entry>,
     default_model: String,
+    /// Key values in use, kept only to scrub them from anything recorded.
+    secrets: Vec<String>,
 }
 
 impl Registry {
@@ -168,6 +218,7 @@ impl Registry {
 
     pub fn with_env(cfg: &CognitionConfig, env: impl Fn(&str) -> Option<String>) -> Self {
         let mut entries = BTreeMap::new();
+        let mut secrets = Vec::new();
         let scripted = ModelSpec {
             id: SCRIPTED_ID.into(),
             provider: Provider::Scripted,
@@ -187,6 +238,11 @@ impl Registry {
                             .or((spec.provider == Provider::Openrouter)
                                 .then_some("OPENROUTER_API_KEY"));
                     let key = key_env.map(|k| (k, env(k)));
+                    if let Some((_, Some(v))) = &key
+                        && v.len() >= 8
+                    {
+                        secrets.push(v.clone());
+                    }
                     match key {
                         Some((k, None)) => Err(format!("{k} is not set")),
                         Some((_, key)) => crate::rig_backend::RigBackend::new(spec, key)
@@ -227,6 +283,7 @@ impl Registry {
         Self {
             entries,
             default_model: cfg.default_model.clone(),
+            secrets,
         }
     }
 
@@ -236,6 +293,25 @@ impl Registry {
 
     pub fn contains(&self, id: &str) -> bool {
         self.entries.contains_key(id)
+    }
+
+    /// Provider and provider model name for a registry id.
+    pub fn describe(&self, id: &str) -> Option<(Provider, &str)> {
+        self.entries
+            .get(id)
+            .map(|e| (e.info.provider, e.info.model.as_str()))
+    }
+
+    /// Replace any configured key that appears in `text`. Providers sometimes echo request
+    /// details in errors; nothing recorded may carry a key.
+    pub fn scrub(&self, text: &str) -> String {
+        let mut out = text.to_string();
+        for k in &self.secrets {
+            if out.contains(k.as_str()) {
+                out = out.replace(k.as_str(), "[redacted]");
+            }
+        }
+        out
     }
 
     pub fn default_model(&self) -> &str {

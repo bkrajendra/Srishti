@@ -62,6 +62,12 @@ console.log("knowledge:", know.trim());
 await page.getByTestId("social").getByRole("meter", { name: "Reputation" }).waitFor();
 await page.getByTestId("chronicle").filter({ hasText: "World created" }).waitFor({ timeout: 15000 });
 console.log("chronicle shows the world's creation");
+
+// Model call audit: the world log and the selected person's calls are shown (possibly empty
+// this early at 1x).
+await page.getByTestId("world-llm-calls").waitFor({ timeout: 15000 });
+await page.getByTestId("llm-calls").waitFor({ timeout: 15000 });
+console.log("LLM call audit sections shown");
 // M3b: the inspector shows the person's mind and who thinks for them; status shows minds.
 await page.getByTestId("mind").waitFor();
 await page.getByTestId("model-select").locator("option[value=scripted]").waitFor({ state: "attached" });

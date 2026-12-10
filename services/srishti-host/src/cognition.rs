@@ -18,6 +18,7 @@ pub async fn run(
     registry: Arc<Registry>,
     cfg: CognitionConfig,
     cell: CognitionCell,
+    audit: crate::audit::Audit,
     mut stop: oneshot::Receiver<()>,
 ) {
     cell.update(|c| {
@@ -63,21 +64,24 @@ pub async fn run(
             let spent = cell.get().map_or(0, |c| c.tokens_today);
             if cfg.tokens_per_day > 0 && spent >= cfg.tokens_per_day {
                 cell.update(|c| c.skipped += 1);
+                audit.skipped(&req, None, "the day's token budget is spent");
                 continue;
             }
             let Some((model_id, backend)) = registry.resolve(req.model.as_deref()) else {
                 cell.update(|c| c.skipped += 1);
+                audit.skipped(&req, None, "no model available for this person");
                 continue;
             };
             let model_id = model_id.to_string();
             let Ok(permit) = permits.clone().try_acquire_owned() else {
                 cell.update(|c| c.skipped += 1);
+                audit.skipped(&req, Some(&model_id), "no free slot for another call");
                 continue;
             };
             cell.update(|c| c.in_flight += 1);
-            let (sim, cell) = (sim.clone(), cell.clone());
+            let (sim, cell, audit) = (sim.clone(), cell.clone(), audit.clone());
             tokio::spawn(async move {
-                let outcome = srishti_cognition::think(
+                let (outcome, transcript) = srishti_cognition::think_traced(
                     backend.as_ref(),
                     &model_id,
                     &req,
@@ -87,7 +91,9 @@ pub async fn run(
                 .await;
                 let tokens = u64::from(outcome.tokens_in) + u64::from(outcome.tokens_out);
                 let failed = outcome.result.is_err();
-                let adopted = sim.deliberate(outcome).await;
+                let verdict = sim.deliberate(outcome.clone()).await;
+                audit.finished(&req, &outcome, transcript, verdict.as_ref().ok());
+                let adopted = verdict.map(|v| v.adopted);
                 cell.update(|c| {
                     c.in_flight = c.in_flight.saturating_sub(1);
                     c.tokens_today += tokens;

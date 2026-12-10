@@ -21,8 +21,8 @@ pub use agent::{
     Vitals,
 };
 pub use cognition::{
-    AgentContext, DeliberationOutcome, DeliberationRequest, MemoryBrief, PRIORITIES,
-    PROPOSAL_SCHEMA_VERSION, PersonBrief, Proposal, SettlementBrief, Thought, Trigger,
+    AgentContext, CallOutcome, DeliberationOutcome, DeliberationRequest, LlmCall, MemoryBrief,
+    PRIORITIES, PROPOSAL_SCHEMA_VERSION, PersonBrief, Proposal, SettlementBrief, Thought, Trigger,
 };
 pub use config::{ConfigError, GovernanceConfig, WorldConfig};
 pub use entity::{Body, EntityId, EntityRecord, Locomotion, Position, ResourceKind, Sex, Species};

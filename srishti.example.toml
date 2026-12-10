@@ -32,6 +32,16 @@ cooldown_days = 3.0                   # minimum simulated days between one perso
 tokens_per_day = 200000               # per simulated day, whole world; 0 = unlimited
 poll_ms = 500
 
+[cognition.audit]
+# Every model call (and every skipped one) is logged: person, trigger, model and provider,
+# sim tick and real time, tokens, latency, outcome and the resulting goal. Keys are never
+# stored; configured key values are scrubbed from errors and text before saving.
+enabled = true
+record_text = true                    # false keeps metadata only (no prompt or reply text)
+max_text_bytes = 16384                # system prompt, prompt and reply are each cut to this
+keep_calls = 10000                    # per world; oldest deleted beyond this (about 5-10 KB each with text)
+include_scripted = true               # also log the offline scripted mind
+
 # Keys are read from the environment variable named in api_key_env, server side only.
 # Observers can assign any model listed here to a person from the inspector.
 #

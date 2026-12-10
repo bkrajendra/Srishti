@@ -436,5 +436,126 @@ async fn people_deliberate_with_the_offline_mind_and_models_can_be_assigned() {
     }
     assert!(kinds.contains("deliberated"), "{kinds:?}");
     assert!(kinds.contains("model_assigned"), "{kinds:?}");
+
+    // Every call is in the audit log: listed without text, readable in full one at a time.
+    let mut page = serde_json::Value::Null;
+    for _ in 0..40 {
+        page = http(addr, "GET", "/v1/world/llm-calls?limit=200", None, None)
+            .await
+            .1;
+        if page["calls"].as_array().is_some_and(|c| c.len() >= 3) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let calls = page["calls"].as_array().cloned().unwrap_or_default();
+    assert!(calls.len() >= 3, "{page}");
+    assert!(calls.iter().all(|c| c["user_prompt"].is_null()));
+    let first = &calls[0];
+    assert_eq!(first["provider"], "scripted");
+    assert_eq!(first["model_name"], "rules");
+    assert!(first["wall_ms"].as_i64().unwrap() > 1_600_000_000_000);
+    let one = http(
+        addr,
+        "GET",
+        &format!("/v1/world/llm-calls/{}", first["id"]),
+        None,
+        None,
+    )
+    .await
+    .1;
+    assert!(
+        one["user_prompt"]
+            .as_str()
+            .unwrap()
+            .contains("allowed_goals")
+    );
+    assert!(one["system_prompt"].as_str().unwrap().contains("JSON"));
+    assert!(one["response"].as_str().unwrap().contains("goal"));
+    assert_eq!(
+        http(addr, "GET", "/v1/world/llm-calls/99999999", None, None)
+            .await
+            .0,
+        404
+    );
+    let who = first["entity"].as_u64().unwrap();
+    let mine = http(
+        addr,
+        "GET",
+        &format!("/v1/agents/{who}/llm-calls?limit=1"),
+        None,
+        None,
+    )
+    .await
+    .1;
+    let mine_calls = mine["calls"].as_array().unwrap();
+    assert_eq!(mine_calls.len(), 1);
+    assert!(mine_calls.iter().all(|c| c["entity"] == who));
+    assert!(
+        mine["next_before"].is_u64() || calls.iter().filter(|c| c["entity"] == who).count() == 1
+    );
+    let accepted_only = http(
+        addr,
+        "GET",
+        "/v1/world/llm-calls?outcome=accepted",
+        None,
+        None,
+    )
+    .await
+    .1;
+    assert!(
+        accepted_only["calls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["outcome"] == "accepted")
+    );
+    let st = http(addr, "GET", "/v1/world", None, None).await.1;
+    assert!(st["cognition"]["audit_recorded"].as_u64().unwrap() >= 3);
+    host.stop().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_audit_log_can_keep_metadata_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = config(&dir, None);
+    cfg.cognition.poll_ms = 50;
+    cfg.cognition.cooldown_days = 0.5;
+    cfg.cognition.audit.record_text = false;
+    srishti_host::init_world(&cfg, world(), None).await.unwrap();
+    let host = srishti_host::start(&cfg, None).await.unwrap();
+    let addr = host.addr;
+    http(
+        addr,
+        "POST",
+        "/v1/world/speed",
+        Some(r#"{"max":true}"#),
+        None,
+    )
+    .await;
+    let mut calls = Vec::new();
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        calls = http(addr, "GET", "/v1/world/llm-calls", None, None).await.1["calls"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        if !calls.is_empty() {
+            break;
+        }
+    }
+    assert!(!calls.is_empty());
+    let one = http(
+        addr,
+        "GET",
+        &format!("/v1/world/llm-calls/{}", calls[0]["id"]),
+        None,
+        None,
+    )
+    .await
+    .1;
+    assert!(one["user_prompt"].is_null() && one["response"].is_null());
+    assert_eq!(one["redacted"], true);
+    assert!(one["tokens_in"].is_u64() && one["outcome"].is_string());
     host.stop().await.unwrap();
 }

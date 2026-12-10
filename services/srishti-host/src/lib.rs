@@ -2,6 +2,7 @@
 //! long-running service that never depends on a browser being connected.
 
 pub mod api;
+pub mod audit;
 pub mod cognition;
 pub mod config;
 pub mod persist;
@@ -135,6 +136,7 @@ pub struct RunningHost {
     server_stop: oneshot::Sender<()>,
     cognition: JoinHandle<()>,
     cognition_stop: oneshot::Sender<()>,
+    audit_writer: Option<JoinHandle<()>>,
     sim_thread: std::thread::JoinHandle<()>,
 }
 
@@ -157,11 +159,19 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
     });
     let registry = Arc::new(srishti_cognition::Registry::new(&cfg.cognition));
     let (cognition_stop, cognition_stop_rx) = oneshot::channel();
+    let (audit, audit_writer) = audit::Audit::start(
+        cfg.cognition.audit.clone(),
+        registry.clone(),
+        cognition_cell.clone(),
+        repo.clone(),
+        world.id.clone(),
+    );
     let cognition = tokio::spawn(cognition::run(
         sim_handle.clone(),
         registry.clone(),
         cfg.cognition.clone(),
         cognition_cell,
+        audit,
         cognition_stop_rx,
     ));
 
@@ -233,6 +243,7 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
         server_stop,
         cognition,
         cognition_stop,
+        audit_writer,
         sim_thread,
     })
 }
@@ -258,6 +269,14 @@ impl RunningHost {
             .is_err()
         {
             cognition.abort();
+        }
+        // Flush audit records already queued; calls still in flight are not waited for.
+        if let Some(mut w) = self.audit_writer
+            && tokio::time::timeout(Duration::from_secs(2), &mut w)
+                .await
+                .is_err()
+        {
+            w.abort();
         }
         let final_cp = self
             .sim

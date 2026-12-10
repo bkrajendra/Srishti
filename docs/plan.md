@@ -186,6 +186,10 @@ M4b, leadership (spec 14.1):
 
 Not done: lapses from low trust are implemented but did not occur in the runs, because trust within a small band only grows; quarrel-driven distrust may need M5 work (factions, competing groups) to bite. Priorities other than `master_craft` were chosen in seed 7 (`provide_family`), not in seed 42, where stores stay full.
 
+### LLM call audit (owner request, 2026-12-10)
+
+Each model call, or a request skipped for budget, model or concurrency, becomes an `LlmCall` record: person, trigger, simulation tick asked and applied, real time, registry id, provider and provider model, prompt version, outcome (accepted, rejected, unparsable, timeout, error, skipped), tokens, latency, proposed goal and target, the explanation or reason, and the system prompt, prompt and reply. The cognition scheduler queues records (1,024 deep, never blocking; overflow is counted as dropped) for one writer task that stores them in batches in a new `llm_calls` table (migration 0002, both backends: searchable columns plus metadata JSON and a separate text column, so listings never load text). Retention keeps the newest `keep_calls` (10,000) per world, pruned every 200 records and at shutdown; each text is capped at `max_text_bytes` (16 KiB); `record_text = false` keeps metadata only. Configured key values are scrubbed from everything kept. API: `GET /v1/world/llm-calls`, `/v1/world/llm-calls/{id}`, `/v1/agents/{id}/llm-calls` (newest first, `before` cursor, outcome filter). Observer: an LLM calls section in the person inspector and a world panel, each call expandable to its prompt and reply. Tests: persistence contract on both backends (paging, filters, text round trip, retention), two host tests (full text; metadata only), registry scrubbing and the traced call in the cognition crate, and an e2e check. Not done: time-based retention and export; listing reads are open like the rest of the observer API.
+
 ### M5 onwards
 
 Civilization systems (Phase 5), scale and visualization (Phase 6), as in the spec roadmap.
