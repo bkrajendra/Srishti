@@ -35,6 +35,70 @@ Next: M4, settlements and governance.
 | `apps/web` | Browser observer: React + Vite + Babylon.js (WebGL 2), Tailwind, Zustand, TanStack Query |
 | `infra/compose` | PostgreSQL (and optional containerised host) for local use |
 
+## First run: read this before you start
+
+Things that trip people up the first time, in the order you meet them.
+
+**1. Toolchain.** Rust 1.97.1 is pinned in `rust-toolchain.toml`; `rustup` installs it on the first `cargo` command. You also need Node 22 and pnpm 10 for the browser viewer.
+
+On Windows you also need the MSVC linker: install "Visual Studio Build Tools" with the "Desktop development with C++" workload. If `rustup` fails while installing the toolchain with `os error 145` ("The directory is not empty"), a half-extracted install is in the way, usually because antivirus is scanning files as they unpack. Fix it in PowerShell:
+
+```powershell
+rustup toolchain uninstall 1.97.1
+Remove-Item -Recurse -Force "$env:USERPROFILE\.rustup\tmp\*"
+rustup set profile minimal
+# Optional but helps a lot: exclude the Rust folders from Defender real-time scanning
+Add-MpPreference -ExclusionPath "$env:USERPROFILE\.rustup", "$env:USERPROFILE\.cargo"   # admin PowerShell
+rustup toolchain install 1.97.1    # rustfmt and clippy are added from rust-toolchain.toml on first cargo run
+```
+
+**2. Create the world before running it.** `init` creates the database (and the `data` folder) and one world; `run` only opens an existing one and never creates anything. Running `run` first fails with SQLite error code 14 ("unable to open database file"). Run `init` once, then `run` every time after:
+
+```sh
+cargo run --release -p srishti-host -- init --seed 42
+cargo run --release -p srishti-host -- run
+```
+
+`--seed` fixes how the world is generated: the same seed gives the same valley, the same starting people and animals. 42 is just the default used in examples and tests; pick any number for a different world. `init` adds a new world each time, so if a database holds more than one, `run` asks you to choose with `--world <id>` (`srishti-host worlds` lists them). Use `--release`: a debug build is much slower.
+
+**3. Config file.** The host reads `--config <path>` or `SRISHTI_CONFIG` if set, otherwise `srishti.toml` in the folder you start it from, otherwise built-in defaults. Copy `srishti.example.toml` to `srishti.toml` in the repo root and start the host from there. The first log line names the file it loaded, or warns that it found none. Check `[database] url`: it must point at the database you ran `init` against (default `sqlite://./data/srishti.db`), otherwise the host looks for your world in a different, empty database.
+
+**4. API keys come only from environment variables**, never from `srishti.toml`. Each model names its variable in `api_key_env` (OpenRouter defaults to `OPENROUTER_API_KEY`). Set it in the same terminal before starting the host, and restart the host after any key or config change:
+
+```powershell
+# Windows PowerShell, this terminal only
+$env:OPENROUTER_API_KEY = "sk-or-..."
+# or permanently (open a new terminal afterwards)
+setx OPENROUTER_API_KEY "sk-or-..."
+```
+
+```sh
+# macOS / Linux
+export OPENROUTER_API_KEY=sk-or-...
+```
+
+**5. Adding a model (OpenRouter example).** Add this to `srishti.toml`:
+
+```toml
+[[cognition.models]]
+id = "or-model"                        # your own label, shown in the viewer
+provider = "openrouter"
+model = "anthropic/claude-haiku-4.5"   # any slug from https://openrouter.ai/models
+```
+
+Start the host and look for `model available model=or-model` in the log. `model unavailable ... reason=OPENROUTER_API_KEY is not set` means the key did not reach the host. Then click a person, and pick the model under **Thinks with** in the inspector. To use it for everyone, set `default_model = "or-model"` under `[cognition]`. If the model is missing from that list entirely, the host did not read your config (see step 3). A model marked unavailable is greyed out, and people assigned to it use the default.
+
+**6. Browser viewer.** Build it once, then let the host serve it:
+
+```sh
+pnpm install
+pnpm --filter @srishti/web build
+```
+
+Set `web_dir = "./apps/web/dist"` under `[server]` in `srishti.toml` (or `SRISHTI_WEB_DIR`), start the host and open http://localhost:8080. Rebuild after pulling changes to `apps/web`.
+
+**7. The browser is only a window.** The world runs on the host whether or not a page is open; refreshing or closing the page never pauses or resets it. Speed and pause are saved with the world, not the page, so after a restart the world continues at the speed last set. If people race across the map, check the highlighted speed button (1x is one simulated minute per real second).
+
 ## Quick start (SQLite, no services needed)
 
 Requires Rust 1.97.1 (pinned in `rust-toolchain.toml`).
