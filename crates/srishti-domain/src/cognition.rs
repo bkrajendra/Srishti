@@ -231,6 +231,25 @@ pub struct LlmCall {
     pub user_prompt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response: Option<String>,
+    /// Reasoning the provider returned beside the answer. Never the answer itself, unless
+    /// `from_reasoning` says the proposal was read from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<String>,
+    /// The provider's response document, kept when the reply could not be used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_response: Option<String>,
+    /// The first attempt's reply, when it was unreadable and the call was retried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_response: Option<String>,
+    /// Why the provider ended the (last) reply: "stop", "length", "content_filter", ...
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish_reason: Option<String>,
+    /// Requests sent for this call: 2 when an unreadable reply was retried. 0 if never sent.
+    #[serde(default)]
+    pub attempts: u8,
+    /// The answer text was empty and the proposal was read from the reasoning.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_reasoning: bool,
     /// True when text was withheld by configuration or cut to the size cap.
     #[serde(default)]
     pub redacted: bool,

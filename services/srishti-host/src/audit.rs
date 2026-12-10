@@ -97,6 +97,12 @@ impl Audit {
             system_prompt: None,
             user_prompt: None,
             response: None,
+            reasoning: None,
+            raw_response: None,
+            first_response: None,
+            finish_reason: None,
+            attempts: 0,
+            from_reasoning: false,
             redacted: !self.cfg.record_text,
         }
     }
@@ -122,6 +128,9 @@ impl Audit {
         call.tokens_out = outcome.tokens_out;
         call.latency_ms = outcome.latency_ms;
         call.prompt_version = outcome.prompt_version;
+        call.finish_reason = transcript.finish_reason.clone();
+        call.attempts = transcript.attempts;
+        call.from_reasoning = transcript.from_reasoning;
         if let Ok(p) = &outcome.result {
             call.goal = Some(p.goal);
             call.target = p.target;
@@ -151,6 +160,9 @@ impl Audit {
             call.system_prompt = Some(keep(transcript.system));
             call.user_prompt = Some(keep(transcript.user));
             call.response = transcript.reply.map(&mut keep);
+            call.reasoning = transcript.reasoning.map(&mut keep);
+            call.raw_response = transcript.raw.map(&mut keep);
+            call.first_response = transcript.first_reply.map(&mut keep);
             call.redacted = cut;
         }
         self.push(call);

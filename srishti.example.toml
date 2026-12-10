@@ -62,11 +62,14 @@ include_scripted = true               # also log the offline scripted mind
 # provider = "openrouter"             # https://openrouter.ai/api/v1 through Rig's OpenRouter dialect
 # model = "anthropic/claude-haiku-4.5" # any slug from openrouter.ai/models
 # api_key_env = "OPENROUTER_API_KEY"  # the default for openrouter when omitted
+# max_output_tokens = 1024            # default; reasoning models count thinking as output (max 32768)
+# reasoning = "low"                   # off | minimal | low | medium | high | token budget, e.g. "512"; unset = model default
+# json_mode = true                    # response_format json_object; default on for openrouter, off otherwise
 #
 # [[cognition.models]]
 # id = "gpt"
 # provider = "openai"                 # OpenAI, or any OpenAI-compatible server via base_url
 # model = "gpt-5-mini"
 # api_key_env = "OPENAI_API_KEY"
-# max_output_tokens = 300
+# max_output_tokens = 1024
 # temperature = 0.7

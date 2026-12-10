@@ -82,6 +82,12 @@ fn call(entity: u64, outcome: CallOutcome, text: bool) -> LlmCall {
         system_prompt: text.then(|| "system".into()),
         user_prompt: text.then(|| "user \u{1F600} ünï".into()),
         response: text.then(|| "{\"goal\":\"explore\"}".into()),
+        reasoning: text.then(|| "hills or home?".into()),
+        raw_response: text.then(|| "{\"choices\":[]}".into()),
+        first_response: text.then(|| "I would explore.".into()),
+        finish_reason: Some("stop".into()),
+        attempts: 2,
+        from_reasoning: false,
         redacted: !text,
     }
 }
@@ -110,9 +116,13 @@ async fn llm_call_audit<R: WorldRepository>(repo: &R) {
     assert_eq!(all.len(), 5);
     assert!(all.windows(2).all(|p| p[0].id > p[1].id));
     assert_eq!(all[0].outcome, CallOutcome::Error);
+    assert_eq!(
+        (all[0].finish_reason.as_deref(), all[0].attempts),
+        (Some("stop"), 2)
+    );
     assert!(
         all.iter()
-            .all(|c| c.user_prompt.is_none() && c.response.is_none())
+            .all(|c| c.user_prompt.is_none() && c.response.is_none() && c.reasoning.is_none())
     );
 
     // Per person, paged.

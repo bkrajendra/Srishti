@@ -305,6 +305,17 @@ export interface LlmCall {
   system_prompt?: string;
   user_prompt?: string;
   response?: string;
+  /** Reasoning the provider returned beside the answer; not the answer itself. */
+  reasoning?: string;
+  /** Provider response document, kept when the reply could not be used. */
+  raw_response?: string;
+  /** First attempt's reply, when an unreadable reply was retried. */
+  first_response?: string;
+  finish_reason?: string;
+  /** Requests sent: 2 when retried; 0 when never sent. Older records omit it. */
+  attempts?: number;
+  /** The answer text was empty and the proposal was read from the reasoning. */
+  from_reasoning?: boolean;
   redacted: boolean;
 }
 
