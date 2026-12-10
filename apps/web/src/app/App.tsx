@@ -7,6 +7,7 @@ import { Interventions } from "../ui/Interventions";
 import { LlmCalls } from "../ui/LlmCalls";
 import { Roster } from "../ui/Roster";
 import { StatusBar } from "../ui/StatusBar";
+import { WorldSound } from "../ui/WorldSound";
 import { controller } from "../world3d/controller";
 import { WorldView } from "../world3d/WorldView";
 
@@ -25,6 +26,7 @@ export function App() {
         </main>
         <aside className="w-80 shrink-0 space-y-5 overflow-y-auto border-l border-stone-800 bg-stone-900/95 p-4">
           <Controls />
+          <WorldSound />
           <Inspector />
           <Roster />
           <EventFeed />

@@ -19,6 +19,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 - Product spec: [docs/spec.md](docs/spec.md)
 - Implementation plan and milestone status: [docs/plan.md](docs/plan.md)
 - Simulation model, clock and durability semantics: [docs/simulation-model.md](docs/simulation-model.md)
+- Music, ambience and sound effects brief and the audio roadmap: [docs/audio-plan.md](docs/audio-plan.md)
 
 ## Status
 
@@ -51,6 +52,7 @@ Next: M5a (ecology, seasons, farming). The full M5 and M6 milestone list, a spec
 | `crates/srishti-cognition` | Agent runtime: model registry, prompts, reply parsing, Rig backend, offline scripted mind |
 | `services/srishti-host` | Long-running host: scheduler thread, checkpoints, lease, Axum API, CLI |
 | `apps/web` | Browser observer: React + Vite + Babylon.js (WebGL 2), Tailwind, Zustand, TanStack Query |
+| `apps/web/public/audio/music` | Background music beds and `playlist.json` (copied to `dist`, streamed, not bundled) |
 | `infra/compose` | PostgreSQL (and optional containerised host) for local use |
 
 ## First run: read this before you start
@@ -163,6 +165,8 @@ SRISHTI_WEB_DIR=apps/web/dist cargo run -p srishti-host -- run   # http://localh
 You can pan, rotate and zoom, click any person, animal, resource or building to inspect it, pick people from the roster, follow one with the camera, and pause, step or change speed. The inspector shows a person's needs, feelings, personality, family, what they carry, reputation, roles, current aim, strongest memories, their latest deliberation and which model thinks for them (changeable from a dropdown), every model call made for them (LLM calls: trigger, model, outcome, tokens, latency, and on click the exact prompt and reply), skills and what they know. A building shows its materials, progress and builders. The roster summarises the population, what the world knows, what it has built and who holds which role. The chronicle lists what the world remembers, the world's LLM calls panel lists every call with an outcome filter, and the event feed narrates births, deaths, discoveries, teaching and finished buildings. The Interventions panel can raise the world to nature mode (permanent and recorded in history) and then trigger nature acts. The status bar shows how many minds are thinking or waiting. Connection status and world status are shown separately. If the host has `SRISHTI_ADMIN_TOKEN` set, the controls ask for it once and keep it in local storage.
 
 People keep a little personal space: movers who end up on top of one another are nudged apart, and anyone loitering in a building's doorway steps aside unless they are going in. Animals still pass through people. Once at least two households sleep near each other and five people live there, the cluster becomes a named settlement, drawn as a ring on the map. Its residents can dig a storage pit, store surplus food there and fetch it when hungry (stored food slowly spoils). A settlement that stays empty for 30 days is recorded as abandoned. Settlements under enough pressure choose leaders by vote, and the event feed tells the proposal, each vote count, the leader's chosen priority and how the office ended. The roster lists active settlements with their leader, trust and focus, and the inspector shows a person's home, a building's settlement and, for a leader, what they lead.
+
+The World sound panel plays quiet background music (crossfaded beds from `apps/web/public/audio/music/playlist.json`) with play/stop, mute and a volume slider. The setting is kept per browser in local storage, never in the world. Browsers block sound until the page is clicked, so on a fresh load the panel says so and music starts on the first click or key press. To add a track, drop the file into that folder and list it in `playlist.json`; naming and loudness targets are in [docs/audio-plan.md](docs/audio-plan.md).
 
 The browser is only a window: the world runs on the host whether or not anyone is watching, and opening, closing or refreshing the page never pauses or resets it. Speed is a property of the world, not the page, so it stays at whatever was last set (check the highlighted speed button). At 1x the host runs one tick, one simulated minute, per real second; people walk about one tile (10 m) per simulated minute and animals 0.8 to 1.4. The host sends positions four times a second and the viewer slides each figure smoothly from where it is drawn to its new position over the time until the next tick. Figures walk in straight lines because that is how the simulation moves them: straight at their destination, with an A* route only when water blocks the direct line (the viewer follows those routes, since it draws every tick's position). At high speeds a figure that jumps more than 8 tiles between frames is placed rather than slid, so it never appears to cut across water.
 

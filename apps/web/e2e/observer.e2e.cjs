@@ -39,6 +39,21 @@ const world = await api("GET", "/v1/world");
 if (counts.human !== world.humans) fail(`rendered ${counts.human} humans, host has ${world.humans}`);
 console.log("rendered instances:", JSON.stringify(counts));
 
+// Background music: served by the host, starts after a gesture, volume persists per browser.
+const mp3 = await fetch(base + "/audio/music/playlist.json").then((r) => r.json());
+const firstTrack = await fetch(`${base}/audio/music/${mp3.tracks[0].file}`, { headers: { range: "bytes=0-1023" } });
+if (firstTrack.status !== 206) fail(`music track range request returned ${firstTrack.status}`);
+await page.getByTestId("connection").click();
+await page.waitForFunction(() => window.__srishtiMusic.state().status === "playing" && window.__srishtiMusic.state().time > 0, null, { timeout: 10000 });
+await page.getByTestId("music-volume").fill("45");
+const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("srishti.sound.v1")));
+if (saved.volume !== 0.45 || !saved.playing) fail(`sound settings not saved: ${JSON.stringify(saved)}`);
+await page.getByTestId("music-toggle").click();
+await page.waitForFunction(() => window.__srishtiMusic.state().status === "stopped");
+await page.getByTestId("music-toggle").click();
+await page.waitForFunction(() => window.__srishtiMusic.state().status === "playing");
+console.log("music:", JSON.stringify(await page.evaluate(() => window.__srishtiMusic.state())));
+
 // Select a person from the roster; the inspector loads their record from the host.
 const firstPerson = page.getByRole("region", { name: "Population" }).getByRole("button").first();
 const name = (await firstPerson.textContent()).trim();
