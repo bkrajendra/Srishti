@@ -28,8 +28,27 @@ Status: living document. Current: M0a done; next M0b (browser observer). Source 
 | Control API auth (19.2, 24.4) | Bearer token from `SRISHTI_ADMIN_TOKEN` for state-changing endpoints. If unset, the host binds only to loopback and logs a warning | Minimal, safe default for a single-host prototype. |
 | Live protocol (22.4) | JSON over WebSocket, versioned envelope `{v, kind, world_id, seq, ...}`; snapshot on connect then throttled frames (default 4 Hz) | Binary later only after profiling. |
 | LLM / Rig (7.3) | Deferred to milestone M3. Not a Phase 0 dependency | Spec roadmap places it in Phase 3. |
-| Cross-backend export/import (30.14) | Not in first release. Snapshots are portable JSON so an export command is cheap later | Low priority. |
+| Database backends (30.14) | SQLite is the default for development and single-host runs. PostgreSQL stays supported and is tested in CI on every push (decided 2026-12-10). Export/import between backends is deferred; snapshots are portable JSON | Retrofitting PostgreSQL later costs more than keeping it. |
 | Web client tooling | pnpm, Vite, React 19, Babylon.js, Tailwind + shadcn/ui, Zustand, TanStack Query | Spec 18.1. |
+
+## 2a. Owner decisions on spec section 30 (2026-12-10)
+
+| # | Topic | Decision | Implementation notes |
+|---|---|---|---|
+| 1 | World geometry | Tile/grid terrain | Done in M0a; heightmap rendering derived from per-tile elevation |
+| 2 | Population scale | Benchmark at 10, 50, 100 and 500 entities; configurable max population from the admin UI | Max is a safety ceiling: it blocks births and caps how many agents get LLM time; it never spawns entities. Benchmarks record CPU per tick and LLM calls, tokens and cost per simulated day |
+| 3 | Baseline clock mapping | 1x = 1 tick (1 simulated minute) per real second | Configurable `base_ticks_per_second` |
+| 4 | Catch-up after downtime | None by default | Current behaviour |
+| 5 | Language evolution | Basic communication model first; evolution decided later | If language evolves it is engine-tracked (shared, learnable, drifting vocabulary), never free LLM English. Phase 5 |
+| 6 | Inheritance | Family resemblance, cultural inheritance and simplified genetics | 8 to 12 numeric genes (for example strength, longevity, fertility, temperament baselines). Child = parent mean + small seeded mutation. Genes set starting tendencies; experience shapes the rest. No allele modelling. M1 |
+| 7 | Religion and philosophy | Mechanisms only; agents adopt beliefs if they feel the need | Primitives: belief, ritual, shared practice, adoption tracking. Pressure from fear, death, unexplained events. Prompts never name real-world religions; belief names generated in-world. Phase 5 |
+| 8 | Governance | First elected leader, then other systems may emerge | As spec section 14 |
+| 9 | Human intervention | World mode chosen at creation: Observer (none), Nature (environmental acts only: drought, flood, new deposit, migrating herd), Deity (later: dreams or visions agents may or may not believe) | Interventions use the validated command path and are logged as history events. Moving a world to a more permissive mode marks it permanently as influenced. Observer and Nature first |
+| 10 | Browser GPU baseline | WebGL 2 only for MVP; WebGPU later behind feature detection | Target integrated GPUs (Apple M1, Intel Iris Xe class) at 1080p, 60 fps, about 1,000 visible entities. Low-poly stylised assets, thin instances, one shared material per kind. Test on Chrome and Safari on macOS |
+| 11 | Rig integration | Rig handles provider clients, tool calling and structured output | Srishti owns scheduling, context and memory, budgets and retries, action validation and recording for replay. Rig version pinned |
+| 12 | LLM models | Owner can assign a model per agent from the UI | Server-side model registry holds providers and keys (never sent to the browser); UI selects from it. Default model for new agents; local Ollama models supported. Per-world token/cost budget plus per-model limits. Model used is recorded in history because it is an experimental variable |
+| 13 | Cognition workers | In-process with bounded Tokio channels | As built; NATS only if profiling demands |
+| 14 | Database backends | SQLite default; PostgreSQL kept and tested in CI | See table above |
 
 ## 3. Milestones
 
@@ -62,7 +81,7 @@ Exit: browser attaches to a running world, disconnect/reconnect leaves the world
 
 ### M1: Survival and lifecycle (spec Phase 1)
 
-Needs (hunger, thirst, energy, safety), health, basic emotions and personality; utility-based action selection (tier 0/1); gather, drink, rest, sleep, simple hunting; animal instincts and predation; birth, childhood, aging, death with legacy records; family relations; inventory and carrying limits.
+Simplified genetics (decision 6), world intervention modes Observer and Nature (decision 9). Needs (hunger, thirst, energy, safety), health, basic emotions and personality; utility-based action selection (tier 0/1); gather, drink, rest, sleep, simple hunting; animal instincts and predation; birth, childhood, aging, death with legacy records; family relations; inventory and carrying limits.
 
 ### M2: Crafting, learning and construction (Phase 2)
 
@@ -70,7 +89,7 @@ Skills with evidence, data-driven recipes with hidden success conditions, experi
 
 ### M3: Social behaviour, roles and cognition (Phase 3)
 
-Trust, friendship, reputation; evidence-based role labels; memory model; Srishti Agent Runtime with Rig (pinned), typed action proposals validated by the host, budgets, recorded LLM results for replay, deterministic fallback when the provider is down.
+Trust, friendship, reputation; evidence-based role labels; memory model; Srishti Agent Runtime with Rig (pinned), typed action proposals validated by the host, budgets, recorded LLM results for replay, deterministic fallback when the provider is down. Model registry and per-agent model assignment from the UI (decision 12). Population benchmarks at 10, 50, 100 and 500 (decision 2).
 
 ### M4 onwards
 
