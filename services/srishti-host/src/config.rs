@@ -167,7 +167,7 @@ mod tests {
             .join("\n");
         let cfg: HostConfig = toml::from_str(&uncommented).unwrap();
         cfg.validate().unwrap();
-        assert_eq!(cfg.cognition.models.len(), 3);
+        assert_eq!(cfg.cognition.models.len(), 4);
         assert!(cfg.server.web_dir.is_some());
     }
 }

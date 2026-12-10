@@ -19,6 +19,9 @@ pub enum Provider {
     Anthropic,
     /// OpenAI or any OpenAI-compatible server (set `base_url`).
     Openai,
+    /// OpenRouter, through Rig's OpenRouter dialect. Model ids look like
+    /// "anthropic/claude-haiku-4.5"; the key defaults to `OPENROUTER_API_KEY`.
+    Openrouter,
     Ollama,
 }
 
@@ -178,7 +181,12 @@ impl Registry {
             let built: Result<Arc<dyn Backend>, String> = match spec.provider {
                 Provider::Scripted => Ok(Arc::new(crate::scripted::Scripted)),
                 _ => {
-                    let key = spec.api_key_env.as_deref().map(|k| (k, env(k)));
+                    let key_env =
+                        spec.api_key_env
+                            .as_deref()
+                            .or((spec.provider == Provider::Openrouter)
+                                .then_some("OPENROUTER_API_KEY"));
+                    let key = key_env.map(|k| (k, env(k)));
                     match key {
                         Some((k, None)) => Err(format!("{k} is not set")),
                         Some((_, key)) => crate::rig_backend::RigBackend::new(spec, key)

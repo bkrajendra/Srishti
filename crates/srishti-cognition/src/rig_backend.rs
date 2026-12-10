@@ -6,6 +6,7 @@ use rig_core::operation::Completion as CompletionOp;
 use rig_core::providers::anthropic::AnthropicConfig;
 use rig_core::providers::ollama::OllamaConfig;
 use rig_core::providers::openai::OpenAIConfig;
+use rig_core::providers::openai::wire::OPENROUTER;
 use srishti_domain::DeliberationRequest;
 
 use crate::registry::{ModelSpec, Provider};
@@ -35,6 +36,13 @@ impl RigBackend {
                     c = c.with_base_url(b.clone());
                 }
                 // Chat Completions is the API OpenAI-compatible servers share.
+                c.client().chat(spec.model.clone()).erase()
+            }
+            Provider::Openrouter => {
+                let mut c = OpenAIConfig::with_key(&OPENROUTER, key);
+                if let Some(b) = &spec.base_url {
+                    c = c.with_base_url(b.clone());
+                }
                 c.client().chat(spec.model.clone()).erase()
             }
             Provider::Ollama => {

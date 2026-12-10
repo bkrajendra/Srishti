@@ -272,7 +272,7 @@ export interface CognitionStatus {
   tokens_total: number;
 }
 
-export type Provider = "scripted" | "anthropic" | "openai" | "ollama";
+export type Provider = "scripted" | "anthropic" | "openai" | "openrouter" | "ollama";
 
 /** A model observers may assign. Keys and URLs stay on the server. */
 export interface ModelInfo {

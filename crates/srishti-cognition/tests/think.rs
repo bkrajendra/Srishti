@@ -284,3 +284,49 @@ async fn slow_model_times_out_into_a_recorded_failure() {
     .await;
     assert!(out.result.unwrap_err().starts_with("no answer within"));
 }
+
+#[tokio::test]
+async fn openrouter_uses_its_dialect_and_default_key_variable() {
+    let base = fake_openai(
+        r#"{"goal":"explore","target":null,"explanation":"The hills call me."}"#,
+        Duration::ZERO,
+    )
+    .await;
+    let spec = ModelSpec {
+        id: "or-haiku".into(),
+        provider: Provider::Openrouter,
+        model: "anthropic/claude-haiku-4.5".into(),
+        api_key_env: None,
+        base_url: Some(base),
+        max_output_tokens: 200,
+        temperature: 0.5,
+    };
+    let cfg = CognitionConfig {
+        default_model: "or-haiku".into(),
+        models: vec![spec],
+        ..Default::default()
+    };
+    cfg.validate().unwrap();
+    let none = Registry::with_env(&cfg, |_| None);
+    assert_eq!(
+        none.models()
+            .iter()
+            .find(|m| m.id == "or-haiku")
+            .unwrap()
+            .reason
+            .as_deref(),
+        Some("OPENROUTER_API_KEY is not set")
+    );
+    let reg = Registry::with_env(&cfg, |k| (k == "OPENROUTER_API_KEY").then(|| "k".into()));
+    let (id, backend) = reg.resolve(None).unwrap();
+    assert_eq!(id, "or-haiku");
+    let out = think(
+        backend.as_ref(),
+        id,
+        &request(Trigger::Reconsider),
+        Duration::from_secs(5),
+        timeout(),
+    )
+    .await;
+    assert_eq!(out.result.expect("proposal").goal, GoalKind::Explore);
+}

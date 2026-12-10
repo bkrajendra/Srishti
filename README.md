@@ -17,7 +17,7 @@ Milestones **M0a**, **M0b**, **M1**, **M2**, **M3a** and **M3b** are done (see [
 
 - **M3a, social life.** Directed ties with trust, help and quarrels; reputation; personal memories and a world chronicle; medium-term goals; shared hunts, food and tool sharing; and role labels (gatherer, hunter, craftsperson, builder, teacher, researcher) earned from behaviour and recognition by others, never assigned.
 
-- **M3b, deliberation.** After a loss, a discovery, a quarrel or when their aim runs its course, a person stops to think. A model (the built-in offline `scripted` mind, or Anthropic, OpenAI-compatible or Ollama models through Rig) proposes a goal and the person it concerns, in the person's own words; the simulation validates it before anything changes. Concurrency, timeouts and a daily token budget bound cost, failures fall back to routine behaviour, and every attempt is recorded in history. Each person can be given their own model from the inspector.
+- **M3b, deliberation.** After a loss, a discovery, a quarrel or when their aim runs its course, a person stops to think. A model (the built-in offline `scripted` mind, or Anthropic, OpenAI-compatible, OpenRouter or Ollama models through Rig) proposes a goal and the person it concerns, in the person's own words; the simulation validates it before anything changes. Concurrency, timeouts and a daily token budget bound cost, failures fall back to routine behaviour, and every attempt is recorded in history. Each person can be given their own model from the inspector.
 
 Next: M4, settlements and governance.
 
@@ -96,6 +96,20 @@ cargo run -p srishti-host -- init && cargo run -p srishti-host -- run
 See [`srishti.example.toml`](srishti.example.toml). Environment overrides: `SRISHTI_CONFIG`, `SRISHTI_DATABASE_BACKEND`, `SRISHTI_DATABASE_URL`, `SRISHTI_BIND`, `SRISHTI_ADMIN_TOKEN`, `SRISHTI_COGNITION_ENABLED`, `SRISHTI_COGNITION_DEFAULT_MODEL`, `RUST_LOG`.
 
 **Models.** Deliberation runs out of the box with the offline `scripted` mind. To use a real model, add it under `[[cognition.models]]` (see the example file) and export the key variable it names, for example `ANTHROPIC_API_KEY`. Keys are read on the server only; `GET /v1/cognition/models` shows which models are available without revealing keys or URLs. A model whose key is missing is listed as unavailable and people assigned to it fall back to the default. Set `SRISHTI_COGNITION_ENABLED=false` for runs that must be reproducible from the seed alone.
+
+OpenRouter gives one key for many providers. Add a model with `provider = "openrouter"` and an OpenRouter slug, then export `OPENROUTER_API_KEY`:
+
+```toml
+[cognition]
+default_model = "or-haiku"            # or keep "scripted" and assign per person in the inspector
+
+[[cognition.models]]
+id = "or-haiku"
+provider = "openrouter"
+model = "anthropic/claude-haiku-4.5"  # any slug from https://openrouter.ai/models
+```
+
+It uses Rig's OpenRouter dialect against `https://openrouter.ai/api/v1` (override with `base_url` if needed). `provider = "openai"` with `base_url = "https://openrouter.ai/api/v1"` also works, but the dedicated provider handles OpenRouter's quirks.
 
 Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`) require `Authorization: Bearer $SRISHTI_ADMIN_TOKEN` when a token is set. Without a token the host refuses to bind to anything but loopback.
 
