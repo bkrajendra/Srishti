@@ -16,6 +16,7 @@ import { CreateDisc } from "@babylonjs/core/Meshes/Builders/discBuilder";
 import { CreatePolyhedron } from "@babylonjs/core/Meshes/Builders/polyhedronBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
+import { CreateTube } from "@babylonjs/core/Meshes/Builders/tubeBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Scene } from "@babylonjs/core/scene";
@@ -265,8 +266,9 @@ export class WorldScene {
       const old = this.settlementRings.get(st.id);
       if (old?.key === key) continue;
       old?.mesh.dispose(false, true);
-      const mesh = CreateTorus(`settlement-${st.id}`, { diameter: r * 2, thickness: 0.15, tessellation: 64 }, this.scene);
-      mesh.position = this.ground(st.x, st.y).add(new Vector3(0, 0.15, 0));
+      // A flat torus at the centre's height sinks under higher ground, so follow the terrain.
+      const path = this.heights.ring(st.x, st.y, r, 0.15).map(([x, y, z]) => new Vector3(x, y, z));
+      const mesh = CreateTube(`settlement-${st.id}`, { path, radius: 0.075, tessellation: 6, cap: Mesh.NO_CAP }, this.scene);
       mesh.material = this.material(`settlement-${st.id}`, SETTLEMENT_COLOUR, 0.45);
       mesh.isPickable = false;
       this.settlementRings.set(st.id, { key, mesh });

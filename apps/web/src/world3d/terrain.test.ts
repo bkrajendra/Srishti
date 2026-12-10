@@ -21,6 +21,28 @@ describe("HeightField", () => {
     expect(hf.at(-5, -5)).toBeCloseTo(hf.corner(0, 0));
   });
 
+  it("follows the rendered triangles, not a bilinear patch", () => {
+    const hf = new HeightField(grid);
+    const [a, b, c, d] = [hf.corner(0, 0), hf.corner(1, 0), hf.corner(0, 1), hf.corner(1, 1)];
+    // On the diagonal both triangles agree.
+    expect(hf.at(0.5, 0.5)).toBeCloseTo((a + d) / 2);
+    // Upper triangle (tx >= ty) is the plane through a, b, d.
+    expect(hf.at(0.75, 0.25)).toBeCloseTo(a + (b - a) * 0.75 + (d - b) * 0.25);
+    // Lower triangle is the plane through a, c, d.
+    expect(hf.at(0.25, 0.75)).toBeCloseTo(a + (c - a) * 0.75 + (d - c) * 0.25);
+  });
+
+  it("builds a closed ring that stays a fixed lift above the surface", () => {
+    const hf = new HeightField(grid);
+    const pts = hf.ring(1, 1, 0.8, 0.15);
+    expect(pts[0]![0]).toBeCloseTo(pts[pts.length - 1]![0]);
+    expect(pts[0]![2]).toBeCloseTo(pts[pts.length - 1]![2]);
+    for (const [x, y, z] of pts) {
+      expect(Math.hypot(x - 1, z - 1)).toBeCloseTo(0.8);
+      expect(y - hf.at(x, z)).toBeCloseTo(0.15);
+    }
+  });
+
   it("tints deterministically within bounds", () => {
     expect(tint(3, 4)).toBe(tint(3, 4));
     expect(tint(3, 4)).toBeGreaterThanOrEqual(0.92);
