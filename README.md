@@ -1,4 +1,18 @@
-# Srishti
+<div align="center">
+
+<h1>Srishti</h1>
+
+<p>
+  <a href="https://github.com/bkrajendra/Srishti/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/bkrajendra/Srishti/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="rust-toolchain.toml"><img alt="Rust toolchain" src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbkrajendra%2FSrishti%2Fmain%2Frust-toolchain.toml&query=%24.toolchain.channel&label=rust&logo=rust&color=orange"></a>
+  <a href="apps/web/package.json"><img alt="React" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbkrajendra%2FSrishti%2Fmain%2Fapps%2Fweb%2Fpackage.json&query=%24.dependencies.react&label=react&logo=react&color=61dafb"></a>
+  <a href="apps/web/package.json"><img alt="Babylon.js" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbkrajendra%2FSrishti%2Fmain%2Fapps%2Fweb%2Fpackage.json&query=%24.dependencies%5B%27%40babylonjs%2Fcore%27%5D&label=babylon.js&color=bb464b"></a>
+  <a href="https://github.com/bkrajendra/Srishti/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/bkrajendra/Srishti/main"></a>
+</p>
+
+<img src="docs/world.gif" alt="A Srishti world seen in the browser observer" width="100%">
+
+</div>
 
 Seed-to-civilization simulator: a persistent, headless world where primitive inhabitants survive, learn and (eventually) build institutions that nobody scripted. The browser is only an observer.
 
