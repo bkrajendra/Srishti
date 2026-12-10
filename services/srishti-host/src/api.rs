@@ -1,0 +1,390 @@
+//! HTTP and WebSocket interface. Read endpoints are open; state-changing endpoints require the
+//! admin bearer token when one is configured.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::json;
+use srishti_domain::EntityId;
+use srishti_persistence::{Repository, WorldRepository};
+use srishti_protocol::{
+    ApiError, ClientMessage, DurabilityState, Envelope, ServerMessage, SpeedRequest, StepRequest,
+};
+use tokio::sync::broadcast::error::RecvError;
+
+use crate::runtime::{Control, MAX_SPEED, MAX_STEP, MIN_SPEED, SendError, SimHandle};
+
+#[derive(Clone)]
+pub struct AppState {
+    pub sim: SimHandle,
+    pub repo: Arc<Repository>,
+    pub world_id: String,
+    pub admin_token: Option<Arc<str>>,
+}
+
+pub fn router(state: AppState) -> Router {
+    let control = Router::new()
+        .route("/v1/world/pause", post(pause))
+        .route("/v1/world/resume", post(resume))
+        .route("/v1/world/speed", post(speed))
+        .route("/v1/world/step", post(step))
+        .route("/v1/world/checkpoint", post(checkpoint))
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_admin));
+    Router::new()
+        .route("/health", get(health))
+        .route("/ready", get(ready))
+        .route("/metrics", get(metrics))
+        .route("/v1/world", get(status))
+        .route("/v1/world/terrain", get(terrain))
+        .route("/v1/world/entities", get(entities))
+        .route("/v1/world/entities/{id}", get(entity))
+        .route("/v1/world/events", get(events))
+        .route("/v1/world/stream", get(stream))
+        .merge(control)
+        .with_state(state)
+}
+
+struct ApiFailure(StatusCode, String);
+
+impl IntoResponse for ApiFailure {
+    fn into_response(self) -> Response {
+        (self.0, Json(ApiError { error: self.1 })).into_response()
+    }
+}
+
+impl From<SendError> for ApiFailure {
+    fn from(e: SendError) -> Self {
+        ApiFailure(StatusCode::SERVICE_UNAVAILABLE, e.to_string())
+    }
+}
+
+type ApiResult<T> = Result<T, ApiFailure>;
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+async fn require_admin(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    if let Some(token) = &state.admin_token {
+        let presented = req
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .unwrap_or("");
+        if !constant_time_eq(presented.as_bytes(), token.as_bytes()) {
+            return ApiFailure(StatusCode::UNAUTHORIZED, "admin token required".into())
+                .into_response();
+        }
+    }
+    next.run(req).await
+}
+
+async fn health() -> impl IntoResponse {
+    Json(json!({ "status": "ok" }))
+}
+
+/// Ready when the world is loaded, the database answers and persistence has not failed.
+async fn ready(State(s): State<AppState>) -> impl IntoResponse {
+    let status = s.sim.status.borrow().clone();
+    let db_ok = s.repo.ping().await.is_ok();
+    let persist_ok = status.durability.state != DurabilityState::Failed;
+    let ok = db_ok && persist_ok;
+    let body = Json(json!({
+        "ready": ok,
+        "world": { "id": status.world_id, "paused": status.paused, "tick": status.tick },
+        "database": { "backend": s.repo.backend().as_str(), "reachable": db_ok },
+        "durability": status.durability,
+        "cognition": { "provider": "none", "note": "LLM cognition arrives in milestone M3" },
+    }));
+    (
+        if ok {
+            StatusCode::OK
+        } else {
+            StatusCode::SERVICE_UNAVAILABLE
+        },
+        body,
+    )
+}
+
+async fn metrics(State(s): State<AppState>) -> impl IntoResponse {
+    let st = s.sim.status.borrow().clone();
+    let backend = s.repo.backend().as_str();
+    let mut out = String::new();
+    let mut gauge = |name: &str, help: &str, value: String| {
+        out.push_str(&format!(
+            "# HELP {name} {help}\n# TYPE {name} gauge\n{name} {value}\n"
+        ));
+    };
+    gauge(
+        "srishti_world_tick",
+        "Current logical tick",
+        st.tick.to_string(),
+    );
+    gauge(
+        "srishti_ticks_per_second",
+        "Measured logical ticks per real second",
+        st.measured_ticks_per_second.to_string(),
+    );
+    gauge(
+        "srishti_speed_multiplier",
+        "Configured speed multiplier",
+        st.speed.to_string(),
+    );
+    gauge(
+        "srishti_max_speed",
+        "1 when running at maximum speed",
+        u8::from(st.max_speed).to_string(),
+    );
+    gauge(
+        "srishti_paused",
+        "1 when the world clock is paused",
+        u8::from(st.paused).to_string(),
+    );
+    gauge(
+        "srishti_scheduler_dropped_ticks",
+        "Ticks dropped because the host fell behind",
+        st.dropped_ticks.to_string(),
+    );
+    gauge(
+        "srishti_observers",
+        "Connected WebSocket observers",
+        st.observers.to_string(),
+    );
+    gauge("srishti_humans", "Living humans", st.humans.to_string());
+    gauge(
+        "srishti_durability_degraded",
+        "1 when checkpoints are failing or stopped",
+        u8::from(matches!(
+            st.durability.state,
+            DurabilityState::Degraded | DurabilityState::Failed
+        ))
+        .to_string(),
+    );
+    out.push_str("# HELP srishti_checkpoint_duration_ms Duration of the last checkpoint\n# TYPE srishti_checkpoint_duration_ms gauge\n");
+    out.push_str(&format!(
+        "srishti_checkpoint_duration_ms{{backend=\"{backend}\"}} {}\n",
+        st.durability.last_checkpoint_duration_ms.unwrap_or(0)
+    ));
+    out.push_str(
+        "# HELP srishti_animals Living animals by species\n# TYPE srishti_animals gauge\n",
+    );
+    for (species, n) in &st.animals {
+        out.push_str(&format!("srishti_animals{{species=\"{species}\"}} {n}\n"));
+    }
+    ([(header::CONTENT_TYPE, "text/plain; version=0.0.4")], out)
+}
+
+async fn status(State(s): State<AppState>) -> impl IntoResponse {
+    let mut st = (**s.sim.status.borrow()).clone();
+    st.observers = s.sim.observers.load(Ordering::Relaxed);
+    Json(st)
+}
+
+async fn terrain(State(s): State<AppState>) -> ApiResult<Response> {
+    match s.sim.snapshot_message().await? {
+        ServerMessage::Snapshot { terrain, .. } => Ok(Json(terrain).into_response()),
+        _ => Err(ApiFailure(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "unexpected reply".into(),
+        )),
+    }
+}
+
+async fn entities(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.sim.entities().await?))
+}
+
+async fn entity(State(s): State<AppState>, Path(id): Path<u64>) -> ApiResult<impl IntoResponse> {
+    match s.sim.entity(EntityId(id)).await? {
+        Some(e) => Ok(Json(e)),
+        None => Err(ApiFailure(
+            StatusCode::NOT_FOUND,
+            format!("entity {id} not found"),
+        )),
+    }
+}
+
+#[derive(Deserialize)]
+struct EventsQuery {
+    after: Option<u64>,
+    limit: Option<u32>,
+}
+
+async fn events(
+    State(s): State<AppState>,
+    Query(q): Query<EventsQuery>,
+) -> ApiResult<impl IntoResponse> {
+    let limit = q.limit.unwrap_or(100).clamp(1, 1000);
+    s.repo
+        .events(&s.world_id, q.after, limit)
+        .await
+        .map(Json)
+        .map_err(|e| ApiFailure(StatusCode::SERVICE_UNAVAILABLE, e.to_string()))
+}
+
+async fn pause(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.sim.control(Control::Pause, None).await?))
+}
+
+async fn resume(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    let durability = s.sim.status.borrow().durability.clone();
+    if durability.state == DurabilityState::Failed {
+        return Err(ApiFailure(
+            StatusCode::CONFLICT,
+            format!(
+                "persistence has failed; restart the host ({})",
+                durability.last_error.unwrap_or_default()
+            ),
+        ));
+    }
+    Ok(Json(s.sim.control(Control::Resume, None).await?))
+}
+
+async fn speed(
+    State(s): State<AppState>,
+    Json(req): Json<SpeedRequest>,
+) -> ApiResult<impl IntoResponse> {
+    let multiplier = match (req.max, req.multiplier) {
+        (true, m) => m.unwrap_or(1.0),
+        (false, Some(m)) if (MIN_SPEED..=MAX_SPEED).contains(&m) => m,
+        (false, _) => {
+            return Err(ApiFailure(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("multiplier must be within {MIN_SPEED}..={MAX_SPEED}, or set max=true"),
+            ));
+        }
+    };
+    let multiplier = multiplier.clamp(MIN_SPEED, MAX_SPEED);
+    Ok(Json(
+        s.sim
+            .control(
+                Control::Speed {
+                    multiplier,
+                    max: req.max,
+                },
+                None,
+            )
+            .await?,
+    ))
+}
+
+async fn step(
+    State(s): State<AppState>,
+    Json(req): Json<StepRequest>,
+) -> ApiResult<impl IntoResponse> {
+    if req.ticks == 0 || req.ticks > MAX_STEP {
+        return Err(ApiFailure(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("ticks must be within 1..={MAX_STEP}"),
+        ));
+    }
+    if !s.sim.status.borrow().paused {
+        return Err(ApiFailure(
+            StatusCode::CONFLICT,
+            "pause the world before stepping".into(),
+        ));
+    }
+    Ok(Json(s.sim.control(Control::Step(req.ticks), None).await?))
+}
+
+async fn checkpoint(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(s.sim.control(Control::Checkpoint, None).await?),
+    ))
+}
+
+async fn stream(State(s): State<AppState>, ws: WebSocketUpgrade) -> impl IntoResponse {
+    ws.max_message_size(64 * 1024)
+        .on_upgrade(move |socket| observe(s, socket))
+}
+
+/// Decrements the observer count however the connection ends.
+struct ObserverGuard(Arc<std::sync::atomic::AtomicU32>);
+
+impl Drop for ObserverGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// One observer connection. It only reads world state; nothing here can pause, reset or slow
+/// the simulation, and a slow client just skips frames.
+async fn observe(s: AppState, mut socket: WebSocket) {
+    s.sim.observers.fetch_add(1, Ordering::Relaxed);
+    let _guard = ObserverGuard(s.sim.observers.clone());
+    let mut seq = 0u64;
+    let mut frames = s.sim.frames.clone();
+    let mut statuses = s.sim.status.clone();
+    let mut events = s.sim.events.subscribe();
+
+    macro_rules! send {
+        ($msg:expr) => {{
+            seq += 1;
+            let text = match serde_json::to_string(&Envelope::new(s.world_id.clone(), seq, $msg)) {
+                Ok(t) => t,
+                Err(_) => return,
+            };
+            match tokio::time::timeout(
+                Duration::from_secs(5),
+                socket.send(Message::Text(text.into())),
+            )
+            .await
+            {
+                Ok(Ok(())) => {}
+                _ => return,
+            }
+        }};
+    }
+
+    loop {
+        // Snapshot first, so every later frame applies to a known state.
+        match s.sim.snapshot_message().await {
+            Ok(snapshot) => send!(snapshot),
+            Err(e) => send!(ServerMessage::Error {
+                message: e.to_string()
+            }),
+        }
+        frames.mark_unchanged();
+        statuses.mark_unchanged();
+        loop {
+            tokio::select! {
+                changed = frames.changed() => {
+                    if changed.is_err() { return; }
+                    let frame = (**frames.borrow_and_update()).clone();
+                    send!(frame);
+                }
+                changed = statuses.changed() => {
+                    if changed.is_err() { return; }
+                    let mut st = (**statuses.borrow_and_update()).clone();
+                    st.observers = s.sim.observers.load(Ordering::Relaxed);
+                    send!(ServerMessage::Status { status: Box::new(st) });
+                }
+                ev = events.recv() => match ev {
+                    Ok(event) => send!(ServerMessage::Event { event }),
+                    Err(RecvError::Lagged(_)) => break,
+                    Err(RecvError::Closed) => return,
+                },
+                incoming = socket.recv() => match incoming {
+                    Some(Ok(Message::Text(t))) => match serde_json::from_str::<ClientMessage>(&t) {
+                        Ok(ClientMessage::Resync) => break,
+                        Ok(ClientMessage::Ping) => {}
+                        Err(e) => send!(ServerMessage::Error { message: format!("bad message: {e}") }),
+                    },
+                    Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return,
+                    Some(Ok(_)) => {}
+                },
+            }
+        }
+    }
+}

@@ -1,0 +1,505 @@
+//! The simulation thread and its clock scheduler.
+//!
+//! The ECS world lives on one dedicated OS thread. Everything else (API, persistence,
+//! observers) talks to it through bounded channels, so a slow database or browser can never
+//! stall a tick, and the thread never waits on async I/O.
+
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use srishti_domain::{EntityId, EntityRecord, HistoryEvent, RuntimeState};
+use srishti_persistence::Checkpoint;
+use srishti_protocol::{Durability, DurabilityState, MoverDto, ServerMessage, WorldStatus};
+use srishti_simulation::Simulation;
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
+
+use crate::config::RuntimeConfig;
+
+pub const MIN_SPEED: f64 = 0.01;
+pub const MAX_SPEED: f64 = 1000.0;
+pub const MAX_STEP: u64 = 100_000;
+/// Upper bound of ticks run in one scheduler wake, to keep commands responsive.
+const MAX_TICKS_PER_WAKE: u64 = 20_000;
+/// Wall-time budget per batch in maximum-speed mode.
+const MAX_SPEED_SLICE: Duration = Duration::from_millis(20);
+/// Minimum real time between tick-triggered checkpoints.
+const MIN_CHECKPOINT_GAP: Duration = Duration::from_secs(1);
+
+#[derive(Debug)]
+pub enum Control {
+    Pause,
+    Resume,
+    Speed { multiplier: f64, max: bool },
+    Step(u64),
+    Checkpoint,
+}
+
+pub enum Command {
+    Control(Control, Option<String>, oneshot::Sender<RuntimeState>),
+    Entities(oneshot::Sender<Vec<EntityRecord>>),
+    Entity(EntityId, oneshot::Sender<Option<EntityRecord>>),
+    Snapshot(oneshot::Sender<ServerMessage>),
+    Shutdown(oneshot::Sender<Checkpoint>),
+}
+
+/// Shared, cheaply readable view of persistence health. Written by the persistence task.
+#[derive(Debug, Clone)]
+pub struct DurabilityCell(pub Arc<Mutex<Durability>>);
+
+impl DurabilityCell {
+    pub fn new(backend: &str) -> Self {
+        Self(Arc::new(Mutex::new(Durability {
+            state: DurabilityState::Pending,
+            backend: backend.into(),
+            last_checkpoint_tick: None,
+            last_checkpoint_wall_ms: None,
+            last_checkpoint_duration_ms: None,
+            last_error: None,
+        })))
+    }
+
+    pub fn get(&self) -> Durability {
+        self.0
+            .lock()
+            .map(|d| d.clone())
+            .unwrap_or_else(|p| p.into_inner().clone())
+    }
+
+    pub fn update(&self, f: impl FnOnce(&mut Durability)) {
+        let mut guard = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        f(&mut guard);
+    }
+}
+
+/// Handles to talk to the running simulation.
+#[derive(Clone)]
+pub struct SimHandle {
+    commands: SyncSender<Command>,
+    pub status: watch::Receiver<Arc<WorldStatus>>,
+    pub frames: watch::Receiver<Arc<ServerMessage>>,
+    pub events: broadcast::Sender<HistoryEvent>,
+    pub observers: Arc<std::sync::atomic::AtomicU32>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SendError {
+    #[error("simulation command queue is full")]
+    Busy,
+    #[error("simulation has stopped")]
+    Stopped,
+}
+
+impl SimHandle {
+    fn send(&self, cmd: Command) -> Result<(), SendError> {
+        self.commands.try_send(cmd).map_err(|e| match e {
+            TrySendError::Full(_) => SendError::Busy,
+            TrySendError::Disconnected(_) => SendError::Stopped,
+        })
+    }
+
+    pub async fn control(
+        &self,
+        c: Control,
+        notice: Option<String>,
+    ) -> Result<RuntimeState, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::Control(c, notice, tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
+    pub async fn entities(&self) -> Result<Vec<EntityRecord>, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::Entities(tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
+    pub async fn entity(&self, id: EntityId) -> Result<Option<EntityRecord>, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::Entity(id, tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
+    pub async fn snapshot_message(&self) -> Result<ServerMessage, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::Snapshot(tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
+    /// Stop the simulation and return its final checkpoint. Blocks until the thread replies.
+    pub async fn shutdown(&self) -> Result<Checkpoint, SendError> {
+        let (tx, rx) = oneshot::channel();
+        // Shutdown must not be dropped because the queue is momentarily full.
+        let commands = self.commands.clone();
+        tokio::task::spawn_blocking(move || commands.send(Command::Shutdown(tx)))
+            .await
+            .map_err(|_| SendError::Stopped)?
+            .map_err(|_| SendError::Stopped)?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+}
+
+pub struct SpawnArgs {
+    pub sim: Simulation,
+    pub runtime: RuntimeState,
+    pub config: RuntimeConfig,
+    pub durability: DurabilityCell,
+    pub checkpoints: mpsc::Sender<Checkpoint>,
+}
+
+pub fn spawn(args: SpawnArgs) -> (SimHandle, std::thread::JoinHandle<()>) {
+    let (cmd_tx, cmd_rx) = std::sync::mpsc::sync_channel(256);
+    let (events_tx, _) = broadcast::channel(1024);
+    let observers = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let mut sim_loop = SimLoop::new(args, events_tx.clone(), observers.clone());
+    let (status_tx, status_rx) = watch::channel(Arc::new(sim_loop.status()));
+    let (frame_tx, frame_rx) = watch::channel(Arc::new(sim_loop.frame(true)));
+    let join = std::thread::Builder::new()
+        .name("srishti-sim".into())
+        .spawn(move || sim_loop.run(cmd_rx, status_tx, frame_tx))
+        .expect("spawn simulation thread");
+    (
+        SimHandle {
+            commands: cmd_tx,
+            status: status_rx,
+            frames: frame_rx,
+            events: events_tx,
+            observers,
+        },
+        join,
+    )
+}
+
+struct SimLoop {
+    sim: Simulation,
+    runtime: RuntimeState,
+    cfg: RuntimeConfig,
+    durability: DurabilityCell,
+    checkpoints: mpsc::Sender<Checkpoint>,
+    events_tx: broadcast::Sender<HistoryEvent>,
+    observers: Arc<std::sync::atomic::AtomicU32>,
+    /// Events produced but not yet handed to the persistence task.
+    unsaved_events: Vec<HistoryEvent>,
+    accumulator: f64,
+    dropped_ticks: u64,
+    last_checkpoint_tick: u64,
+    last_checkpoint_at: Instant,
+    checkpoint_requested: bool,
+    runtime_dirty: bool,
+    rate_window_start: Instant,
+    rate_window_ticks: u64,
+    measured_tps: f64,
+    frame_count: u64,
+    notice: Option<String>,
+}
+
+impl SimLoop {
+    fn new(
+        args: SpawnArgs,
+        events_tx: broadcast::Sender<HistoryEvent>,
+        observers: Arc<std::sync::atomic::AtomicU32>,
+    ) -> Self {
+        let tick = args.sim.tick();
+        let mut runtime = args.runtime;
+        runtime.tick = tick;
+        Self {
+            sim: args.sim,
+            runtime,
+            cfg: args.config,
+            durability: args.durability,
+            checkpoints: args.checkpoints,
+            events_tx,
+            observers,
+            unsaved_events: Vec::new(),
+            accumulator: 0.0,
+            dropped_ticks: 0,
+            last_checkpoint_tick: tick,
+            last_checkpoint_at: Instant::now(),
+            checkpoint_requested: false,
+            runtime_dirty: false,
+            rate_window_start: Instant::now(),
+            rate_window_ticks: 0,
+            measured_tps: 0.0,
+            frame_count: 0,
+            notice: None,
+        }
+    }
+
+    fn run(
+        mut self,
+        commands: Receiver<Command>,
+        status_tx: watch::Sender<Arc<WorldStatus>>,
+        frame_tx: watch::Sender<Arc<ServerMessage>>,
+    ) {
+        let publish_every = Duration::from_secs_f64(1.0 / self.cfg.publish_hz);
+        let mut last_wake = Instant::now();
+        let mut next_publish = Instant::now();
+        tracing::info!(
+            tick = self.sim.tick(),
+            paused = self.runtime.paused,
+            speed = self.runtime.speed,
+            "simulation thread started"
+        );
+        loop {
+            let wait = self.wait_time(next_publish);
+            let first = match commands.recv_timeout(wait) {
+                Ok(c) => Some(c),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => {
+                    tracing::warn!(
+                        "command channel closed; stopping simulation without final checkpoint"
+                    );
+                    return;
+                }
+            };
+            for cmd in first
+                .into_iter()
+                .chain(std::iter::from_fn(|| commands.try_recv().ok()))
+            {
+                if let Command::Shutdown(reply) = cmd {
+                    self.collect_events();
+                    match self.make_checkpoint() {
+                        Some(cp) => {
+                            let _ = reply.send(cp);
+                        }
+                        None => tracing::error!("final snapshot failed; nothing to persist"),
+                    }
+                    tracing::info!(tick = self.sim.tick(), "simulation thread stopped");
+                    return;
+                }
+                self.handle(cmd);
+            }
+
+            let now = Instant::now();
+            let elapsed = now.duration_since(last_wake);
+            last_wake = now;
+            self.advance(elapsed);
+            self.collect_events();
+            self.update_rate();
+
+            if Instant::now() >= next_publish {
+                self.frame_count += 1;
+                let with_resources = self
+                    .frame_count
+                    .is_multiple_of(self.cfg.publish_hz.ceil() as u64);
+                let _ = frame_tx.send(Arc::new(self.frame(with_resources)));
+                let _ = status_tx.send(Arc::new(self.status()));
+                next_publish = Instant::now() + publish_every;
+            }
+            self.maybe_checkpoint();
+        }
+    }
+
+    /// How long the thread may sleep waiting for commands.
+    fn wait_time(&self, next_publish: Instant) -> Duration {
+        let until_publish = next_publish.saturating_duration_since(Instant::now());
+        if self.runtime.paused {
+            return until_publish.max(Duration::from_millis(5));
+        }
+        if self.runtime.max_speed {
+            return Duration::ZERO;
+        }
+        let rate = self.cfg.base_ticks_per_second * self.runtime.speed;
+        let until_tick = Duration::from_secs_f64(((1.0 - self.accumulator) / rate).max(0.0));
+        until_tick.min(until_publish)
+    }
+
+    fn advance(&mut self, elapsed: Duration) {
+        if self.runtime.paused {
+            self.accumulator = 0.0;
+            return;
+        }
+        if self.runtime.max_speed {
+            let start = Instant::now();
+            let mut ran = 0;
+            while ran < MAX_TICKS_PER_WAKE && start.elapsed() < MAX_SPEED_SLICE {
+                self.sim.step(64);
+                ran += 64;
+            }
+            self.rate_window_ticks += ran;
+            return;
+        }
+        self.accumulator +=
+            elapsed.as_secs_f64() * self.cfg.base_ticks_per_second * self.runtime.speed;
+        let due = self.accumulator.floor() as u64;
+        let run = due.min(MAX_TICKS_PER_WAKE);
+        if due > run {
+            // The host cannot keep up; drop the backlog instead of spiralling.
+            self.dropped_ticks += due - run;
+            self.accumulator = 0.0;
+        } else {
+            self.accumulator -= run as f64;
+        }
+        self.sim.step(run);
+        self.rate_window_ticks += run;
+    }
+
+    fn handle(&mut self, cmd: Command) {
+        match cmd {
+            Command::Control(c, notice, reply) => {
+                tracing::info!(control = ?c, "clock control");
+                match c {
+                    Control::Pause => self.runtime.paused = true,
+                    Control::Resume => {
+                        self.runtime.paused = false;
+                        self.notice = None;
+                    }
+                    Control::Speed { multiplier, max } => {
+                        self.runtime.max_speed = max;
+                        if !max {
+                            self.runtime.speed = multiplier.clamp(MIN_SPEED, MAX_SPEED);
+                        }
+                        self.accumulator = 0.0;
+                    }
+                    Control::Step(n) => {
+                        let n = n.min(MAX_STEP);
+                        self.sim.step(n);
+                        self.rate_window_ticks += n;
+                    }
+                    Control::Checkpoint => self.checkpoint_requested = true,
+                }
+                if notice.is_some() {
+                    self.notice = notice;
+                }
+                self.runtime_dirty = true;
+                self.runtime.tick = self.sim.tick();
+                let _ = reply.send(self.runtime);
+            }
+            Command::Entities(reply) => {
+                let _ = reply.send(self.sim.entities());
+            }
+            Command::Entity(id, reply) => {
+                let _ = reply.send(self.sim.entity(id));
+            }
+            Command::Snapshot(reply) => {
+                let _ = reply.send(ServerMessage::Snapshot {
+                    status: Box::new(self.status()),
+                    terrain: self.sim.terrain().clone(),
+                    entities: self.sim.entities(),
+                });
+            }
+            Command::Shutdown(_) => unreachable!("handled by the loop"),
+        }
+    }
+
+    fn collect_events(&mut self) {
+        for e in self.sim.drain_events() {
+            let _ = self.events_tx.send(e.clone());
+            self.unsaved_events.push(e);
+        }
+    }
+
+    fn update_rate(&mut self) {
+        let window = self.rate_window_start.elapsed();
+        if window >= Duration::from_secs(1) {
+            self.measured_tps = self.rate_window_ticks as f64 / window.as_secs_f64();
+            self.rate_window_ticks = 0;
+            self.rate_window_start = Instant::now();
+        }
+    }
+
+    fn make_checkpoint(&mut self) -> Option<Checkpoint> {
+        self.runtime.tick = self.sim.tick();
+        let snapshot = match self.sim.snapshot() {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::error!(error = %e, "snapshot failed");
+                return None;
+            }
+        };
+        Some(Checkpoint {
+            snapshot,
+            events: std::mem::take(&mut self.unsaved_events),
+            runtime: self.runtime,
+            wall_ms: crate::now_ms(),
+        })
+    }
+
+    fn maybe_checkpoint(&mut self) {
+        let tick = self.sim.tick();
+        // At high multipliers the tick trigger fires constantly; cap the write rate.
+        let ticks_due = tick.saturating_sub(self.last_checkpoint_tick)
+            >= self.cfg.checkpoint_every_ticks
+            && self.last_checkpoint_at.elapsed() >= MIN_CHECKPOINT_GAP;
+        let time_due = self.last_checkpoint_at.elapsed()
+            >= Duration::from_secs(self.cfg.checkpoint_every_secs)
+            && (tick != self.last_checkpoint_tick
+                || self.runtime_dirty
+                || !self.unsaved_events.is_empty());
+        if !(ticks_due || time_due || self.checkpoint_requested) {
+            return;
+        }
+        let Some(cp) = self.make_checkpoint() else {
+            return;
+        };
+        match self.checkpoints.try_send(cp) {
+            Ok(()) => {
+                self.last_checkpoint_tick = tick;
+                self.last_checkpoint_at = Instant::now();
+                self.checkpoint_requested = false;
+                self.runtime_dirty = false;
+            }
+            Err(mpsc::error::TrySendError::Full(cp))
+            | Err(mpsc::error::TrySendError::Closed(cp)) => {
+                // Persistence is behind. Keep the events; retry on the next due check.
+                let mut events = cp.events;
+                events.append(&mut self.unsaved_events);
+                self.unsaved_events = events;
+                self.last_checkpoint_at = Instant::now();
+                tracing::warn!(tick, "checkpoint queue full; will retry");
+            }
+        }
+    }
+
+    fn frame(&mut self, with_resources: bool) -> ServerMessage {
+        let entities = self.sim.entities();
+        let mut movers = Vec::new();
+        let mut resources = Vec::new();
+        for e in &entities {
+            if let Some(l) = &e.locomotion {
+                movers.push(MoverDto {
+                    id: e.id,
+                    x: e.position.x,
+                    y: e.position.y,
+                    tx: l.target.map(|t| t.x),
+                    ty: l.target.map(|t| t.y),
+                });
+            } else if let srishti_domain::Body::Resource { quantity, .. } = e.body {
+                resources.push((e.id, (quantity * 10.0).round() / 10.0));
+            }
+        }
+        ServerMessage::Frame {
+            tick: self.sim.tick(),
+            movers,
+            resources: with_resources.then_some(resources),
+        }
+    }
+
+    fn status(&mut self) -> WorldStatus {
+        let time = self.sim.time();
+        let census = self.sim.census();
+        let cfg = self.sim.config();
+        WorldStatus {
+            world_id: self.sim.world_id().to_string(),
+            name: cfg.name.clone(),
+            seed: cfg.seed,
+            sim_version: srishti_domain::SIM_VERSION.into(),
+            tick: time.tick,
+            day: time.day,
+            minute_of_day: time.minute_of_day,
+            is_daylight: time.is_daylight,
+            paused: self.runtime.paused,
+            speed: self.runtime.speed,
+            max_speed: self.runtime.max_speed,
+            base_ticks_per_second: self.cfg.base_ticks_per_second,
+            measured_ticks_per_second: (self.measured_tps * 10.0).round() / 10.0,
+            dropped_ticks: self.dropped_ticks,
+            humans: census.humans,
+            animals: census.animals,
+            resources: census.resources,
+            observers: self.observers.load(std::sync::atomic::Ordering::Relaxed),
+            durability: self.durability.get(),
+            notice: self.notice.clone(),
+        }
+    }
+}

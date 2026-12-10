@@ -1,1 +1,153 @@
+//! Public observer protocol. These types are a contract with browser clients and must not
+//! expose database or ECS internals. Every message carries [`PROTOCOL_VERSION`].
 
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use srishti_domain::{EntityId, EntityRecord, HistoryEvent, TerrainGrid};
+
+pub const PROTOCOL_VERSION: u32 = 1;
+
+/// Durability of world progress as reported to operators and observers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DurabilityState {
+    /// No checkpoint attempted yet since start.
+    Pending,
+    /// Last checkpoint succeeded.
+    Durable,
+    /// Checkpoints are failing; progress since `last_checkpoint_tick` is in memory only.
+    Degraded,
+    /// Persistence stopped permanently (for example, the lease was lost). World is paused.
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Durability {
+    pub state: DurabilityState,
+    pub backend: String,
+    pub last_checkpoint_tick: Option<u64>,
+    pub last_checkpoint_wall_ms: Option<i64>,
+    pub last_checkpoint_duration_ms: Option<u64>,
+    pub last_error: Option<String>,
+}
+
+/// Current world and clock status.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorldStatus {
+    pub world_id: String,
+    pub name: String,
+    pub seed: u64,
+    pub sim_version: String,
+    pub tick: u64,
+    pub day: u64,
+    pub minute_of_day: u32,
+    pub is_daylight: bool,
+    pub paused: bool,
+    pub speed: f64,
+    pub max_speed: bool,
+    /// Logical ticks per real second at the configured multiplier 1.0.
+    pub base_ticks_per_second: f64,
+    /// Measured logical ticks per real second over the last window.
+    pub measured_ticks_per_second: f64,
+    /// Ticks the scheduler could not run in time and dropped since start.
+    pub dropped_ticks: u64,
+    pub humans: u32,
+    pub animals: BTreeMap<String, u32>,
+    pub resources: BTreeMap<String, u32>,
+    pub observers: u32,
+    pub durability: Durability,
+    /// Operator-facing explanation when the runtime paused itself.
+    pub notice: Option<String>,
+}
+
+/// Compact mobile-entity state for frames.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MoverDto {
+    pub id: EntityId,
+    pub x: f32,
+    pub y: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tx: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ty: Option<f32>,
+}
+
+/// Messages from the host to observers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ServerMessage {
+    /// Full state; sent on connect and when an observer falls too far behind.
+    Snapshot {
+        status: Box<WorldStatus>,
+        terrain: TerrainGrid,
+        entities: Vec<EntityRecord>,
+    },
+    /// Absolute positions of every mobile entity, plus resource quantities when included.
+    /// Frames are absolute, so observers may skip any of them safely.
+    Frame {
+        tick: u64,
+        movers: Vec<MoverDto>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        resources: Option<Vec<(EntityId, f32)>>,
+    },
+    Status {
+        status: Box<WorldStatus>,
+    },
+    Event {
+        event: HistoryEvent,
+    },
+    Error {
+        message: String,
+    },
+}
+
+/// Messages from observers to the host. Clock controls go through the authenticated HTTP API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientMessage {
+    Ping,
+    /// Ask for a fresh snapshot, for example after a long tab suspension.
+    Resync,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Envelope<T> {
+    pub v: u32,
+    pub world_id: String,
+    /// Per-connection message sequence, for gap detection.
+    pub seq: u64,
+    #[serde(flatten)]
+    pub msg: T,
+}
+
+impl<T> Envelope<T> {
+    pub fn new(world_id: impl Into<String>, seq: u64, msg: T) -> Self {
+        Self {
+            v: PROTOCOL_VERSION,
+            world_id: world_id.into(),
+            seq,
+            msg,
+        }
+    }
+}
+
+/// Clock control request body for `POST /v1/world/speed`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpeedRequest {
+    /// Multiplier on the baseline rate, 0.01..=1000. Ignored when `max` is true.
+    #[serde(default)]
+    pub multiplier: Option<f64>,
+    #[serde(default)]
+    pub max: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StepRequest {
+    pub ticks: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ApiError {
+    pub error: String,
+}
