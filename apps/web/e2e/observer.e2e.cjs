@@ -70,6 +70,32 @@ console.log("mind and model selector shown");
 await page.waitForTimeout(1500);
 if (shot) await page.screenshot({ path: shot });
 
+// Movers glide forward between frames. A mover must never be drawn jumping back to an old
+// position (the interpolation once restarted every slide from the snapshot position).
+await api("POST", "/v1/world/speed", { multiplier: 1 });
+await page.waitForTimeout(2000);
+{
+  const samples = await page.evaluate(async () => {
+    const out = [];
+    for (let i = 0; i < 80; i++) {
+      out.push(window.__srishti.moverPositions());
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return out;
+  });
+  let worst = 0;
+  for (let i = 1; i < samples.length; i++) {
+    for (const [id, [x, y]] of Object.entries(samples[i])) {
+      const prev = samples[i - 1][id];
+      if (prev) worst = Math.max(worst, Math.hypot(x - prev[0], y - prev[1]));
+    }
+  }
+  // At 1x the fastest animal covers 1.4 tiles per second.
+  if (worst > 0.5) fail(`a mover jumped ${worst.toFixed(2)} tiles in 50 ms at 1x`);
+  console.log(`largest drawn step in 50 ms at 1x: ${worst.toFixed(3)} tiles`);
+}
+await api("POST", "/v1/world/speed", { multiplier: 10 });
+
 // Pause through the UI: a command to the host, reflected back in status.
 await page.getByRole("button", { name: "Pause" }).click();
 await page.getByTestId("world-state").filter({ hasText: "paused" }).waitFor();

@@ -6,7 +6,11 @@ import { WorldScene } from "./scene";
 declare global {
   interface Window {
     /** Diagnostics for tests and the console; read-only view of what is rendered. */
-    __srishti?: { counts: () => Record<string, number>; focus: (id: number) => void };
+    __srishti?: {
+      counts: () => Record<string, number>;
+      focus: (id: number) => void;
+      moverPositions: () => Record<number, [number, number]>;
+    };
   }
 }
 
@@ -23,7 +27,11 @@ export function WorldView() {
     const scene = new WorldScene(canvas, (id) => useUi.getState().select(id));
     sceneRef.current = scene;
     controller.attach(scene);
-    window.__srishti = { counts: () => scene.counts(), focus: (id: number) => scene.focus(id) };
+    window.__srishti = {
+      counts: () => scene.counts(),
+      focus: (id: number) => scene.focus(id),
+      moverPositions: () => scene.moverPositions(),
+    };
     return () => {
       controller.attach(null);
       delete window.__srishti;

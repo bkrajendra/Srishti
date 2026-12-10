@@ -21,6 +21,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Scene } from "@babylonjs/core/scene";
 import type { EntityId, EntityRecord, MoverDto, ServerMessage, TerrainGrid, WorldStatus } from "../net/protocol";
 import { HUMAN_COLOUR, RESOURCE_COLOURS, SELECTION_COLOUR, SPECIES_COLOURS, STRUCTURE_COLOURS, TERRAIN_COLOURS } from "./palette";
+import { FrameClock, MAX_SLIDE_TILES } from "./interp";
 import { HeightField, tint } from "./terrain";
 
 type Rgb = [number, number, number];
@@ -91,8 +92,9 @@ export class WorldScene {
   /** Buildings and sites: positions only, they never move. */
   private readonly statics = new Map<EntityId, Vector3>();
   private readonly ring: Mesh;
-  private lastFrameAt = 0;
-  private frameInterval = 250;
+  private readonly clock = new FrameClock(250);
+  /** Tick of the last frame whose positions were applied. */
+  private lastTick = -1;
   private selected: EntityId | null = null;
   private follow = false;
   private daylight = 1;
@@ -215,6 +217,7 @@ export class WorldScene {
     const firstLoad = this.heights === null || this.heights.w !== msg.terrain.width || this.heights.h !== msg.terrain.height;
     this.buildTerrain(msg.terrain);
     this.populate(msg.entities);
+    this.lastTick = msg.status.tick;
     this.applyStatus(msg.status);
     if (firstLoad) {
       this.camera.target = new Vector3(msg.terrain.width / 2, 0, msg.terrain.height / 2);
@@ -223,13 +226,14 @@ export class WorldScene {
   }
 
   applyFrame(msg: Extract<ServerMessage, { type: "frame" }>): void {
-    const now = performance.now();
-    if (this.lastFrameAt) {
-      const gap = now - this.lastFrameAt;
-      this.frameInterval = Math.min(2000, Math.max(30, this.frameInterval * 0.8 + gap * 0.2));
+    // Frames between ticks repeat the same positions; restarting the slide on them would
+    // make movers dash and then wait.
+    if (msg.tick !== this.lastTick) {
+      this.lastTick = msg.tick;
+      // Where each mover is drawn right now; its next slide starts there.
+      const reached = this.clock.frame(performance.now());
+      for (const m of msg.movers) this.moveTo(m, reached);
     }
-    this.lastFrameAt = now;
-    for (const m of msg.movers) this.moveTo(m);
     if (msg.resources) {
       for (const [id, q] of msg.resources) {
         const r = this.resources.get(id);
@@ -246,6 +250,7 @@ export class WorldScene {
     // Sun height from the logical world clock, never from the browser clock.
     const m = status.minute_of_day;
     this.targetDaylight = Math.max(0, Math.sin((Math.PI * (m - 330)) / 780));
+    this.clock.setTickRate(status.paused || status.max_speed ? null : status.base_ticks_per_second * status.speed);
   }
 
   setSelected(id: EntityId | null): void {
@@ -268,6 +273,16 @@ export class WorldScene {
   /** Test and diagnostics hook: number of instances drawn per kind. */
   counts(): Record<string, number> {
     return Object.fromEntries([...this.groups].map(([k, g]) => [k, g.ids.length]));
+  }
+
+  /** Test and diagnostics hook: where each mover is drawn right now, as [x, y] in tiles. */
+  moverPositions(): Record<number, [number, number]> {
+    const out: Record<number, [number, number]> = {};
+    for (const id of this.movers.keys()) {
+      const p = this.positionOf(id)!;
+      out[id] = [p.x, p.z];
+    }
+    return out;
   }
 
   private positionOf(id: EntityId): Vector3 | null {
@@ -382,7 +397,8 @@ export class WorldScene {
       });
       group.flush();
     }
-    this.lastFrameAt = 0;
+    this.clock.reset();
+    this.lastTick = -1;
     this.setSelected(this.selected);
   }
 
@@ -390,11 +406,12 @@ export class WorldScene {
     return new Vector3(x, this.heights?.at(x, y) ?? 0, y);
   }
 
-  private moveTo(m: MoverDto): void {
+  private moveTo(m: MoverDto, reached: number): void {
     const s = this.movers.get(m.id);
     if (!s) return;
-    s.from = Vector3.Lerp(s.from, s.to, this.alpha());
+    s.from = Vector3.Lerp(s.from, s.to, reached);
     s.to = this.ground(m.x, m.y);
+    if (Vector3.Distance(s.from, s.to) > MAX_SLIDE_TILES) s.from = s.to.clone();
     const dx = s.to.x - s.from.x;
     const dz = s.to.z - s.from.z;
     if (dx * dx + dz * dz > 1e-4) s.yaw = Math.atan2(dx, dz);
@@ -408,8 +425,7 @@ export class WorldScene {
   }
 
   private alpha(): number {
-    if (!this.lastFrameAt) return 1;
-    return Math.min(1, (performance.now() - this.lastFrameAt) / this.frameInterval);
+    return this.clock.alpha(performance.now());
   }
 
   /** Per render frame: interpolate movers, move the selection ring, ease lighting. */
