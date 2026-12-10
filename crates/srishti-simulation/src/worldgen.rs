@@ -1,0 +1,417 @@
+//! Seeded world generation. Pure function of [`WorldConfig`]; no wall-clock or OS randomness.
+
+use rand::{RngExt, SeedableRng};
+use rand_chacha::ChaCha8Rng;
+use srishti_domain::{
+    Body, EntityId, EntityRecord, Locomotion, Position, ResourceKind, Sex, Species, Terrain,
+    TerrainGrid, WorldConfig,
+};
+
+/// Simulated days per year, used for founder ages.
+pub const DAYS_PER_YEAR: i64 = 365;
+
+pub struct Generated {
+    pub terrain: TerrainGrid,
+    pub entities: Vec<EntityRecord>,
+    pub next_entity_id: u64,
+    pub rng: ChaCha8Rng,
+    pub humans: u32,
+    pub animals: u32,
+}
+
+pub fn generate(config: &WorldConfig) -> Generated {
+    let mut rng = ChaCha8Rng::seed_from_u64(config.seed);
+    let terrain = generate_terrain(config, &mut rng);
+    let mut ids = 0u64;
+    let mut next_id = || {
+        let id = EntityId(ids);
+        ids += 1;
+        id
+    };
+    let mut entities = Vec::new();
+
+    place_resources(&terrain, &mut rng, &mut entities, &mut next_id);
+
+    let home = choose_home(&terrain, &mut rng);
+    let ticks_per_year = DAYS_PER_YEAR * i64::from(config.ticks_per_day);
+    let females = (config.humans as f32 * config.female_ratio).round() as u32;
+    let mut used_names = Vec::new();
+    for i in 0..config.humans {
+        let position = random_walkable_near(&terrain, &mut rng, home, 4.0).unwrap_or(home);
+        let age_years = rng.random_range(18..=35i64);
+        let name = unique_name(&mut rng, &mut used_names);
+        entities.push(EntityRecord {
+            id: next_id(),
+            position,
+            body: Body::Human {
+                name,
+                sex: if i < females { Sex::Female } else { Sex::Male },
+                birth_tick: -(age_years * ticks_per_year + rng.random_range(0..ticks_per_year)),
+            },
+            locomotion: Some(Locomotion {
+                speed: 0.5,
+                target: None,
+                idle_ticks: rng.random_range(0..30),
+            }),
+        });
+    }
+
+    let animal_count = rng.random_range(config.animals_min..=config.animals_max);
+    let predators = if animal_count >= 8 {
+        config.predators_max.min(animal_count / 8)
+    } else {
+        0
+    };
+    let herbivores = [Species::Deer, Species::Rabbit, Species::Boar];
+    for i in 0..animal_count {
+        let species = if i < predators {
+            Species::Wolf
+        } else {
+            herbivores[rng.random_range(0..herbivores.len())]
+        };
+        let min_dist = if species.is_predator() { 30.0 } else { 12.0 };
+        let position = random_walkable_far(&terrain, &mut rng, home, min_dist);
+        let age_years = rng.random_range(1..=6i64);
+        entities.push(EntityRecord {
+            id: next_id(),
+            position,
+            body: Body::Animal {
+                species,
+                sex: if rng.random_bool(0.5) {
+                    Sex::Female
+                } else {
+                    Sex::Male
+                },
+                birth_tick: -(age_years * ticks_per_year),
+            },
+            locomotion: Some(Locomotion {
+                speed: species.speed(),
+                target: None,
+                idle_ticks: rng.random_range(0..30),
+            }),
+        });
+    }
+
+    Generated {
+        terrain,
+        entities,
+        next_entity_id: ids,
+        rng,
+        humans: config.humans,
+        animals: animal_count,
+    }
+}
+
+/// Integer hash used for lattice noise. Deterministic across platforms.
+fn hash(seed: u64, x: i64, y: i64) -> f32 {
+    let mut z = seed
+        ^ (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (y as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    (z >> 40) as f32 / (1u64 << 24) as f32
+}
+
+fn value_noise(seed: u64, x: f32, y: f32, cell: f32) -> f32 {
+    let (fx, fy) = (x / cell, y / cell);
+    let (x0, y0) = (fx.floor() as i64, fy.floor() as i64);
+    let (tx, ty) = (fx - x0 as f32, fy - y0 as f32);
+    let smooth = |t: f32| t * t * (3.0 - 2.0 * t);
+    let (sx, sy) = (smooth(tx), smooth(ty));
+    let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let top = lerp(hash(seed, x0, y0), hash(seed, x0 + 1, y0), sx);
+    let bottom = lerp(hash(seed, x0, y0 + 1), hash(seed, x0 + 1, y0 + 1), sx);
+    lerp(top, bottom, sy)
+}
+
+fn fractal(seed: u64, x: f32, y: f32) -> f32 {
+    0.55 * value_noise(seed, x, y, 24.0)
+        + 0.3 * value_noise(seed ^ 0xA5, x, y, 10.0)
+        + 0.15 * value_noise(seed ^ 0x5A, x, y, 4.0)
+}
+
+fn generate_terrain(config: &WorldConfig, rng: &mut ChaCha8Rng) -> TerrainGrid {
+    let (w, h) = (config.width as i64, config.height as i64);
+    let elev_seed: u64 = rng.random();
+    let moist_seed: u64 = rng.random();
+    let mut elevation = Vec::with_capacity((w * h) as usize);
+    let mut moisture = Vec::with_capacity((w * h) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            // Valley shape: lower in the middle column band, higher towards east and west edges.
+            let edge = ((x as f32 / w as f32) - 0.5).abs() * 0.5;
+            elevation.push((fractal(elev_seed, x as f32, y as f32) * 0.8 + edge).clamp(0.0, 1.0));
+            moisture.push(fractal(moist_seed, x as f32, y as f32));
+        }
+    }
+
+    let mut tiles: Vec<Terrain> = elevation
+        .iter()
+        .zip(&moisture)
+        .map(|(&e, &m)| match () {
+            _ if e < 0.2 => Terrain::Water,
+            _ if e > 0.74 && m < 0.45 => Terrain::Rock,
+            _ if e > 0.68 => Terrain::Hill,
+            _ if m > 0.58 => Terrain::Forest,
+            _ => Terrain::Grass,
+        })
+        .collect();
+
+    // A meandering river from north to south guarantees fresh water in every world.
+    let mut rx = w / 2 + rng.random_range(-(w / 6)..=(w / 6));
+    for y in 0..h {
+        for dx in 0..2 {
+            let x = (rx + dx).clamp(0, w - 1);
+            tiles[(y * w + x) as usize] = Terrain::Water;
+        }
+        rx = (rx + rng.random_range(-1..=1)).clamp(2, w - 3);
+    }
+
+    // Clay forms on damp banks next to water.
+    let snapshot = tiles.clone();
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y * w + x) as usize;
+            if !matches!(snapshot[i], Terrain::Grass | Terrain::Forest) {
+                continue;
+            }
+            let near_water = (-1..=1).any(|dy| {
+                (-1..=1).any(|dx| {
+                    let (nx, ny) = (x + dx, y + dy);
+                    nx >= 0
+                        && ny >= 0
+                        && nx < w
+                        && ny < h
+                        && snapshot[(ny * w + nx) as usize] == Terrain::Water
+                })
+            });
+            if near_water && moisture[i] > 0.5 && rng.random_bool(0.35) {
+                tiles[i] = Terrain::Clay;
+            }
+        }
+    }
+
+    let elevation_m = elevation
+        .iter()
+        .map(|e| (e * 60.0 * 10.0).round() / 10.0)
+        .collect();
+    TerrainGrid {
+        width: config.width,
+        height: config.height,
+        tiles,
+        elevation: elevation_m,
+    }
+}
+
+fn resource_params(kind: ResourceKind) -> (f32, f32) {
+    // (capacity, regeneration per day)
+    match kind {
+        ResourceKind::Water => (1000.0, 1000.0),
+        ResourceKind::Berries => (20.0, 4.0),
+        ResourceKind::Fibre => (30.0, 6.0),
+        ResourceKind::Wood => (50.0, 1.0),
+        ResourceKind::Stone => (200.0, 0.0),
+        ResourceKind::Clay => (100.0, 0.5),
+    }
+}
+
+fn place_resources(
+    terrain: &TerrainGrid,
+    rng: &mut ChaCha8Rng,
+    out: &mut Vec<EntityRecord>,
+    next_id: &mut impl FnMut() -> EntityId,
+) {
+    let (w, h) = (terrain.width as i64, terrain.height as i64);
+    for y in 0..h {
+        for x in 0..w {
+            let t = terrain.tiles[(y * w + x) as usize];
+            let shore = t == Terrain::Water
+                && [(0, 1), (1, 0), (0, -1), (-1, 0)]
+                    .iter()
+                    .any(|(dx, dy)| terrain.get(x + dx, y + dy).is_some_and(Terrain::walkable));
+            let kind = match t {
+                Terrain::Water if shore && rng.random_bool(0.12) => Some(ResourceKind::Water),
+                Terrain::Grass if rng.random_bool(0.02) => Some(ResourceKind::Berries),
+                Terrain::Grass if rng.random_bool(0.02) => Some(ResourceKind::Fibre),
+                Terrain::Forest if rng.random_bool(0.10) => Some(ResourceKind::Wood),
+                Terrain::Forest if rng.random_bool(0.03) => Some(ResourceKind::Berries),
+                Terrain::Rock | Terrain::Hill if rng.random_bool(0.08) => Some(ResourceKind::Stone),
+                Terrain::Clay if rng.random_bool(0.3) => Some(ResourceKind::Clay),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                let (capacity, regen_per_day) = resource_params(kind);
+                let quantity = if regen_per_day > 0.0 {
+                    capacity * rng.random_range(0.5..=1.0)
+                } else {
+                    capacity
+                };
+                out.push(EntityRecord {
+                    id: next_id(),
+                    position: Position::new(x as f32 + 0.5, y as f32 + 0.5),
+                    body: Body::Resource {
+                        kind,
+                        quantity,
+                        capacity,
+                        regen_per_day,
+                        depleted: false,
+                    },
+                    locomotion: None,
+                });
+            }
+        }
+    }
+}
+
+/// Pick a walkable starting area within a few tiles of water, preferring the map centre.
+fn choose_home(terrain: &TerrainGrid, rng: &mut ChaCha8Rng) -> Position {
+    let (w, h) = (terrain.width as i64, terrain.height as i64);
+    let near_water = |x: i64, y: i64| {
+        (-4..=4).any(|dy| (-4..=4).any(|dx| terrain.get(x + dx, y + dy) == Some(Terrain::Water)))
+    };
+    for radius in [w / 6, w / 3, w] {
+        for _ in 0..400 {
+            let x = w / 2 + rng.random_range(-radius..=radius);
+            let y = h / 2 + rng.random_range(-radius..=radius);
+            if terrain.get(x, y).is_some_and(Terrain::walkable) && near_water(x, y) {
+                return Position::new(x as f32 + 0.5, y as f32 + 0.5);
+            }
+        }
+    }
+    Position::new(w as f32 / 2.0, h as f32 / 2.0)
+}
+
+pub fn random_walkable_near(
+    terrain: &TerrainGrid,
+    rng: &mut ChaCha8Rng,
+    centre: Position,
+    radius: f32,
+) -> Option<Position> {
+    for _ in 0..16 {
+        let p = Position::new(
+            (centre.x + rng.random_range(-radius..=radius)).clamp(0.0, terrain.width as f32 - 0.01),
+            (centre.y + rng.random_range(-radius..=radius))
+                .clamp(0.0, terrain.height as f32 - 0.01),
+        );
+        if terrain.walkable(p.x, p.y) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn random_walkable_far(
+    terrain: &TerrainGrid,
+    rng: &mut ChaCha8Rng,
+    home: Position,
+    min_dist: f32,
+) -> Position {
+    let mut fallback = home;
+    for _ in 0..500 {
+        let p = Position::new(
+            rng.random_range(0.0..terrain.width as f32),
+            rng.random_range(0.0..terrain.height as f32),
+        );
+        if terrain.walkable(p.x, p.y) {
+            fallback = p;
+            if p.distance(home) >= min_dist {
+                return p;
+            }
+        }
+    }
+    fallback
+}
+
+const SYLLABLES_A: &[&str] = &[
+    "A", "Ka", "Ma", "Ra", "Su", "De", "Vi", "Na", "Ta", "Ja", "Ri", "Pa", "Ish", "Ud", "Om",
+];
+const SYLLABLES_B: &[&str] = &[
+    "ru", "ya", "vi", "la", "sha", "ni", "dha", "ka", "ma", "ra", "ti", "va", "na", "ji", "ha",
+];
+
+fn unique_name(rng: &mut ChaCha8Rng, used: &mut Vec<String>) -> String {
+    loop {
+        let mut name = String::from(SYLLABLES_A[rng.random_range(0..SYLLABLES_A.len())]);
+        for _ in 0..rng.random_range(1..=2) {
+            name.push_str(SYLLABLES_B[rng.random_range(0..SYLLABLES_B.len())]);
+        }
+        if !used.contains(&name) {
+            used.push(name.clone());
+            return name;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_seed_same_world() {
+        let c = WorldConfig::default();
+        let a = generate(&c);
+        let b = generate(&c);
+        assert_eq!(a.terrain, b.terrain);
+        assert_eq!(a.entities, b.entities);
+    }
+
+    #[test]
+    fn different_seed_different_world() {
+        let a = generate(&WorldConfig::default());
+        let b = generate(&WorldConfig {
+            seed: 7,
+            ..Default::default()
+        });
+        assert_ne!(a.terrain, b.terrain);
+    }
+
+    #[test]
+    fn population_matches_config_and_is_on_land() {
+        let c = WorldConfig::default();
+        let g = generate(&c);
+        let humans: Vec<_> = g
+            .entities
+            .iter()
+            .filter(|e| matches!(e.body, Body::Human { .. }))
+            .collect();
+        let animals = g
+            .entities
+            .iter()
+            .filter(|e| matches!(e.body, Body::Animal { .. }))
+            .count() as u32;
+        assert_eq!(humans.len() as u32, c.humans);
+        assert!((c.animals_min..=c.animals_max).contains(&animals));
+        for e in g.entities.iter().filter(|e| e.locomotion.is_some()) {
+            assert!(
+                g.terrain.walkable(e.position.x, e.position.y),
+                "{e:?} spawned on water"
+            );
+        }
+        // Survivable start: water within a short walk of the founders.
+        let water_near = g.entities.iter().any(|e| {
+            matches!(
+                e.body,
+                Body::Resource {
+                    kind: ResourceKind::Water,
+                    ..
+                }
+            ) && e.position.distance(humans[0].position) < 15.0
+        });
+        assert!(water_near);
+        for kind in [
+            ResourceKind::Berries,
+            ResourceKind::Wood,
+            ResourceKind::Stone,
+            ResourceKind::Clay,
+            ResourceKind::Fibre,
+        ] {
+            assert!(
+                g.entities
+                    .iter()
+                    .any(|e| matches!(e.body, Body::Resource { kind: k, .. } if k == kind)),
+                "missing {kind:?}"
+            );
+        }
+    }
+}
