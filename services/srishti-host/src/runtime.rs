@@ -35,7 +35,22 @@ pub enum Control {
     Checkpoint,
 }
 
+/// Observer acts that change the world itself. Recorded in history.
+#[derive(Debug, Clone)]
+pub enum Act {
+    Intervene(srishti_domain::Intervention),
+    Mode(srishti_domain::InterventionMode),
+}
+
+/// Why an act was refused: `NotAllowed` maps to 409, `Invalid` to 422.
+#[derive(Debug, Clone)]
+pub enum ActRefused {
+    NotAllowed(String),
+    Invalid(String),
+}
+
 pub enum Command {
+    Act(Act, oneshot::Sender<Result<(), ActRefused>>),
     Control(Control, Option<String>, oneshot::Sender<RuntimeState>),
     Entities(oneshot::Sender<Vec<EntityRecord>>),
     Entity(EntityId, oneshot::Sender<Option<EntityRecord>>),
@@ -105,6 +120,12 @@ impl SimHandle {
     ) -> Result<RuntimeState, SendError> {
         let (tx, rx) = oneshot::channel();
         self.send(Command::Control(c, notice, tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
+    pub async fn act(&self, act: Act) -> Result<Result<(), ActRefused>, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::Act(act, tx))?;
         rx.await.map_err(|_| SendError::Stopped)
     }
 
@@ -365,6 +386,23 @@ impl SimLoop {
                 self.runtime.tick = self.sim.tick();
                 let _ = reply.send(self.runtime);
             }
+            Command::Act(act, reply) => {
+                tracing::info!(?act, "observer act");
+                let result = match act {
+                    Act::Intervene(i) => self.sim.intervene(i),
+                    Act::Mode(m) => self.sim.set_intervention_mode(m),
+                };
+                let result = result.map_err(|e| match e {
+                    srishti_simulation::SimError::NotAllowed(m) => ActRefused::NotAllowed(m),
+                    other => ActRefused::Invalid(other.to_string()),
+                });
+                if result.is_ok() {
+                    // Make the act and its history entry durable promptly.
+                    self.collect_events();
+                    self.checkpoint_requested = true;
+                }
+                let _ = reply.send(result);
+            }
             Command::Entities(reply) => {
                 let _ = reply.send(self.sim.entities());
             }
@@ -498,6 +536,14 @@ impl SimLoop {
             humans: census.humans,
             animals: census.animals,
             resources: census.resources,
+            population: srishti_protocol::Population {
+                stages: census.stages,
+                pregnancies: census.pregnancies,
+                max_generation: census.max_generation,
+                totals: census.stats,
+            },
+            intervention_mode: cfg.intervention_mode,
+            influenced: self.sim.influenced(),
             observers: self.observers.load(std::sync::atomic::Ordering::Relaxed),
             durability: self.durability.get(),
             notice: self.notice.clone(),

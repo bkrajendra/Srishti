@@ -6,7 +6,7 @@ export const PROTOCOL_VERSION = 1;
 export type EntityId = number;
 export type Sex = "female" | "male";
 export type Species = "deer" | "rabbit" | "boar" | "wolf";
-export type ResourceKind = "water" | "berries" | "wood" | "stone" | "clay" | "fibre";
+export type ResourceKind = "water" | "berries" | "wood" | "stone" | "clay" | "fibre" | "meat";
 export type Terrain = "grass" | "forest" | "water" | "rock" | "clay" | "hill";
 
 export interface Position {
@@ -32,11 +32,102 @@ export interface Locomotion {
   idle_ticks: number;
 }
 
+export interface Needs {
+  hunger: number;
+  thirst: number;
+  fatigue: number;
+  social: number;
+  safety: number;
+}
+
+export interface Vitals {
+  health: number;
+  illness: number;
+}
+
+export interface Emotions {
+  fear: number;
+  joy: number;
+  sadness: number;
+  anger: number;
+  curiosity: number;
+  affection: number;
+  trust: number;
+}
+
+export interface Personality {
+  curiosity: number;
+  courage: number;
+  empathy: number;
+  aggression: number;
+  patience: number;
+  sociability: number;
+}
+
+export type Genome = Personality & { strength: number; endurance: number; longevity: number; fertility: number };
+
+export interface Tie {
+  affinity: number;
+  trust: number;
+  interactions: number;
+  last_tick: number;
+}
+
+export interface Relations {
+  mother: EntityId | null;
+  father: EntityId | null;
+  partner: EntityId | null;
+  children: EntityId[];
+  ties: Record<string, Tie>;
+}
+
+export type ActivityKind =
+  | "idle" | "wander" | "drink" | "forage" | "eat" | "sleep" | "flee"
+  | "socialise" | "hunt" | "feed" | "court" | "follow" | "graze";
+
+export interface Activity {
+  kind: ActivityKind;
+  target?: EntityId;
+  since_tick: number;
+  timer: number;
+  reason: string;
+}
+
+export interface Life {
+  lifespan_days: number;
+  generation: number;
+  pregnancy?: { father: EntityId; due_tick: number };
+  last_birth_tick?: number;
+  stats: { meals: number; gathered: number; hunts: number; kills: number };
+}
+
+export interface HumanState {
+  genome: Genome;
+  personality: Personality;
+  needs: Needs;
+  vitals: Vitals;
+  emotions: Emotions;
+  inventory: { items: Partial<Record<ResourceKind, number>> };
+  relations: Relations;
+  activity: Activity;
+  life: Life;
+}
+
+export interface AnimalState {
+  needs: Needs;
+  vitals: Vitals;
+  activity: Activity;
+  life: Life;
+  mother?: EntityId;
+}
+
 export interface EntityRecord {
   id: EntityId;
   position: Position;
   body: Body;
   locomotion?: Locomotion;
+  human?: HumanState;
+  animal?: AnimalState;
 }
 
 export interface TerrainGrid {
@@ -76,10 +167,36 @@ export interface WorldStatus {
   humans: number;
   animals: Record<string, number>;
   resources: Record<string, number>;
+  population: Population;
+  intervention_mode: InterventionMode;
+  influenced: boolean;
   observers: number;
   durability: Durability;
   notice: string | null;
 }
+
+export type InterventionMode = "observer" | "nature" | "deity";
+
+export type DeathCause = "old_age" | "starvation" | "dehydration" | "illness" | "predation" | "hunted" | "injury";
+
+export interface Population {
+  stages: Record<string, number>;
+  pregnancies: number;
+  max_generation: number;
+  totals: {
+    human_births: number;
+    human_deaths: number;
+    animal_births: number;
+    animal_deaths: number;
+    deaths_by_cause: Partial<Record<DeathCause, number>>;
+  };
+}
+
+export type Intervention =
+  | { act: "drought"; days: number }
+  | { act: "bounty"; days: number }
+  | { act: "spawn_resource"; kind: ResourceKind; x: number; y: number }
+  | { act: "spawn_animals"; species: Species; count: number; x: number; y: number };
 
 export interface MoverDto {
   id: EntityId;
@@ -92,7 +209,36 @@ export interface MoverDto {
 export type EventKind =
   | { kind: "world_created"; seed: number; humans: number; animals: number }
   | { kind: "resource_depleted"; entity: EntityId; resource: ResourceKind }
-  | { kind: "resource_replenished"; entity: EntityId; resource: ResourceKind };
+  | { kind: "resource_replenished"; entity: EntityId; resource: ResourceKind }
+  | {
+      kind: "born";
+      entity: EntityId;
+      name?: string;
+      species?: Species;
+      mother?: EntityId;
+      father?: EntityId;
+      generation: number;
+    }
+  | {
+      kind: "died";
+      entity: EntityId;
+      name?: string;
+      species?: Species;
+      age_days: number;
+      cause: DeathCause;
+      mother?: EntityId;
+      father?: EntityId;
+      partner?: EntityId;
+      children: EntityId[];
+      meals: number;
+      hunts: number;
+      kills: number;
+    }
+  | { kind: "matured"; entity: EntityId; name: string }
+  | { kind: "pair_bonded"; a: EntityId; b: EntityId }
+  | { kind: "hunted"; hunter: EntityId; prey: EntityId; species: Species; success: boolean }
+  | { kind: "intervened"; intervention: Intervention }
+  | { kind: "intervention_mode_changed"; from: InterventionMode; to: InterventionMode };
 
 export type HistoryEvent = { seq: number; tick: number } & EventKind;
 

@@ -1,6 +1,6 @@
 # Srishti implementation plan
 
-Status: living document. Current: M0a and M0b done; next M1 (survival and lifecycle). Source of truth for requirements is [spec.md](spec.md) (v0.3). This file records how we build it, in what order, and the choices the spec left open.
+Status: living document. Current: M0a, M0b and M1 done; next M2 (crafting, learning and construction). Source of truth for requirements is [spec.md](spec.md) (v0.3). This file records how we build it, in what order, and the choices the spec left open.
 
 ## 1. Approach
 
@@ -86,6 +86,13 @@ Deviations: shadcn/ui is not added yet; the few controls are plain Tailwind. It 
 ### M1: Survival and lifecycle (spec Phase 1)
 
 Simplified genetics (decision 6), world intervention modes Observer and Nature (decision 9). Needs (hunger, thirst, energy, safety), health, basic emotions and personality; utility-based action selection (tier 0/1); gather, drink, rest, sleep, simple hunting; animal instincts and predation; birth, childhood, aging, death with legacy records; family relations; inventory and carrying limits.
+
+**Status: done (2026-12-10).** See [simulation-model.md](simulation-model.md). Results: in 10-year runs on five seeds every band survived and grew (10 founders to 23 to 28 people); the 30-year soak in CI ends with 38 people across three generations. Deviations and follow-ups:
+
+- Movement is straight-line with axis sliding and a line-of-sight check when choosing targets. Agents cut off by water search instead. Real pathfinding (A* on the tile grid) is an M2 task.
+- Herbivores graze fibre only, so berries are human food. Predator and prey numbers swing a lot, and some seeds lose all wolves or all of one species. Ecology tuning is open.
+- Births and deaths make the browser request a fresh snapshot (at most every 2 s). Incremental spawn and despawn messages are a later optimisation.
+- Snapshot schema is 2; schema 1 worlds are upgraded on load with seeded inner state.
 
 ### M2: Crafting, learning and construction (Phase 2)
 

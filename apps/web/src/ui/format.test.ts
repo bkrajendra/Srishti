@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageYears, clock, speedLabel } from "./format";
+import { ageYears, clock, lifeStage, pct, speedLabel } from "./format";
 
 describe("format", () => {
   it("formats world clock", () => {
@@ -14,5 +14,13 @@ describe("format", () => {
     expect(speedLabel(100, false)).toBe("100x");
     expect(speedLabel(0.5, false)).toBe("0.50x");
     expect(speedLabel(1, true)).toBe("max speed");
+  });
+});
+
+describe("life", () => {
+  it("names stages like the simulation", () => {
+    expect([0, 3, 12, 16, 55].map(lifeStage)).toEqual(["infant", "child", "adolescent", "adult", "elder"]);
+    expect(pct(0.456)).toBe("46%");
+    expect(pct(2)).toBe("100%");
   });
 });

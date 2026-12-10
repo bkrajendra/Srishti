@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Controls } from "../ui/Controls";
 import { EventFeed } from "../ui/EventFeed";
 import { Inspector } from "../ui/Inspector";
+import { Interventions } from "../ui/Interventions";
 import { Roster } from "../ui/Roster";
 import { StatusBar } from "../ui/StatusBar";
 import { controller } from "../world3d/controller";
@@ -25,6 +26,7 @@ export function App() {
           <Inspector />
           <Roster />
           <EventFeed />
+          <Interventions />
         </aside>
       </div>
     </div>

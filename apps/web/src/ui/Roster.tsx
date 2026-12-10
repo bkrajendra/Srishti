@@ -10,11 +10,22 @@ export function Roster() {
   const animals = Object.entries(status.animals)
     .map(([k, v]) => `${v} ${k}`)
     .join(", ");
+  const pop = status.population;
+  const stages = ["infant", "child", "adolescent", "adult", "elder"]
+    .filter((k) => pop?.stages[k])
+    .map((k) => `${pop.stages[k]} ${k}${pop.stages[k] === 1 ? "" : k === "child" ? "ren" : "s"}`)
+    .join(", ");
   return (
     <section aria-label="Population" className="space-y-1.5">
       <h2 className="text-sm font-semibold text-stone-300">
         People ({status.humans}) <span className="font-normal text-stone-500">· animals: {animals || "none"}</span>
       </h2>
+      {pop && (
+        <p className="text-xs text-stone-400" data-testid="population">
+          {stages || "nobody"}
+          {pop.pregnancies > 0 && ` · ${pop.pregnancies} expecting`} · {pop.totals.human_births} born, {pop.totals.human_deaths} died · generation {pop.max_generation}
+        </p>
+      )}
       <ul className="flex flex-wrap gap-1">
         {humans.map((h) => (
           <li key={h.id}>

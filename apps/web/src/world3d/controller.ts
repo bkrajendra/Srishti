@@ -1,6 +1,7 @@
 import type { EntityId, ServerMessage } from "../net/protocol";
 import { WorldStream, streamUrl } from "../net/stream";
 import { useUi } from "../state/store";
+import { isNotable, narrate } from "../ui/narrate";
 import type { WorldScene } from "./scene";
 
 /**
@@ -17,6 +18,9 @@ export class WorldController {
     onMessage: (m) => this.route(m),
   });
   private readonly names = new Map<EntityId, string>();
+  /** Mobile entities in the scene, to notice births and deaths between snapshots. */
+  private movers = new Set<EntityId>();
+  private resyncAt = 0;
 
   start(): void {
     this.stream.start();
@@ -42,6 +46,13 @@ export class WorldController {
     this.scene?.focus(id);
   }
 
+  private requestResync(): void {
+    const now = performance.now();
+    if (now - this.resyncAt < 2000) return;
+    this.resyncAt = now;
+    this.stream.resync();
+  }
+
   describe(id: EntityId): string {
     return this.names.get(id) ?? `#${id}`;
   }
@@ -52,7 +63,7 @@ export class WorldController {
       case "snapshot": {
         this.lastSnapshot = m;
         this.lastFrame = null;
-        this.names.clear();
+        // Names are kept across snapshots so history can still name the dead.
         const humans: { id: EntityId; name: string }[] = [];
         for (const e of m.entities) {
           if (e.body.type === "human") {
@@ -61,6 +72,7 @@ export class WorldController {
           } else if (e.body.type === "animal") this.names.set(e.id, `${e.body.species} #${e.id}`);
           else this.names.set(e.id, `${e.body.kind} #${e.id}`);
         }
+        this.movers = new Set(m.entities.filter((e) => e.locomotion).map((e) => e.id));
         ui.setHumans(humans);
         ui.setStatus(m.status);
         this.scene?.applySnapshot(m);
@@ -68,6 +80,9 @@ export class WorldController {
       }
       case "frame":
         this.lastFrame = m;
+        // Frames carry positions only. A birth or death changes the set of movers, so fetch a
+        // fresh snapshot (at most every 2 s) to pick up bodies and remove the dead.
+        if (m.movers.length !== this.movers.size || m.movers.some((x) => !this.movers.has(x.id))) this.requestResync();
         this.scene?.applyFrame(m);
         break;
       case "status":
@@ -76,13 +91,8 @@ export class WorldController {
         break;
       case "event": {
         const e = m.event;
-        const text =
-          e.kind === "world_created"
-            ? `World created (seed ${e.seed}) with ${e.humans} humans and ${e.animals} animals`
-            : e.kind === "resource_depleted"
-              ? `${this.describe(e.entity)} was exhausted`
-              : `${this.describe(e.entity)} grew back`;
-        ui.pushEvent(e, text);
+        if (e.kind === "born" && e.name) this.names.set(e.entity, e.name);
+        if (isNotable(e)) ui.pushEvent(e, narrate(e, (id) => this.describe(id)));
         break;
       }
       case "error":

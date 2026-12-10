@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use srishti_domain::{EntityId, EntityRecord, HistoryEvent, TerrainGrid};
+use srishti_domain::{
+    EntityId, EntityRecord, HistoryEvent, InterventionMode, TerrainGrid, WorldStats,
+};
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
@@ -57,10 +59,29 @@ pub struct WorldStatus {
     pub humans: u32,
     pub animals: BTreeMap<String, u32>,
     pub resources: BTreeMap<String, u32>,
+    #[serde(default)]
+    pub population: Population,
+    /// Which observer interventions are allowed in this world.
+    #[serde(default)]
+    pub intervention_mode: InterventionMode,
+    /// True once interventions were ever allowed: the world is no longer a pure experiment.
+    #[serde(default)]
+    pub influenced: bool,
     pub observers: u32,
     pub durability: Durability,
     /// Operator-facing explanation when the runtime paused itself.
     pub notice: Option<String>,
+}
+
+/// Human population breakdown and lifetime totals.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Population {
+    /// Living humans by life stage (infant, child, adolescent, adult, elder).
+    pub stages: BTreeMap<String, u32>,
+    pub pregnancies: u32,
+    /// Highest generation alive or born; founders are generation 0.
+    pub max_generation: u32,
+    pub totals: WorldStats,
 }
 
 /// Compact mobile-entity state for frames.
@@ -147,6 +168,11 @@ pub struct SpeedRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StepRequest {
     pub ticks: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InterventionModeRequest {
+    pub mode: InterventionMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

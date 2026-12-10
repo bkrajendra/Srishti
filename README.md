@@ -91,10 +91,12 @@ Control endpoints (`POST /v1/world/*`) require `Authorization: Bearer $SRISHTI_A
 | `GET /health` | Liveness |
 | `GET /ready` | World loaded, database reachable, persistence not failed |
 | `GET /metrics` | Prometheus text: tick rate, speed, dropped ticks, observers, checkpoint latency by backend |
-| `GET /v1/world` | Clock, speed, census, durability |
+| `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, intervention mode, durability |
 | `GET /v1/world/terrain`, `/entities`, `/entities/{id}` | Current authoritative state |
 | `GET /v1/world/events?after=&limit=` | Persisted history |
 | `POST /v1/world/pause`, `resume`, `speed`, `step`, `checkpoint` | Clock controls |
+| `POST /v1/world/intervention-mode` `{"mode":"nature"}` | Raise the intervention mode (never lowered; marks the world influenced) |
+| `POST /v1/world/interventions` `{"act":"drought","days":10}` | Nature acts: `drought`, `bounty`, `spawn_resource`, `spawn_animals`; 409 in observer mode |
 | `GET /v1/world/stream` | WebSocket: snapshot, then frames, status and events. Send `{"type":"resync"}` for a fresh snapshot |
 
 ## Tests

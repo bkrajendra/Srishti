@@ -1,4 +1,4 @@
-import type { EntityRecord, RuntimeState } from "./protocol";
+import type { EntityRecord, Intervention, InterventionMode, RuntimeState } from "./protocol";
 
 const TOKEN_KEY = "srishti.adminToken";
 
@@ -49,3 +49,9 @@ export const control = {
 };
 
 export const fetchEntity = (id: number) => request<EntityRecord>("GET", `/v1/world/entities/${id}`);
+
+/** Observer acts that change the world. Refused by the host unless the world's mode allows them. */
+export const acts = {
+  intervene: (i: Intervention) => request<{ ok: boolean }>("POST", "/v1/world/interventions", i),
+  raiseMode: (mode: InterventionMode) => request<{ ok: boolean }>("POST", "/v1/world/intervention-mode", { mode }),
+};

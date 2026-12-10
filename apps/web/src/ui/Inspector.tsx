@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchEntity } from "../net/api";
+import type { EntityId, HumanState, Needs, WorldStatus } from "../net/protocol";
 import { useUi } from "../state/store";
-import { ageYears } from "./format";
+import { controller } from "../world3d/controller";
+import { ageYears, lifeStage, pct } from "./format";
 
 /** Details for the selected entity, fetched on demand from the host. */
 export function Inspector() {
@@ -16,20 +18,22 @@ export function Inspector() {
     queryFn: () => fetchEntity(selected as number),
     enabled: selected !== null,
     refetchInterval: 1000,
+    retry: false,
   });
 
   if (selected === null) {
     return <p className="text-sm text-stone-400">Click a person, animal or resource to inspect it.</p>;
   }
-  if (error) return <p className="text-sm text-rose-300">Could not load #{selected}: {String(error)}</p>;
+  if (error) return <p className="text-sm text-stone-400">#{selected} is no longer in the world (see Events).</p>;
   if (!data || !status) return <p className="text-sm text-stone-400">Loading #{selected}…</p>;
 
   const b = data.body;
-  const rows: [string, string][] = [["ID", String(data.id)]];
+  const rows: [string, string][] = [];
   let title = "";
   if (b.type === "human") {
+    const age = ageYears(b.birth_tick, status.tick, status.ticks_per_day);
     title = b.name;
-    rows.push(["Sex", b.sex], ["Age", `${ageYears(b.birth_tick, status.tick, status.ticks_per_day)} years`]);
+    rows.push(["Sex", b.sex], ["Age", `${age} years (${lifeStage(age)})`]);
   } else if (b.type === "animal") {
     title = b.species[0]!.toUpperCase() + b.species.slice(1);
     rows.push(["Sex", b.sex], ["Age", `${ageYears(b.birth_tick, status.tick, status.ticks_per_day)} years`]);
@@ -41,36 +45,129 @@ export function Inspector() {
       ["State", b.depleted ? "exhausted" : "available"],
     );
   }
-  rows.push(["Position", `${data.position.x.toFixed(1)}, ${data.position.y.toFixed(1)}`]);
-  if (data.locomotion) {
-    const t = data.locomotion.target;
-    rows.push(["Activity", t ? `walking to ${t.x.toFixed(0)}, ${t.y.toFixed(0)}` : `idle (${data.locomotion.idle_ticks} min)`]);
+  const activity = data.human?.activity ?? data.animal?.activity;
+  if (activity) {
+    const finished = activity.kind === "idle" && activity.timer === 0;
+    rows.push(["Doing", finished ? "deciding what to do" : `${activity.kind}${activity.reason ? `: ${activity.reason}` : ""}`]);
   }
+  rows.push(["Position", `${data.position.x.toFixed(1)}, ${data.position.y.toFixed(1)}`]);
 
   return (
-    <section aria-label="Inspector" className="space-y-2">
+    <section aria-label="Inspector" className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold text-amber-200" data-testid="inspector-title">
-          {title}
+          {title} <span className="text-xs font-normal text-stone-500">#{data.id}</span>
         </h2>
         <button className="text-xs text-stone-400 hover:text-stone-200" onClick={() => select(null)} aria-label="Close inspector">
           ✕
         </button>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-        {rows.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-stone-400">{k}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
-      </dl>
+      <Rows rows={rows} />
+      {(data.human || data.animal) && <Condition needs={(data.human ?? data.animal)!.needs} health={(data.human ?? data.animal)!.vitals.health} illness={(data.human ?? data.animal)!.vitals.illness} />}
+      {data.human && <Person h={data.human} status={status} />}
       {data.locomotion && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow with camera
         </label>
       )}
-      <p className="text-xs text-stone-500">Needs, skills, memories and relationships arrive with milestone M1 onwards.</p>
     </section>
   );
 }
+
+function Rows({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-stone-400">{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A labelled 0..1 bar. `bad` colours high values as a warning (needs), otherwise as good. */
+function Bar({ label, value, bad = false }: { label: string; value: number; bad?: boolean }) {
+  const tone = bad ? (value > 0.7 ? "bg-rose-500" : value > 0.4 ? "bg-amber-400" : "bg-emerald-500") : "bg-sky-400";
+  return (
+    <div className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-2 text-xs" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={1} aria-valuenow={Number(value.toFixed(2))}>
+      <span className="text-stone-400">{label}</span>
+      <span className="h-1.5 rounded bg-stone-800">
+        <span className={`block h-1.5 rounded ${tone}`} style={{ width: pct(value) }} />
+      </span>
+      <span className="text-right tabular-nums text-stone-400">{pct(value)}</span>
+    </div>
+  );
+}
+
+function Condition({ needs, health, illness }: { needs: Needs; health: number; illness: number }) {
+  return (
+    <div className="space-y-1" data-testid="needs">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Condition</h3>
+      <Bar label="Health" value={health} />
+      {illness > 0 && <Bar label="Illness" value={illness} bad />}
+      <Bar label="Hunger" value={needs.hunger} bad />
+      <Bar label="Thirst" value={needs.thirst} bad />
+      <Bar label="Fatigue" value={needs.fatigue} bad />
+      <Bar label="Loneliness" value={needs.social} bad />
+      <Bar label="Danger" value={needs.safety} bad />
+    </div>
+  );
+}
+
+function Person({ h, status }: { h: HumanState; status: WorldStatus }) {
+  const who = (id: EntityId) => controller.describe(id);
+  const r = h.relations;
+  const family: [string, string][] = [];
+  if (r.mother !== null) family.push(["Mother", who(r.mother)]);
+  if (r.father !== null) family.push(["Father", who(r.father)]);
+  if (r.partner !== null) family.push(["Partner", who(r.partner)]);
+  if (r.children.length) family.push(["Children", r.children.map(who).join(", ")]);
+  family.push(["Generation", String(h.life.generation)]);
+  if (h.life.pregnancy) {
+    const days = Math.max(0, Math.ceil((h.life.pregnancy.due_tick - status.tick) / status.ticks_per_day));
+    family.push(["Expecting", `in about ${days} days`]);
+  }
+  const friends = Object.entries(r.ties)
+    .sort((a, b) => b[1].affinity - a[1].affinity)
+    .slice(0, 3)
+    .map(([id, t]) => `${who(Number(id))} (${t.affinity >= 0 ? "+" : ""}${t.affinity.toFixed(2)})`);
+  if (friends.length) family.push(["Closest", friends.join(", ")]);
+  const items = Object.entries(h.inventory.items).map(([k, n]) => `${n} ${k}`);
+  const s = h.life.stats;
+  const e = h.emotions;
+  const p = h.personality;
+  return (
+    <>
+      <div className="space-y-1">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Feelings</h3>
+        <Bar label="Joy" value={e.joy} />
+        <Bar label="Sadness" value={e.sadness} />
+        <Bar label="Fear" value={e.fear} />
+        <Bar label="Anger" value={e.anger} />
+        <Bar label="Affection" value={e.affection} />
+      </div>
+      <div className="space-y-1">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Personality</h3>
+        <Bar label="Curiosity" value={p.curiosity} />
+        <Bar label="Courage" value={p.courage} />
+        <Bar label="Empathy" value={p.empathy} />
+        <Bar label="Aggression" value={p.aggression} />
+        <Bar label="Patience" value={p.patience} />
+        <Bar label="Sociability" value={p.sociability} />
+      </div>
+      <div className="space-y-1" data-testid="family">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Family and life</h3>
+        <Rows
+          rows={[
+            ...family,
+            ["Carrying", items.length ? items.join(", ") : "nothing"],
+            ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts`],
+          ]}
+        />
+      </div>
+    </>
+  );
+}
+

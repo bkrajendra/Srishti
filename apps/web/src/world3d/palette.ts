@@ -17,6 +17,7 @@ export const RESOURCE_COLOURS: Record<ResourceKind, [number, number, number]> = 
   stone: [0.62, 0.62, 0.6],
   clay: [0.72, 0.42, 0.26],
   fibre: [0.75, 0.78, 0.36],
+  meat: [0.6, 0.25, 0.2],
 };
 
 export const SPECIES_COLOURS: Record<Species, [number, number, number]> = {

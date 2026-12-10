@@ -45,6 +45,12 @@ const name = (await firstPerson.textContent()).trim();
 await firstPerson.click();
 await page.getByTestId("inspector-title").filter({ hasText: name }).waitFor();
 console.log("inspector shows", name);
+// M1: the inspector shows inner state and the roster shows the population breakdown.
+await page.getByTestId("needs").getByRole("meter", { name: "Thirst" }).waitFor();
+await page.getByTestId("family").filter({ hasText: "Generation" }).waitFor();
+const pop = await page.getByTestId("population").textContent();
+if (!/adult/.test(pop)) fail(`population line lacks stages: ${pop}`);
+console.log("population:", pop.trim());
 await page.waitForTimeout(1500);
 if (shot) await page.screenshot({ path: shot });
 

@@ -224,3 +224,106 @@ fn non_loopback_bind_requires_token() {
     cfg.server.admin_token = Some("t".into());
     assert!(cfg.validate_serving().is_ok());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn interventions_are_gated_recorded_and_persisted() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = config(&dir, Some("s3cret"));
+    srishti_host::init_world(&cfg, world(), None).await.unwrap();
+    let host = srishti_host::start(&cfg, None).await.unwrap();
+    let addr = host.addr;
+    let tok = Some("s3cret");
+    let bounty = r#"{"act":"bounty","days":5}"#;
+
+    assert_eq!(
+        http(addr, "POST", "/v1/world/interventions", Some(bounty), None)
+            .await
+            .0,
+        401
+    );
+    assert_eq!(
+        http(addr, "POST", "/v1/world/interventions", Some(bounty), tok)
+            .await
+            .0,
+        409,
+        "observer mode refuses"
+    );
+    let (code, _) = http(
+        addr,
+        "POST",
+        "/v1/world/intervention-mode",
+        Some(r#"{"mode":"nature"}"#),
+        tok,
+    )
+    .await;
+    assert_eq!(code, 200);
+    assert_eq!(
+        http(
+            addr,
+            "POST",
+            "/v1/world/intervention-mode",
+            Some(r#"{"mode":"observer"}"#),
+            tok
+        )
+        .await
+        .0,
+        409
+    );
+    assert_eq!(
+        http(addr, "POST", "/v1/world/interventions", Some(bounty), tok)
+            .await
+            .0,
+        200
+    );
+    let bad = r#"{"act":"drought","days":0}"#;
+    assert_eq!(
+        http(addr, "POST", "/v1/world/interventions", Some(bad), tok)
+            .await
+            .0,
+        422
+    );
+
+    // Status is republished a few times a second.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let status = http(addr, "GET", "/v1/world", None, None).await.1;
+    assert_eq!(status["intervention_mode"], "nature");
+    assert_eq!(status["influenced"], true);
+    assert!(status["population"]["stages"]["adult"].as_u64().unwrap() > 0);
+
+    // The acts reach history once checkpointed.
+    let mut kinds = Vec::new();
+    for _ in 0..40 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let events = http(
+            addr,
+            "GET",
+            "/v1/world/events?after=0&limit=500",
+            None,
+            None,
+        )
+        .await
+        .1;
+        kinds = events
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["kind"].as_str().unwrap().to_string())
+            .collect();
+        if kinds.iter().any(|k| k == "intervened") {
+            break;
+        }
+    }
+    assert!(
+        kinds.contains(&"intervention_mode_changed".to_string()),
+        "{kinds:?}"
+    );
+    assert!(kinds.contains(&"intervened".to_string()), "{kinds:?}");
+    host.stop().await.unwrap();
+
+    // The mode survives a restart.
+    let host = srishti_host::start(&cfg, None).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let status = http(host.addr, "GET", "/v1/world", None, None).await.1;
+    assert_eq!(status["intervention_mode"], "nature");
+    host.stop().await.unwrap();
+}

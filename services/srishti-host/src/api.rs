@@ -17,11 +17,14 @@ use serde_json::json;
 use srishti_domain::EntityId;
 use srishti_persistence::{Repository, WorldRepository};
 use srishti_protocol::{
-    ApiError, ClientMessage, DurabilityState, Envelope, ServerMessage, SpeedRequest, StepRequest,
+    ApiError, ClientMessage, DurabilityState, Envelope, InterventionModeRequest, ServerMessage,
+    SpeedRequest, StepRequest,
 };
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::runtime::{Control, MAX_SPEED, MAX_STEP, MIN_SPEED, SendError, SimHandle};
+use crate::runtime::{
+    Act, ActRefused, Control, MAX_SPEED, MAX_STEP, MIN_SPEED, SendError, SimHandle,
+};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -38,6 +41,8 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/v1/world/speed", post(speed))
         .route("/v1/world/step", post(step))
         .route("/v1/world/checkpoint", post(checkpoint))
+        .route("/v1/world/interventions", post(intervene))
+        .route("/v1/world/intervention-mode", post(intervention_mode))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_admin));
     let api = Router::new()
         .route("/health", get(health))
@@ -310,6 +315,28 @@ async fn checkpoint(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
         StatusCode::ACCEPTED,
         Json(s.sim.control(Control::Checkpoint, None).await?),
     ))
+}
+
+async fn intervene(
+    State(s): State<AppState>,
+    Json(req): Json<srishti_domain::Intervention>,
+) -> ApiResult<impl IntoResponse> {
+    run_act(&s, Act::Intervene(req)).await
+}
+
+async fn intervention_mode(
+    State(s): State<AppState>,
+    Json(req): Json<InterventionModeRequest>,
+) -> ApiResult<impl IntoResponse> {
+    run_act(&s, Act::Mode(req.mode)).await
+}
+
+async fn run_act(s: &AppState, act: Act) -> ApiResult<impl IntoResponse + use<>> {
+    match s.sim.act(act).await? {
+        Ok(()) => Ok(Json(json!({ "ok": true }))),
+        Err(ActRefused::NotAllowed(m)) => Err(ApiFailure(StatusCode::CONFLICT, m)),
+        Err(ActRefused::Invalid(m)) => Err(ApiFailure(StatusCode::UNPROCESSABLE_ENTITY, m)),
+    }
 }
 
 async fn stream(State(s): State<AppState>, ws: WebSocketUpgrade) -> impl IntoResponse {
