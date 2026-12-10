@@ -37,6 +37,15 @@ pub const ADULT_CAPACITY: u32 = 16;
 pub const CHILD_CAPACITY: u32 = 5;
 /// Most food units a person keeps on hand.
 pub const FOOD_STOCK: u32 = 8;
+/// Food units a person keeps when filling a shared store.
+pub const STORE_KEEP: u32 = 2;
+/// Food units taken from a shared store at once.
+pub const FETCH_UNITS: u32 = 4;
+/// How far people go to a shared store.
+pub const STORE_RANGE: f32 = 25.0;
+/// Share of stored berries and meat that spoils each day.
+pub const STORE_SPOIL_BERRIES: f32 = 0.03;
+pub const STORE_SPOIL_MEAT: f32 = 0.08;
 
 // Lifecycle (years).
 pub const ADULT_AGE: f32 = 16.0;

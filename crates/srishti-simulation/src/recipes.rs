@@ -10,7 +10,12 @@ use srishti_domain::{Condition, ResourceKind, Skill};
 pub struct StructureSpec {
     pub materials: BTreeMap<ResourceKind, u32>,
     pub work_hours: f32,
+    /// People it shelters.
+    #[serde(default)]
     pub capacity: u32,
+    /// Units of food it can hold for everyone.
+    #[serde(default)]
+    pub store: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]

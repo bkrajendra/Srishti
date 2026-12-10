@@ -18,6 +18,8 @@ export class WorldController {
     onMessage: (m) => this.route(m),
   });
   private readonly names = new Map<EntityId, string>();
+  /** Where buildings and resources stand, from the latest snapshot. */
+  private readonly places = new Map<EntityId, { x: number; y: number }>();
   /** Mobile entities in the scene, to notice births and deaths between snapshots. */
   private movers = new Set<EntityId>();
   private resyncAt = 0;
@@ -53,6 +55,10 @@ export class WorldController {
     this.stream.resync();
   }
 
+  positionOf(id: EntityId): { x: number; y: number } | undefined {
+    return this.places.get(id);
+  }
+
   describe(id: EntityId): string {
     return this.names.get(id) ?? `#${id}`;
   }
@@ -65,12 +71,14 @@ export class WorldController {
         this.lastFrame = null;
         // Names are kept across snapshots so history can still name the dead.
         const humans: { id: EntityId; name: string }[] = [];
+        this.places.clear();
         for (const e of m.entities) {
+          if (!e.locomotion) this.places.set(e.id, e.position);
           if (e.body.type === "human") {
             humans.push({ id: e.id, name: e.body.name });
             this.names.set(e.id, e.body.name);
           } else if (e.body.type === "animal") this.names.set(e.id, `${e.body.species} #${e.id}`);
-          else this.names.set(e.id, `${e.body.kind.replace("_", " ")} #${e.id}`);
+          else this.names.set(e.id, `${e.body.kind.replaceAll("_", " ")} #${e.id}`);
         }
         this.movers = new Set(m.entities.filter((e) => e.locomotion).map((e) => e.id));
         ui.setHumans(humans);

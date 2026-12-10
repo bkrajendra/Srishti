@@ -6,6 +6,7 @@ pub mod act;
 pub mod animal_ai;
 pub mod craft;
 pub mod craft_ai;
+pub mod crowd;
 pub mod death;
 pub mod environment;
 pub mod human_ai;
@@ -13,6 +14,7 @@ pub mod index;
 pub mod life;
 pub mod movement;
 pub mod needs;
+pub mod settlement;
 pub mod social;
 
 use bevy_ecs::prelude::*;

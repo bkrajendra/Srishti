@@ -26,6 +26,7 @@ export const RESOURCE_COLOURS: Record<ResourceKind, [number, number, number]> = 
 export const STRUCTURE_COLOURS: Record<string, [number, number, number]> = {
   lean_to: [0.55, 0.45, 0.28],
   brick_hut: [0.72, 0.4, 0.28],
+  store_pit: [0.45, 0.42, 0.38],
   site: [0.6, 0.55, 0.45],
 };
 
@@ -37,4 +38,5 @@ export const SPECIES_COLOURS: Record<Species, [number, number, number]> = {
 };
 
 export const HUMAN_COLOUR: [number, number, number] = [0.93, 0.66, 0.42];
+export const SETTLEMENT_COLOUR: [number, number, number] = [0.95, 0.8, 0.45];
 export const SELECTION_COLOUR: [number, number, number] = [1, 0.85, 0.2];

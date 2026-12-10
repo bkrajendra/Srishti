@@ -69,6 +69,10 @@ pub struct Census {
     pub discoveries: Vec<String>,
     /// Living people currently recognised in each role.
     pub roles: BTreeMap<String, u32>,
+    /// Settlements people live in now.
+    pub settlements: u32,
+    /// Food held in shared stores.
+    pub stored_food: u32,
 }
 
 pub struct Simulation {
@@ -92,6 +96,7 @@ fn build_schedule() -> Schedule {
                 needs::illness,
                 social::daily,
                 social::weather_structures,
+                settlement::stocktake,
                 index::build_index, // 4. perception
                 human_ai::decide,   // 5. decisions
                 animal_ai::decide,
@@ -99,7 +104,8 @@ fn build_schedule() -> Schedule {
                 .chain(),
             (
                 movement::move_entities, // 6. movement
-                act::humans,             // 7. work and interaction
+                crowd::separate,
+                act::humans, // 7. work and interaction
                 act::animals,
                 life::human_births, // 8. life cycle
                 life::grow,
@@ -123,6 +129,7 @@ struct Extras {
     names: std::collections::BTreeSet<String>,
     discoveries: std::collections::BTreeSet<String>,
     chronicle: Vec<HistoryEvent>,
+    settlements: Vec<srishti_domain::Settlement>,
 }
 
 impl Simulation {
@@ -199,6 +206,7 @@ impl Simulation {
             names,
             discoveries: snapshot.discoveries,
             chronicle: snapshot.chronicle,
+            settlements: snapshot.settlements,
         };
         Self::assemble(
             snapshot.world_id,
@@ -277,6 +285,7 @@ impl Simulation {
         world.insert_resource(Recipes(recipes::Book::load()));
         world.insert_resource(Index::default());
         world.insert_resource(Ponder::default());
+        world.insert_resource(Settlements(extras.settlements));
         for record in entities {
             spawn_record(&mut world, record)?;
         }
@@ -325,6 +334,11 @@ impl Simulation {
         &self.world.resource::<Chronicle>().entries
     }
 
+    /// Every settlement ever recognised, abandoned ones included, in founding order.
+    pub fn settlements(&self) -> &[srishti_domain::Settlement] {
+        &self.world.resource::<Settlements>().0
+    }
+
     pub fn drain_events(&mut self) -> Vec<HistoryEvent> {
         std::mem::take(&mut self.world.resource_mut::<EventLog>().pending)
     }
@@ -364,6 +378,7 @@ impl Simulation {
                 *c.roles.entry(enum_name(role)).or_default() += 1;
             }
             if let Some(st) = st {
+                c.stored_food += st.0.stored_food();
                 if st.0.complete {
                     *c.structures.entry(st.0.kind.clone()).or_default() += 1;
                 } else {
@@ -393,6 +408,8 @@ impl Simulation {
                 *c.resources.entry(enum_name(&r.kind)).or_default() += 1;
             }
         }
+        let s = &self.world.resource::<Settlements>().0;
+        c.settlements = s.iter().filter(|s| s.active()).count() as u32;
         c.discoveries = self
             .world
             .resource::<Discoveries>()
@@ -578,6 +595,7 @@ impl Simulation {
             names: self.world.resource::<Names>().0.clone(),
             discoveries: self.world.resource::<Discoveries>().0.clone(),
             chronicle: self.world.resource::<Chronicle>().entries.clone(),
+            settlements: self.world.resource::<Settlements>().0.clone(),
         })
     }
 }

@@ -46,7 +46,15 @@ export function Inspector() {
       .map(([k, n]) => `${b.delivered[k as keyof typeof b.delivered] ?? 0}/${n} ${k.replace("_", " ")}`)
       .join(", ");
     rows.push(
-      ["State", b.complete ? `finished, shelters ${b.capacity}` : `under construction, ${pct(b.progress)} built`],
+      [
+        "State",
+        !b.complete
+          ? `under construction, ${pct(b.progress)} built`
+          : b.store_capacity
+            ? `finished store, ${storedFood(b)} of ${b.store_capacity} food`
+            : `finished, shelters ${b.capacity}`,
+      ],
+      ["Settlement", settlementOf(data.id, status) ?? "none"],
       ["Materials", materials],
       ["Started by", controller.describe(b.founder)],
       ["Builders", b.builders.map((id) => controller.describe(id)).join(", ")],
@@ -177,6 +185,7 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
         <Rows
           rows={[
             ...family,
+            ["Home", h.social?.home !== undefined ? `${controller.describe(h.social.home)}${homeIn(h.social.home, status)}` : "sleeps wherever night falls"],
             ["Carrying", items.length ? items.join(", ") : "nothing"],
             ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts`],
           ]}
@@ -235,3 +244,19 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
   );
 }
 
+
+function storedFood(b: { stock?: Partial<Record<string, number>> }): number {
+  return (b.stock?.berries ?? 0) + (b.stock?.meat ?? 0);
+}
+
+/** Settlements are matched to buildings by the host; the summary carries no ids, so use distance. */
+function settlementOf(id: EntityId, status: WorldStatus): string | undefined {
+  const p = controller.positionOf(id);
+  if (!p) return undefined;
+  return status.population.settlements?.find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= s.radius + 1)?.name;
+}
+
+function homeIn(id: EntityId, status: WorldStatus): string {
+  const name = settlementOf(id, status);
+  return name ? ` in ${name}` : "";
+}

@@ -236,6 +236,27 @@ pub fn decide(
         } else {
             None
         };
+        // A shared store nearby: somewhere to put surplus, and to fall back on when hungry.
+        let store = index.structure_near(pos, STORE_RANGE, |s| {
+            s.stores() && nav.0.reachable(pos, s.pos)
+        });
+        let carried_food =
+            me.inventory.0.count(ResourceKind::Berries) + me.inventory.0.count(ResourceKind::Meat);
+        let store_low = store.is_some_and(|s| s.stored * 2 < s.store_capacity);
+        if let Some(s) = store {
+            if food.is_none() && n.hunger > 0.3 && s.stored > 0 {
+                let plan =
+                    Plan::new(K::Fetch, "hungry, taking food from the store").at(s.id, s.pos);
+                consider(0.05 + n.hunger * 1.15, plan, &mut rng);
+            }
+            if stage.is_independent()
+                && carried_food >= FOOD_STOCK - STORE_KEEP
+                && s.stored < s.store_capacity
+            {
+                let plan = Plan::new(K::Store, "putting spare food in the store").at(s.id, s.pos);
+                consider((0.2 + 0.3 * p.empathy) * leisure, plan, &mut rng);
+            }
+        }
         let berries = index.nearest_reachable(&nav.0, pos, 60.0, |r| {
             r.kind == ResourceKind::Berries && r.quantity >= 1.0
         });
@@ -249,6 +270,9 @@ pub fn decide(
             };
             let stock = if me.inventory.0.count(ResourceKind::Berries) < 4 {
                 0.15 * (1.0 - n.hunger)
+            } else if store_low && carried_food < FOOD_STOCK && stage.is_independent() {
+                // Filling the common store.
+                (0.05 + 0.15 * p.empathy) * (1.0 - n.hunger) * leisure
             } else {
                 0.0
             };
@@ -360,8 +384,18 @@ pub fn decide(
         }
 
         // Rest, under a roof when there is one nearby.
-        let shelter = index
-            .structure_near(pos, 15.0, |s| s.shelters() && nav.0.reachable(pos, s.pos))
+        // Home first, then the nearest roof.
+        let home = me.social.0.home.and_then(|h| {
+            index
+                .structures
+                .iter()
+                .find(|s| s.id == h && s.shelters() && s.pos.distance(pos) <= 40.0)
+                .filter(|s| nav.0.reachable(pos, s.pos))
+        });
+        let shelter = home
+            .or_else(|| {
+                index.structure_near(pos, 15.0, |s| s.shelters() && nav.0.reachable(pos, s.pos))
+            })
             .map(|s| s.pos);
         if !clock.is_daylight() && n.fatigue > 0.25 {
             let plan = match shelter {

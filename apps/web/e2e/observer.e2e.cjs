@@ -67,6 +67,8 @@ await page.getByTestId("mind").waitFor();
 await page.getByTestId("model-select").locator("option[value=scripted]").waitFor({ state: "attached" });
 await page.getByTestId("cognition").filter({ hasText: "Minds:" }).waitFor({ timeout: 15000 });
 console.log("mind and model selector shown");
+// M4a: the roster lists settlements (none yet in a new world).
+await page.getByTestId("settlements").filter({ hasText: "Settlements:" }).waitFor();
 await page.waitForTimeout(1500);
 if (shot) await page.screenshot({ path: shot });
 

@@ -28,6 +28,16 @@ export function Roster() {
         </p>
       )}
       {pop && <WorldKnowledge pop={pop} />}
+      {pop && (
+        <p className="text-xs text-stone-400" data-testid="settlements">
+          Settlements:{" "}
+          {pop.settlements?.length
+            ? pop.settlements
+                .map((s) => `${s.name} (${s.residents} living, ${s.structures} buildings, ${s.stored_food} food stored, since day ${Math.floor(s.founded_tick / status.ticks_per_day)})`)
+                .join("; ")
+            : "none yet; people need homes and a place to come back to"}
+        </p>
+      )}
       <ul className="flex flex-wrap gap-1">
         {humans.map((h) => (
           <li key={h.id}>

@@ -56,6 +56,7 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/v1/world/entities/{id}", get(entity))
         .route("/v1/world/events", get(events))
         .route("/v1/world/chronicle", get(chronicle))
+        .route("/v1/world/settlements", get(settlements))
         .route("/v1/cognition/models", get(models))
         .route("/v1/world/stream", get(stream))
         .merge(control)
@@ -178,6 +179,16 @@ async fn metrics(State(s): State<AppState>) -> impl IntoResponse {
         st.observers.to_string(),
     );
     gauge("srishti_humans", "Living humans", st.humans.to_string());
+    gauge(
+        "srishti_settlements",
+        "Settlements people live in",
+        st.population.settlements.len().to_string(),
+    );
+    gauge(
+        "srishti_stored_food",
+        "Food units in shared stores",
+        st.population.stored_food.to_string(),
+    );
     if let Some(c) = &st.cognition {
         gauge(
             "srishti_cognition_in_flight",
@@ -260,6 +271,10 @@ async fn entities(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
 
 async fn chronicle(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
     Ok(Json(s.sim.chronicle().await?))
+}
+
+async fn settlements(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.sim.settlements().await?))
 }
 
 async fn entity(State(s): State<AppState>, Path(id): Path<u64>) -> ApiResult<impl IntoResponse> {

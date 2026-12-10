@@ -71,3 +71,13 @@ describe("deliberation narration", () => {
     expect(narrate(e, name)).toBe("Asha thought it over, but target is a stranger to them");
   });
 });
+
+describe("settlement narration", () => {
+  it("names a new settlement and its end", () => {
+    const f = { seq: 1, tick: 1, kind: "settlement_founded", settlement: 1, name: "Sarghar", x: 1, y: 2, residents: 9, structures: 4 } as const;
+    expect(narrate(f, () => "")).toBe("9 people living around 4 buildings are now known as Sarghar");
+    expect(isNotable(f)).toBe(true);
+    const a = { seq: 2, tick: 2, kind: "settlement_abandoned", settlement: 1, name: "Sarghar", reason: "left empty" } as const;
+    expect(narrate(a, () => "")).toBe("Sarghar left empty");
+  });
+});

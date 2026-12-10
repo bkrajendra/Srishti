@@ -130,6 +130,12 @@ pub struct SocialState {
     /// Model assigned for deliberation, by registry id. None means the world default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The shelter they have been sleeping under, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<EntityId>,
+    /// Nights in a row spent away from home; the home is given up after a while.
+    #[serde(default)]
+    pub nights_away: u16,
     /// The latest deliberation, accepted or not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thought: Option<crate::cognition::Thought>,

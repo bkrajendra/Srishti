@@ -39,6 +39,9 @@ export interface StructureState {
   complete: boolean;
   founder: EntityId;
   builders: EntityId[];
+  /** Shared store contents and capacity (zero for shelters). */
+  stock?: Partial<Record<ResourceKind, number>>;
+  store_capacity?: number;
 }
 
 export type Skill = "toolmaking" | "brickmaking" | "building";
@@ -147,6 +150,8 @@ export interface SocialState {
   evidence: { behaviour: Partial<Record<Role, number>>; recognised_by: Partial<Record<Role, Record<string, number>>> };
   model?: string;
   thought?: Thought;
+  /** The shelter they sleep under. */
+  home?: EntityId;
 }
 
 export interface Relations {
@@ -160,7 +165,7 @@ export interface Relations {
 export type ActivityKind =
   | "idle" | "wander" | "drink" | "forage" | "eat" | "sleep" | "flee"
   | "socialise" | "hunt" | "feed" | "court" | "follow" | "graze"
-  | "gather" | "craft" | "build";
+  | "gather" | "craft" | "build" | "store" | "fetch";
 
 export interface Activity {
   kind: ActivityKind;
@@ -310,6 +315,20 @@ export interface Population {
   knowledge?: Record<string, number>;
   discoveries?: string[];
   roles?: Partial<Record<Role, number>>;
+  settlements?: SettlementSummary[];
+  stored_food?: number;
+}
+
+export interface SettlementSummary {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  radius: number;
+  residents: number;
+  structures: number;
+  stored_food: number;
+  founded_tick: number;
 }
 
 export type Intervention =
@@ -383,7 +402,9 @@ export type EventKind =
       tokens_out: number;
       latency_ms: number;
     }
-  | { kind: "model_assigned"; entity: EntityId; model?: string };
+  | { kind: "model_assigned"; entity: EntityId; model?: string }
+  | { kind: "settlement_founded"; settlement: number; name: string; x: number; y: number; residents: number; structures: number }
+  | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string };
 
 export type HistoryEvent = { seq: number; tick: number } & EventKind;
 

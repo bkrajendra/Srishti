@@ -118,6 +118,26 @@ pub struct Population {
     /// Living people recognised in each role.
     #[serde(default)]
     pub roles: BTreeMap<String, u32>,
+    /// Places people live now.
+    #[serde(default)]
+    pub settlements: Vec<SettlementSummary>,
+    /// Food held in shared stores.
+    #[serde(default)]
+    pub stored_food: u32,
+}
+
+/// An active settlement, for status. Full records: `GET /v1/world/settlements`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettlementSummary {
+    pub id: u32,
+    pub name: String,
+    pub x: f32,
+    pub y: f32,
+    pub radius: f32,
+    pub residents: u32,
+    pub structures: u32,
+    pub stored_food: u32,
+    pub founded_tick: u64,
 }
 
 /// Compact mobile-entity state for frames.

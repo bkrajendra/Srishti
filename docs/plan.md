@@ -159,11 +159,32 @@ M3b, Srishti Agent Runtime with Rig (`crates/srishti-cognition`, Rig pinned):
 - The model registry exposes no keys or URLs (`GET /v1/cognition/models`). `POST /v1/agents/{id}/model` (admin) assigns a model and records `model_assigned`. An assigned model that is unavailable falls back to the default.
 - Not done: a population ceiling on deliberation (the budget and concurrency cap bound cost instead), and live tests against hosted providers (no keys in CI). Rig requires Rust 1.97.1, so the toolchain moved from 1.97.0.
 
-### M4 onwards
-
-Settlement detection and governance (Phase 4), civilization systems (Phase 5), scale and visualization (Phase 6), as in the spec roadmap. Re-plan at the end of M3 with profiling data.
+### M4: Settlements and governance (Phase 4)
 
 Agreed for M4 (owner, 2026-12-10): **crowding.** Today people and animals can share a spot and only water blocks them. M4 adds soft separation in the simulation: movers within a small radius of each other are nudged apart each tick (bounded push, grid-aware, never into water), so the host stays authoritative and the viewer needs no physics. People also step aside at building doorways and narrow passages so a crowd queues instead of overlapping. No rigid-body physics (Rapier stays optional per spec section on physics). Acceptance: no two humans rest on the same point for long in the soak, tick cost stays within budget at the admin max population, and paths still reach their targets.
+
+Design. Two pushes, like M3.
+
+M4a, crowding, homes, settlements and shared storage (deterministic, inside the simulation):
+
+- **Soft separation** (`systems/crowd.rs`, after movement): movers closer than 0.6 tiles are pushed apart along the line between them (a deterministic direction when they coincide), at most 0.25 tiles a tick, never into water. Anyone not sleeping at or working on a building steps out of its 0.8-tile doorway.
+- **Homes.** At 2 AM each day, a person asleep within 2.5 tiles of a finished shelter takes it as home. Sleeping under another roof three nights running moves them; ten nights away gives the home up. People head home to sleep when it is within 40 tiles.
+- **Settlements** (`systems/settlement.rs`). Finished shelters and stores closer than 16 tiles form a group. A group with at least 2 shelters and 5 residents is recognised and named; it stays recognised while it keeps 2 shelters and 2 residents, and is abandoned after 30 days short of that. Two settlements that grow together merge, the older keeping its name. Settlements are records (schema 5), not entities, and never grant anything.
+- **Storage pit**, a discovered structure recipe (idea from carrying 6 berries, needs the lean-to proven; 4 stone, 2 wood, 2 fibre; holds 40 food). It is founded where at least two roofs stand and no store is near. People with surplus food put all but 2 units in it, forage a little extra while it is under half full, and take up to 4 units when hungry and empty-handed. Berries spoil 3 % and meat 8 % a day in store.
+
+M4b, leadership (spec 14.1):
+
+- **Coordination pressure** per settlement, from residents, quarrels, unfinished or failing buildings and empty stores over the last 30 days. Thresholds live in the world config (`governance`).
+- **Proposal.** When a settlement is large enough and under pressure, a respected resident proposes choosing a leader (history event, chronicle).
+- **Election.** Candidates are adult residents with the highest reputation and support; every adult resident votes from trust and affinity towards each candidate, the candidate's reputation and competence. Plurality wins; ties go to reputation. Every ballot count is recorded.
+- **Recognised authority.** The leader holds an office record on the settlement, not a power. Acceptance (residents' mean trust in the leader) is recomputed daily; when it falls too low, or the leader dies or leaves, the office lapses and a new election can follow. Terms last two years. The leader can set a settlement priority (a goal kind) through deliberation; residents who trust the leader get a small bonus towards it.
+- **Governance history**: proposal, election, term end and lapse events, chronicle entries, and an API and observer view.
+
+**M4a status: done (2026-12-10).** Tests `people_do_not_stand_on_one_another` (everyone placed on one spot separates within 4 ticks and stays apart for 90 days) and `a_settlement_emerges_with_homes_and_a_store`. In 10-year runs on seeds 42, 7 and 11 each band formed one stable settlement in the first year with storage pits holding 100 to 230 food, and no two people ever stood within 0.2 tiles of each other at the yearly samples. Tick cost with 200 people (the default admin maximum) is 0.55 ms (about 1,800 ticks a second) on the development container, measured with `--example perf`. Snapshot schema is 5.
+
+### M5 onwards
+
+Civilization systems (Phase 5), scale and visualization (Phase 6), as in the spec roadmap.
 
 ## 4. Testing strategy
 

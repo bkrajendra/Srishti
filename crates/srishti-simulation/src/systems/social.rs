@@ -125,7 +125,9 @@ pub fn digest_events(
             EventKind::WorldCreated { .. }
             | EventKind::KnowledgeLost { .. }
             | EventKind::InterventionModeChanged { .. }
-            | EventKind::Intervened { .. } => chronicle_it = true,
+            | EventKind::Intervened { .. }
+            | EventKind::SettlementFounded { .. }
+            | EventKind::SettlementAbandoned { .. } => chronicle_it = true,
             EventKind::Born {
                 entity,
                 name: Some(_),

@@ -216,6 +216,10 @@ impl Ponder {
     }
 }
 
+/// Every settlement ever recognised, in founding order.
+#[derive(Resource, Debug, Default, Clone)]
+pub struct Settlements(pub Vec<d::Settlement>);
+
 /// Names of every human who ever lived, so new names never repeat.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Names(pub BTreeSet<String>);
@@ -271,6 +275,11 @@ pub struct SeenStructure {
     pub kind: String,
     pub complete: bool,
     pub condition: f32,
+    /// People it shelters.
+    pub capacity: u32,
+    /// Food units it can hold, and holds.
+    pub store_capacity: u32,
+    pub stored: u32,
     /// Materials still to deliver (or for repair), in a stable order.
     pub missing: Vec<(ResourceKind, u32)>,
 }
@@ -278,7 +287,12 @@ pub struct SeenStructure {
 impl SeenStructure {
     /// Finished and in good enough repair to keep people dry.
     pub fn shelters(&self) -> bool {
-        self.complete && self.condition >= crate::rules::SHELTER_MIN_CONDITION
+        self.capacity > 0 && self.complete && self.condition >= crate::rules::SHELTER_MIN_CONDITION
+    }
+
+    /// A finished shared store.
+    pub fn stores(&self) -> bool {
+        self.store_capacity > 0 && self.complete
     }
 
     pub fn wants_work(&self) -> bool {

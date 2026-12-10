@@ -161,6 +161,21 @@ pub enum EventKind {
         tokens_out: u32,
         latency_ms: u32,
     },
+    /// People who live, build and store in one place are recognised as a settlement.
+    SettlementFounded {
+        settlement: u32,
+        name: String,
+        x: f32,
+        y: f32,
+        residents: u32,
+        structures: u32,
+    },
+    /// A settlement nobody lives in any more, or one that grew into another.
+    SettlementAbandoned {
+        settlement: u32,
+        name: String,
+        reason: String,
+    },
     /// An observer chose which model thinks for this person (None: the world default).
     ModelAssigned {
         entity: EntityId,
@@ -194,6 +209,8 @@ impl EventKind {
             EventKind::GoalAdopted { .. } => "goal_adopted",
             EventKind::Deliberated { .. } => "deliberated",
             EventKind::ModelAssigned { .. } => "model_assigned",
+            EventKind::SettlementFounded { .. } => "settlement_founded",
+            EventKind::SettlementAbandoned { .. } => "settlement_abandoned",
         }
     }
 }

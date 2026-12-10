@@ -71,5 +71,27 @@
     },
     "base_success": 0.6,
     "conditions": []
+  },
+  {
+    "id": "store_pit",
+    "name": "Storage pit",
+    "skill": "building",
+    "requires": [
+      "lean_to"
+    ],
+    "inputs": {
+      "berries": 6
+    },
+    "structure": {
+      "materials": {
+        "stone": 4,
+        "wood": 2,
+        "fibre": 2
+      },
+      "work_hours": 4,
+      "store": 40
+    },
+    "base_success": 0.6,
+    "conditions": []
   }
 ]

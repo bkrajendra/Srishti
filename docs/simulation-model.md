@@ -62,6 +62,13 @@ Recipes live in `crates/srishti-simulation/data/recipes.json`. The engine decide
 - **Collaboration**: adults join a trusted companion's hunt (each extra hunter adds 15 % to the chance, meat is shared), share food with hungry family and friends, and give spare tools.
 - **Roles** (gatherer, hunter, craftsperson, builder, teacher, researcher) are derived daily from behaviour counters with a 60-day half-life and from recognition by people who benefited or watched. See `systems/social.rs` for the thresholds. Roles are labels only; they never change what a person is allowed to do.
 
+## Crowding, homes and settlements (M4a)
+
+- **Personal space.** After movement, people and animals closer than 0.6 tiles are nudged apart (at most 0.25 tiles a tick, never into water). People not sleeping at or working on a building step out of its doorway (0.8 tiles).
+- **Homes.** At 2 AM each simulated day, someone asleep within 2.5 tiles of a finished shelter takes it as home; three nights under another roof moves them, ten nights away gives it up. Sleepers head home when it is within 40 tiles.
+- **Settlements.** Finished shelters and stores within 16 tiles of each other form a place. Recognised with 2 or more shelters and 5 or more residents, kept while 2 shelters and 2 residents remain, abandoned after 30 days short of that; places that grow together merge. Each gets a generated name, and founding and abandonment go into history and the chronicle.
+- **Storage pits** hold 40 food for everyone. Surplus goes in (each keeps 2 units), people forage a little extra while a store is under half full, and the hungry take up to 4 units. Stored berries spoil 3 % a day and meat 8 %.
+
 ## Deliberation (M3b)
 
 - **Who thinks.** A person of 14 or more is put on a waiting list when someone close dies, when they succeed at a recipe for the first time, after a quarrel, or when their goal runs its course. The most urgent reason is kept (death, discovery, quarrel, then stock-taking). Nobody deliberates twice within the cooldown (3 simulated days by default).

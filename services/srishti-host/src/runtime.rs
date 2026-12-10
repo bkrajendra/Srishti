@@ -59,6 +59,7 @@ pub enum Command {
     Entities(oneshot::Sender<Vec<EntityRecord>>),
     Entity(EntityId, oneshot::Sender<Option<EntityRecord>>),
     Chronicle(oneshot::Sender<Vec<srishti_domain::HistoryEvent>>),
+    Settlements(oneshot::Sender<Vec<srishti_domain::Settlement>>),
     Deliberations(usize, f32, oneshot::Sender<Vec<DeliberationRequest>>),
     Deliberate(Box<DeliberationOutcome>, oneshot::Sender<bool>),
     AssignModel(
@@ -172,6 +173,12 @@ impl SimHandle {
     pub async fn chronicle(&self) -> Result<Vec<srishti_domain::HistoryEvent>, SendError> {
         let (tx, rx) = oneshot::channel();
         self.send(Command::Chronicle(tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
+    pub async fn settlements(&self) -> Result<Vec<srishti_domain::Settlement>, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::Settlements(tx))?;
         rx.await.map_err(|_| SendError::Stopped)
     }
 
@@ -474,6 +481,9 @@ impl SimLoop {
             Command::Entity(id, reply) => {
                 let _ = reply.send(self.sim.entity(id));
             }
+            Command::Settlements(reply) => {
+                let _ = reply.send(self.sim.settlements().to_vec());
+            }
             Command::Chronicle(reply) => {
                 let _ = reply.send(self.sim.chronicle().to_vec());
             }
@@ -634,6 +644,24 @@ impl SimLoop {
                 knowledge: census.knowledge,
                 discoveries: census.discoveries,
                 roles: census.roles,
+                settlements: self
+                    .sim
+                    .settlements()
+                    .iter()
+                    .filter(|s| s.active())
+                    .map(|s| srishti_protocol::SettlementSummary {
+                        id: s.id,
+                        name: s.name.clone(),
+                        x: s.center.x,
+                        y: s.center.y,
+                        radius: s.radius,
+                        residents: s.residents.len() as u32,
+                        structures: s.structures.len() as u32,
+                        stored_food: s.stored_food,
+                        founded_tick: s.founded_tick,
+                    })
+                    .collect(),
+                stored_food: census.stored_food,
             },
             intervention_mode: cfg.intervention_mode,
             influenced: self.sim.influenced(),

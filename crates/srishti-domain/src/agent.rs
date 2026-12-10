@@ -236,6 +236,10 @@ pub enum ActivityKind {
     Craft,
     /// Deliver materials to, or work on, a building site.
     Build,
+    /// Put surplus food into a shared store.
+    Store,
+    /// Take food from a shared store.
+    Fetch,
 }
 
 /// What the agent is doing now and why. `reason` is a short, human-readable explanation.
@@ -498,9 +502,23 @@ pub struct StructureState {
     /// Everyone who delivered or worked, in order of first contribution.
     #[serde(default)]
     pub builders: Vec<EntityId>,
+    /// Shared store: what it holds and how many units fit. Zero capacity for shelters.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stock: BTreeMap<ResourceKind, u32>,
+    #[serde(default)]
+    pub store_capacity: u32,
 }
 
 impl StructureState {
+    /// Food units held in a store.
+    pub fn stored_food(&self) -> u32 {
+        self.stock
+            .iter()
+            .filter(|(k, _)| k.is_food())
+            .map(|(_, n)| *n)
+            .sum()
+    }
+
     pub fn missing(&self, kind: ResourceKind) -> u32 {
         self.needed
             .get(&kind)

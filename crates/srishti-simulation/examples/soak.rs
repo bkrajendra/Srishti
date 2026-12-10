@@ -49,6 +49,12 @@ fn main() {
                     made.push(format!("built {structure}"))
                 }
                 EventKind::KnowledgeLost { recipe } => made.push(format!("lost {recipe}")),
+                EventKind::SettlementFounded {
+                    name, residents, ..
+                } => made.push(format!("founded {name} ({residents})")),
+                EventKind::SettlementAbandoned { name, reason, .. } => {
+                    made.push(format!("{name} {reason}"))
+                }
                 EventKind::RoleRecognised { name, role, .. } => {
                     made.push(format!("{name}:{role:?}"))
                 }
@@ -69,9 +75,33 @@ fn main() {
             c.animals
         );
         println!(
-            "          knowledge {:?} taught {taught} | buildings {:?} sites {} | roles {:?}",
-            c.knowledge, c.structures, c.sites, c.roles
+            "          knowledge {:?} taught {taught} | buildings {:?} sites {} store {} | roles {:?}",
+            c.knowledge, c.structures, c.sites, c.stored_food, c.roles
         );
+        let places: Vec<String> = sim
+            .settlements()
+            .iter()
+            .filter(|s| s.active())
+            .map(|s| format!("{} {}p {}b", s.name, s.residents.len(), s.structures.len()))
+            .collect();
+        let crowd = {
+            let hs: Vec<_> = sim
+                .entities()
+                .into_iter()
+                .filter(|e| e.human.is_some())
+                .map(|e| e.position)
+                .collect();
+            let mut n = 0;
+            for i in 0..hs.len() {
+                for j in (i + 1)..hs.len() {
+                    if hs[i].distance(hs[j]) < 0.2 {
+                        n += 1;
+                    }
+                }
+            }
+            n
+        };
+        println!("          settlements {places:?} | overlapping pairs {crowd} | {made:?}");
     }
     println!("elapsed {:?}", started.elapsed());
 }

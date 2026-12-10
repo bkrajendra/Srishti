@@ -61,6 +61,7 @@ const RECIPES: Record<string, string> = {
   brick: "sun-dried bricks",
   lean_to: "a lean-to",
   brick_hut: "a brick hut",
+  store_pit: "a storage pit",
 };
 
 export function recipeName(id: string): string {
@@ -137,6 +138,10 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return e.accepted
         ? `${who(e.entity)} resolved to ${GOAL_NAMES[e.goal ?? "be_with_people"]}${e.target !== undefined ? ` (${who(e.target)})` : ""}: “${e.text}”`
         : `${who(e.entity)} thought it over, but ${e.text}`;
+    case "settlement_founded":
+      return `${e.residents} people living around ${e.structures} buildings are now known as ${e.name}`;
+    case "settlement_abandoned":
+      return `${e.name} ${e.reason}`;
     case "model_assigned":
       return `${who(e.entity)} now thinks with ${e.model ?? "the world default"}`;
   }

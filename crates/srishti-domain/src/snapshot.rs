@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::{config::WorldConfig, entity::EntityRecord, terrain::TerrainGrid};
 
 /// Bump on any incompatible change to [`WorldSnapshot`]; add a migration in the loader.
-pub const SNAPSHOT_SCHEMA_VERSION: u32 = 4;
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 5;
 
 /// Oldest snapshot schema the loader can upgrade.
 pub const MIN_SNAPSHOT_SCHEMA_VERSION: u32 = 1;
@@ -39,6 +39,9 @@ pub struct WorldSnapshot {
     /// Community memory: the most salient shared events, oldest first.
     #[serde(default)]
     pub chronicle: Vec<crate::event::HistoryEvent>,
+    /// Every settlement ever recognised, abandoned ones included. Schema 5.
+    #[serde(default)]
+    pub settlements: Vec<crate::settlement::Settlement>,
 }
 
 /// Temporary environmental modifiers, set by nature interventions.

@@ -195,7 +195,9 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
                 .0
                 .iter()
                 .rev()
-                .find(|r| r.structure.is_some() && c.knows(&r.id).is_some())
+                .find(|r| {
+                    r.structure.as_ref().is_some_and(|x| x.capacity > 0) && c.knows(&r.id).is_some()
+                })
                 .filter(|r| {
                     // A hut replaces lean-tos but is only worth founding once bricks are proven.
                     r.requires
@@ -217,6 +219,41 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
                     .recipe(&r.id);
                 out.push(((0.3 + 0.3 * p.curiosity) * l, plan));
             }
+        }
+    }
+
+    // (b2) A common store where people already live under roofs and none is near.
+    if site.is_none()
+        && let Some(r) = c.book.get("store_pit")
+        && c.knows(&r.id).is_some()
+        && r.requires
+            .iter()
+            .all(|q| c.knows(q).is_some_and(|k| k.proven()))
+    {
+        let roofs = c
+            .index
+            .structures
+            .iter()
+            .filter(|s| s.shelters() && s.pos.distance(c.anchor) <= 20.0)
+            .count();
+        let has_store = c.index.structures.iter().any(|s| {
+            s.store_capacity > 0
+                && (s.pos.distance(c.anchor) <= 30.0
+                    || s.pos.distance(c.pos) <= crate::rules::STORE_RANGE)
+        });
+        if roofs >= 2 && !has_store {
+            let n = c
+                .index
+                .structures
+                .iter()
+                .filter(|s| s.pos.distance(c.anchor) <= 20.0)
+                .count() as f32;
+            let (a, rad) = (n * 2.4, 2.5 + n * 0.8);
+            let spot = Position::new(c.anchor.x + a.cos() * rad, c.anchor.y + a.sin() * rad);
+            let plan = Plan::new(K::Build, "starting a storage pit for everyone")
+                .to(spot)
+                .recipe(&r.id);
+            out.push(((0.25 + 0.3 * p.patience) * l, plan));
         }
     }
 

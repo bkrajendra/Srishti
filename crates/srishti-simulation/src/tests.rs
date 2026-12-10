@@ -552,3 +552,92 @@ fn deliberation_is_validated_and_recorded() {
     assert_eq!(h.social.model.as_deref(), Some("scripted"));
     assert!(h.social.thought.is_some());
 }
+
+#[test]
+fn people_do_not_stand_on_one_another() {
+    let mut sim = Simulation::create("w", valley(42, 48)).unwrap();
+    // Put everyone on one spot, then let them sort themselves out.
+    let mut snap = sim.snapshot().unwrap();
+    let spot = snap
+        .entities
+        .iter()
+        .find(|e| e.human.is_some())
+        .unwrap()
+        .position;
+    for e in snap.entities.iter_mut().filter(|e| e.human.is_some()) {
+        e.position = spot;
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.step(4);
+    let crowded = |sim: &mut Simulation| {
+        let hs: Vec<_> = sim
+            .entities()
+            .into_iter()
+            .filter(|e| e.human.is_some())
+            .map(|e| e.position)
+            .collect();
+        let mut n = 0;
+        for i in 0..hs.len() {
+            for j in (i + 1)..hs.len() {
+                n += usize::from(hs[i].distance(hs[j]) < 0.2);
+            }
+        }
+        n
+    };
+    assert_eq!(crowded(&mut sim), 0, "people still stacked after 4 ticks");
+    for _ in 0..30 {
+        sim.step(day(&sim) * 3);
+        assert_eq!(crowded(&mut sim), 0);
+    }
+}
+
+#[test]
+fn a_settlement_emerges_with_homes_and_a_store() {
+    let mut sim = Simulation::create("w", valley(42, 96)).unwrap();
+    let mut founded = Vec::new();
+    for _ in 0..8 {
+        sim.step(day(&sim) * 90);
+        for e in sim.drain_events() {
+            if let EventKind::SettlementFounded {
+                name, residents, ..
+            } = e.kind
+            {
+                founded.push((name, residents));
+            }
+        }
+    }
+    assert!(!founded.is_empty(), "no settlement in two years");
+    assert!(founded.iter().all(|f| f.1 >= 5));
+    let places: Vec<_> = sim
+        .settlements()
+        .iter()
+        .filter(|s| s.active())
+        .cloned()
+        .collect();
+    assert!(!places.is_empty());
+    let s = &places[0];
+    assert!(s.residents.len() >= 2 && s.structures.len() >= 2);
+    let people = sim.entities();
+    let homes = people
+        .iter()
+        .filter_map(|e| e.human.as_ref())
+        .filter(|h| h.social.home.is_some_and(|h| s.structures.contains(&h)))
+        .count();
+    assert_eq!(homes, s.residents.len());
+    let census = sim.census();
+    assert!(
+        census.structures.get("store_pit").copied().unwrap_or(0) >= 1,
+        "{census:?}"
+    );
+    assert!(census.stored_food > 0);
+    assert!(
+        sim.chronicle()
+            .iter()
+            .any(|e| matches!(e.kind, EventKind::SettlementFounded { .. }))
+    );
+    // Settlements and homes survive a snapshot.
+    let snap = sim.snapshot().unwrap();
+    assert_eq!(snap.schema_version, 5);
+    let back = Simulation::restore(snap).unwrap();
+    assert_eq!(back.settlements(), sim.settlements());
+}

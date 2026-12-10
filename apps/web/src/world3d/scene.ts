@@ -20,7 +20,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Scene } from "@babylonjs/core/scene";
 import type { EntityId, EntityRecord, MoverDto, ServerMessage, TerrainGrid, WorldStatus } from "../net/protocol";
-import { HUMAN_COLOUR, RESOURCE_COLOURS, SELECTION_COLOUR, SPECIES_COLOURS, STRUCTURE_COLOURS, TERRAIN_COLOURS } from "./palette";
+import { HUMAN_COLOUR, RESOURCE_COLOURS, SELECTION_COLOUR, SETTLEMENT_COLOUR, SPECIES_COLOURS, STRUCTURE_COLOURS, TERRAIN_COLOURS } from "./palette";
 import { FrameClock, MAX_SLIDE_TILES } from "./interp";
 import { HeightField, tint } from "./terrain";
 
@@ -210,6 +210,9 @@ export class WorldScene {
     const hut = CreateCylinder("brick_hut", { diameterTop: 0, diameterBottom: 2.2, height: 2.2, tessellation: 8 }, s);
     hut.bakeTransformIntoVertices(Matrix.Translation(0, 1.1, 0));
     add("brick_hut", hut, STRUCTURE_COLOURS.brick_hut!);
+    const pit = CreateCylinder("store_pit", { diameterTop: 1.8, diameterBottom: 1.4, height: 0.35, tessellation: 10 }, s);
+    pit.bakeTransformIntoVertices(Matrix.Translation(0, 0.17, 0));
+    add("store_pit", pit, STRUCTURE_COLOURS.store_pit!);
     const site = CreateBox("site", { width: 1.6, height: 0.3, depth: 1.6 }, s);
     site.bakeTransformIntoVertices(Matrix.Translation(0, 0.15, 0));
     add("site", site, STRUCTURE_COLOURS.site!);
@@ -249,7 +252,35 @@ export class WorldScene {
     }
   }
 
+  /** Faint boundary rings around settlements, rebuilt only when they change. */
+  private settlementRings = new Map<number, { key: string; mesh: Mesh }>();
+
+  private drawSettlements(list: NonNullable<WorldStatus["population"]["settlements"]>): void {
+    if (!this.heights) return;
+    const seen = new Set<number>();
+    for (const st of list) {
+      seen.add(st.id);
+      const r = st.radius + 3;
+      const key = `${st.x.toFixed(1)},${st.y.toFixed(1)},${r.toFixed(1)}`;
+      const old = this.settlementRings.get(st.id);
+      if (old?.key === key) continue;
+      old?.mesh.dispose(false, true);
+      const mesh = CreateTorus(`settlement-${st.id}`, { diameter: r * 2, thickness: 0.15, tessellation: 64 }, this.scene);
+      mesh.position = this.ground(st.x, st.y).add(new Vector3(0, 0.15, 0));
+      mesh.material = this.material(`settlement-${st.id}`, SETTLEMENT_COLOUR, 0.45);
+      mesh.isPickable = false;
+      this.settlementRings.set(st.id, { key, mesh });
+    }
+    for (const [id, ring] of this.settlementRings) {
+      if (!seen.has(id)) {
+        ring.mesh.dispose(false, true);
+        this.settlementRings.delete(id);
+      }
+    }
+  }
+
   applyStatus(status: WorldStatus): void {
+    this.drawSettlements(status.population?.settlements ?? []);
     // Sun height from the logical world clock, never from the browser clock.
     const m = status.minute_of_day;
     this.targetDaylight = Math.max(0, Math.sin((Math.PI * (m - 330)) / 780));

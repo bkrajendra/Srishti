@@ -448,6 +448,55 @@ pub fn humans(
                     &mut log,
                 );
             }
+            K::Store | K::Fetch => {
+                if !arrived {
+                    continue;
+                }
+                finish(&mut me.act);
+                let Some(store) = target
+                    .and_then(|t| index.structures.iter().find(|s| s.id == t))
+                    .filter(|s| s.stores() && s.pos.distance(pos) <= REACH + 1.0)
+                else {
+                    continue;
+                };
+                let Ok((_, _, mut st)) = sites.get_mut(store.entity) else {
+                    continue;
+                };
+                let st = &mut st.0;
+                if kind == K::Store {
+                    // Keep a little on hand; the rest goes to everyone.
+                    let mut keep = STORE_KEEP;
+                    for k in [ResourceKind::Meat, ResourceKind::Berries] {
+                        let have = me.inventory.0.count(k);
+                        let own = have.min(keep);
+                        keep -= own;
+                        let room = st.store_capacity.saturating_sub(st.stored_food());
+                        let n = me.inventory.0.take(k, (have - own).min(room));
+                        if n > 0 {
+                            *st.stock.entry(k).or_default() += n;
+                            me.social.0.evidence.add(Role::Gatherer, 0.5);
+                        }
+                    }
+                } else {
+                    let capacity = if clock.age_years(me.human.birth_tick) < ADULT_AGE {
+                        CHILD_CAPACITY
+                    } else {
+                        ADULT_CAPACITY
+                    };
+                    let mut want = FETCH_UNITS;
+                    for k in [ResourceKind::Meat, ResourceKind::Berries] {
+                        let room = capacity.saturating_sub(me.inventory.0.load())
+                            / srishti_domain::Inventory::weight(k);
+                        let n = st.stock.get(&k).copied().unwrap_or(0).min(want).min(room);
+                        if n > 0 {
+                            *st.stock.entry(k).or_default() -= n;
+                            me.inventory.0.add(k, n, capacity);
+                            want -= n;
+                        }
+                    }
+                    st.stock.retain(|_, n| *n > 0);
+                }
+            }
             K::Build => {
                 let Some(recipe) = me.act.0.recipe.as_deref().and_then(|x| book.get(x)) else {
                     finish(&mut me.act);
@@ -480,6 +529,8 @@ pub fn humans(
                         complete: false,
                         founder: me.id.0,
                         builders: vec![me.id.0],
+                        stock: Default::default(),
+                        store_capacity: spec.store,
                     };
                     commands.spawn((Id(id), Pos(pos), Structure(state)));
                     log.record(

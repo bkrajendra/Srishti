@@ -25,6 +25,9 @@ pub fn build_index(
             kind: st.0.kind.clone(),
             complete: st.0.complete,
             condition: st.0.condition,
+            capacity: st.0.capacity,
+            store_capacity: st.0.store_capacity,
+            stored: st.0.stored_food(),
             missing: if st.0.complete {
                 if st.0.condition < crate::rules::REPAIR_BELOW {
                     vec![(srishti_domain::ResourceKind::Wood, 1)]
