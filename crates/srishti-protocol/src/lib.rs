@@ -71,6 +71,27 @@ pub struct WorldStatus {
     pub durability: Durability,
     /// Operator-facing explanation when the runtime paused itself.
     pub notice: Option<String>,
+    /// Deliberation (tier 2 cognition) activity. Absent when no agent runtime is attached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cognition: Option<CognitionStatus>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CognitionStatus {
+    pub enabled: bool,
+    pub default_model: String,
+    pub in_flight: u32,
+    /// People waiting to think.
+    pub waiting: u32,
+    pub accepted: u64,
+    pub rejected: u64,
+    pub failed: u64,
+    /// Requests dropped because the day's token budget was spent or no model could run.
+    pub skipped: u64,
+    /// Tokens spent on the current simulated day, and the day's budget (0 = unlimited).
+    pub tokens_today: u64,
+    pub tokens_per_day: u64,
+    pub tokens_total: u64,
 }
 
 /// Human population breakdown and lifetime totals.

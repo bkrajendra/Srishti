@@ -62,6 +62,11 @@ console.log("knowledge:", know.trim());
 await page.getByTestId("social").getByRole("meter", { name: "Reputation" }).waitFor();
 await page.getByTestId("chronicle").filter({ hasText: "World created" }).waitFor({ timeout: 15000 });
 console.log("chronicle shows the world's creation");
+// M3b: the inspector shows the person's mind and who thinks for them; status shows minds.
+await page.getByTestId("mind").waitFor();
+await page.getByTestId("model-select").locator("option[value=scripted]").waitFor({ state: "attached" });
+await page.getByTestId("cognition").filter({ hasText: "Minds:" }).waitFor({ timeout: 15000 });
+console.log("mind and model selector shown");
 await page.waitForTimeout(1500);
 if (shot) await page.screenshot({ path: shot });
 

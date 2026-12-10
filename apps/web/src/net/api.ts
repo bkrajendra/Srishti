@@ -1,4 +1,4 @@
-import type { EntityRecord, HistoryEvent, Intervention, InterventionMode, RuntimeState } from "./protocol";
+import type { EntityRecord, HistoryEvent, Intervention, InterventionMode, ModelsResponse, RuntimeState } from "./protocol";
 
 const TOKEN_KEY = "srishti.adminToken";
 
@@ -50,6 +50,11 @@ export const control = {
 
 export const fetchEntity = (id: number) => request<EntityRecord>("GET", `/v1/world/entities/${id}`);
 export const fetchChronicle = () => request<HistoryEvent[]>("GET", "/v1/world/chronicle");
+export const fetchModels = () => request<ModelsResponse>("GET", "/v1/cognition/models");
+
+/** Choose which model thinks for a person; null returns them to the world default. */
+export const assignModel = (id: number, model: string | null) =>
+  request<{ ok: boolean }>("POST", `/v1/agents/${id}/model`, { model });
 
 /** Observer acts that change the world. Refused by the host unless the world's mode allows them. */
 export const acts = {

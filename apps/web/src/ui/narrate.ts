@@ -1,4 +1,4 @@
-import type { DeathCause, GoalKind, HistoryEvent, MemoryItem, Role } from "../net/protocol";
+import type { DeathCause, GoalKind, HistoryEvent, MemoryItem, Role, Trigger } from "../net/protocol";
 
 export const ROLE_NAMES: Record<Role, string> = {
   gatherer: "gatherer",
@@ -16,6 +16,13 @@ export const GOAL_NAMES: Record<GoalKind, string> = {
   teach_others: "teach others",
   be_with_people: "be among people",
   explore: "explore",
+};
+
+export const TRIGGER_NAMES: Record<Trigger, string> = {
+  bereaved: "grieving",
+  quarrel: "after a quarrel",
+  discovered: "after a discovery",
+  reconsider: "taking stock",
 };
 
 /** One line for a personal memory. */
@@ -126,6 +133,12 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return `${e.name} is no longer seen as a ${ROLE_NAMES[e.role]}`;
     case "goal_adopted":
       return `${who(e.entity)} now wants to ${GOAL_NAMES[e.goal]}`;
+    case "deliberated":
+      return e.accepted
+        ? `${who(e.entity)} resolved to ${GOAL_NAMES[e.goal ?? "be_with_people"]}${e.target !== undefined ? ` (${who(e.target)})` : ""}: “${e.text}”`
+        : `${who(e.entity)} thought it over, but ${e.text}`;
+    case "model_assigned":
+      return `${who(e.entity)} now thinks with ${e.model ?? "the world default"}`;
   }
 }
 
@@ -134,5 +147,8 @@ export function isNotable(e: HistoryEvent): boolean {
   if (e.kind === "born" || e.kind === "died") return e.name !== undefined;
   if (e.kind === "discovered") return e.first_in_world;
   if (e.kind === "quarrelled" || e.kind === "shared" || e.kind === "goal_adopted") return false;
+  // A considered choice after a death, a quarrel or a discovery is part of the story.
+  if (e.kind === "deliberated") return e.accepted && e.trigger !== "reconsider";
+  if (e.kind === "model_assigned") return false;
   return e.kind !== "resource_depleted" && e.kind !== "resource_replenished";
 }

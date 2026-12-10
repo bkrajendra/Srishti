@@ -327,3 +327,114 @@ async fn interventions_are_gated_recorded_and_persisted() {
     assert_eq!(status["intervention_mode"], "nature");
     host.stop().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn people_deliberate_with_the_offline_mind_and_models_can_be_assigned() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = config(&dir, Some("s3cret"));
+    cfg.cognition.poll_ms = 50;
+    cfg.cognition.cooldown_days = 0.5;
+    srishti_host::init_world(&cfg, world(), None).await.unwrap();
+    let host = srishti_host::start(&cfg, None).await.unwrap();
+    let addr = host.addr;
+    let tok = Some("s3cret");
+
+    let (code, models) = http(addr, "GET", "/v1/cognition/models", None, None).await;
+    assert_eq!(code, 200);
+    assert_eq!(models["default_model"], "scripted");
+    assert_eq!(models["models"][0]["id"], "scripted");
+    assert_eq!(models["models"][0]["available"], true);
+    assert!(!models.to_string().contains("api_key"));
+
+    http(
+        addr,
+        "POST",
+        "/v1/world/speed",
+        Some(r#"{"max":true}"#),
+        tok,
+    )
+    .await;
+    let mut accepted = 0;
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let st = http(addr, "GET", "/v1/world", None, None).await.1;
+        accepted = st["cognition"]["accepted"].as_u64().unwrap_or(0);
+        if accepted >= 3 {
+            break;
+        }
+    }
+    assert!(accepted >= 3, "accepted deliberations: {accepted}");
+    http(addr, "POST", "/v1/world/pause", None, tok).await;
+
+    let entities = http(addr, "GET", "/v1/world/entities", None, None).await.1;
+    let thinker = entities
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| !e["human"]["social"]["thought"].is_null())
+        .expect("someone has a recorded thought");
+    let thought = &thinker["human"]["social"]["thought"];
+    assert_eq!(thought["model"], "scripted");
+    assert!(!thought["text"].as_str().unwrap().is_empty());
+    let id = thinker["id"].as_u64().unwrap();
+
+    let path = format!("/v1/agents/{id}/model");
+    let assign = r#"{"model":"scripted"}"#;
+    assert_eq!(http(addr, "POST", &path, Some(assign), None).await.0, 401);
+    assert_eq!(
+        http(addr, "POST", &path, Some(r#"{"model":"gpt-9"}"#), tok)
+            .await
+            .0,
+        422
+    );
+    assert_eq!(
+        http(addr, "POST", "/v1/agents/99999999/model", Some(assign), tok)
+            .await
+            .0,
+        404
+    );
+    assert_eq!(http(addr, "POST", &path, Some(assign), tok).await.0, 200);
+    let e = http(addr, "GET", &format!("/v1/world/entities/{id}"), None, None)
+        .await
+        .1;
+    assert_eq!(e["human"]["social"]["model"], "scripted");
+    assert_eq!(
+        http(addr, "POST", &path, Some(r#"{"model":null}"#), tok)
+            .await
+            .0,
+        200
+    );
+
+    // Deliberations and the assignment reach history.
+    let mut kinds = std::collections::BTreeSet::new();
+    for _ in 0..40 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut after = 0;
+        loop {
+            let page = http(
+                addr,
+                "GET",
+                &format!("/v1/world/events?after={after}&limit=1000"),
+                None,
+                None,
+            )
+            .await
+            .1;
+            let page = page.as_array().cloned().unwrap_or_default();
+            if page.is_empty() {
+                break;
+            }
+            after = page.last().unwrap()["seq"].as_u64().unwrap();
+            kinds.extend(
+                page.iter()
+                    .map(|e| e["kind"].as_str().unwrap_or("").to_string()),
+            );
+        }
+        if kinds.contains("deliberated") && kinds.contains("model_assigned") {
+            break;
+        }
+    }
+    assert!(kinds.contains("deliberated"), "{kinds:?}");
+    assert!(kinds.contains("model_assigned"), "{kinds:?}");
+    host.stop().await.unwrap();
+}

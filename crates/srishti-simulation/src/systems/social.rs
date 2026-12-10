@@ -7,7 +7,7 @@ use bevy_ecs::prelude::*;
 use rand::RngExt;
 use srishti_domain::{
     EntityId, EventKind, Goal, GoalKind, GoalSource, HistoryEvent, KnowledgeState, MemoryItem,
-    MemoryKind, Role, RoleEvidence,
+    MemoryKind, Role, RoleEvidence, Trigger,
 };
 
 use super::sorted;
@@ -95,7 +95,12 @@ fn with(
 
 /// End of tick: turn this tick's history events into personal memories, role evidence and
 /// the community chronicle. Runs every tick so results do not depend on when the host drains.
-pub fn digest_events(log: Res<EventLog>, mut chronicle: ResMut<Chronicle>, mut people: People) {
+pub fn digest_events(
+    log: Res<EventLog>,
+    mut chronicle: ResMut<Chronicle>,
+    mut ponder: ResMut<Ponder>,
+    mut people: People,
+) {
     if log.next_seq <= chronicle.cursor {
         return;
     }
@@ -155,6 +160,9 @@ pub fn digest_events(log: Res<EventLog>, mut chronicle: ResMut<Chronicle>, mut p
                     }
                 }
                 for (id, s) in mourners {
+                    if s >= 0.4 {
+                        ponder.want(id, Trigger::Bereaved, t);
+                    }
                     with!(id, |m, _, _| remember(
                         m,
                         item(t, MemoryKind::Bereaved, Some(*entity), None, s)
@@ -179,6 +187,7 @@ pub fn digest_events(log: Res<EventLog>, mut chronicle: ResMut<Chronicle>, mut p
                 ..
             } => {
                 let mut teacher = None;
+                ponder.want(*entity, Trigger::Discovered, t);
                 with!(*entity, |m, s, mind| {
                     remember(
                         m,
@@ -241,6 +250,8 @@ pub fn digest_events(log: Res<EventLog>, mut chronicle: ResMut<Chronicle>, mut p
                 });
             }
             EventKind::Quarrelled { a, b } => {
+                ponder.want(*a, Trigger::Quarrel, t);
+                ponder.want(*b, Trigger::Quarrel, t);
                 with!(*a, |m, _, _| remember(
                     m,
                     item(t, MemoryKind::Quarrel, Some(*b), None, 0.4)
@@ -291,6 +302,7 @@ pub fn daily(
     mut rng: ResMut<SimRng>,
     recipes: Res<Recipes>,
     mut log: ResMut<EventLog>,
+    mut ponder: ResMut<Ponder>,
     mut people: Query<
         (
             Entity,
@@ -442,6 +454,8 @@ pub fn daily(
         if !stale {
             continue;
         }
+        // A deliberating mind may pick something better; the routine choice stands meanwhile.
+        ponder.want(id.0, Trigger::Reconsider, tick);
         let p = pers.0;
         let young_children = rel.0.children.len() as f32;
         let crafts = mind.0.values().filter(|k| k.proven()).count() as f32;
@@ -513,6 +527,7 @@ pub fn daily(
             since_tick: tick,
             source: GoalSource::Routine,
             why: why.to_string(),
+            target: None,
         });
         if changed {
             log.record(

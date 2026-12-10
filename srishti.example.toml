@@ -18,3 +18,39 @@ keep_snapshots = 5
 max_degraded_secs = 120               # pause the world if checkpoints fail this long
 publish_hz = 4.0                      # observer frame rate, independent of tick rate
 lease_ttl_secs = 30
+
+[cognition]
+# Deliberation (tier 2): people stop to think after a death, a discovery, a quarrel, or
+# when their goal runs its course. A model proposes a goal; the simulation validates it.
+# "scripted" is a built-in offline mind (no network, no cost). When a model is down, slow
+# or over budget, people carry on with routine goals.
+enabled = true
+default_model = "scripted"
+max_concurrent = 4
+timeout_secs = 30
+cooldown_days = 3.0                   # minimum simulated days between one person's deliberations
+tokens_per_day = 200000               # per simulated day, whole world; 0 = unlimited
+poll_ms = 500
+
+# Keys are read from the environment variable named in api_key_env, server side only.
+# Observers can assign any model listed here to a person from the inspector.
+#
+# [[cognition.models]]
+# id = "claude-haiku"
+# provider = "anthropic"
+# model = "claude-haiku-5-5"
+# api_key_env = "ANTHROPIC_API_KEY"
+#
+# [[cognition.models]]
+# id = "local-llama"
+# provider = "ollama"                 # local daemon, no key needed
+# model = "llama3.2"
+# base_url = "http://localhost:11434"
+#
+# [[cognition.models]]
+# id = "gpt"
+# provider = "openai"                 # OpenAI, or any OpenAI-compatible server via base_url
+# model = "gpt-5-mini"
+# api_key_env = "OPENAI_API_KEY"
+# max_output_tokens = 300
+# temperature = 0.7

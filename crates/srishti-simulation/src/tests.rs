@@ -455,3 +455,100 @@ fn thirty_year_soak() {
     assert!(roles >= 3, "only {roles} roles recognised in 30 years");
     assert!(c.knowledge.len() >= 3, "knowledge {:?}", c.knowledge);
 }
+
+#[test]
+fn deliberation_is_validated_and_recorded() {
+    use srishti_domain::{DeliberationOutcome, GoalSource, Proposal, Trigger};
+    let mut sim = Simulation::create("w", valley(42, 48)).unwrap();
+    sim.step(day(&sim) * 20);
+    sim.drain_events();
+    let reqs = sim.deliberation_requests(4, 3.0);
+    assert!(!reqs.is_empty(), "nobody wanted to think after 20 days");
+    assert!(reqs.len() <= 4);
+    let r = &reqs[0];
+    let ctx = &r.context;
+    assert!(ctx.age_years >= 14);
+    assert!(ctx.people.len() <= 8 && ctx.memories.len() <= 6);
+    assert!(!ctx.allowed_goals.is_empty());
+    // Taken requests leave the waiting list.
+    assert!(
+        sim.deliberation_requests(100, 3.0)
+            .iter()
+            .all(|x| x.entity != r.entity)
+    );
+
+    let outcome = |result| DeliberationOutcome {
+        entity: r.entity,
+        trigger: r.trigger,
+        model: "test".into(),
+        prompt_version: 1,
+        tokens_in: 10,
+        tokens_out: 5,
+        latency_ms: 1,
+        result,
+    };
+    // A stranger as target is refused; nothing changes but the record.
+    let before = sim.entity(r.entity).unwrap().human.unwrap().social.goal;
+    let bad = Proposal {
+        goal: srishti_domain::GoalKind::BeWithPeople,
+        target: Some(EntityId(9_999_999)),
+        explanation: "x".into(),
+    };
+    assert!(!sim.deliberate(outcome(Ok(bad))));
+    let h = sim.entity(r.entity).unwrap().human.unwrap();
+    assert_eq!(h.social.goal, before);
+    assert!(!h.social.thought.as_ref().unwrap().accepted);
+
+    // A valid proposal is adopted as a deliberated goal.
+    let good = Proposal {
+        goal: srishti_domain::GoalKind::BeWithPeople,
+        target: ctx.people.first().map(|p| p.id),
+        explanation: "I miss them\n".into(),
+    };
+    assert!(sim.deliberate(outcome(Ok(good))));
+    let h = sim.entity(r.entity).unwrap().human.unwrap();
+    let g = h.social.goal.unwrap();
+    assert_eq!(g.source, GoalSource::Deliberated);
+    assert_eq!(g.why, "I miss them");
+    // A failed call is recorded, and the routine goal stands.
+    assert!(!sim.deliberate(outcome(Err("timeout".into()))));
+    let ev = sim.drain_events();
+    let delib: Vec<_> = ev
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::Deliberated {
+                accepted,
+                text,
+                trigger,
+                ..
+            } => Some((*accepted, text.clone(), *trigger)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(delib.len(), 3);
+    assert_eq!(
+        delib.iter().map(|d| d.0).collect::<Vec<_>>(),
+        [false, true, false]
+    );
+    assert!(delib[0].1.contains("not a living person"), "{}", delib[0].1);
+    assert!(matches!(
+        delib[0].2,
+        Trigger::Bereaved | Trigger::Quarrel | Trigger::Discovered | Trigger::Reconsider
+    ));
+    assert!(ev.iter().any(|e| matches!(
+        e.kind,
+        EventKind::GoalAdopted {
+            source: GoalSource::Deliberated,
+            ..
+        }
+    )));
+
+    // Model assignment is recorded and survives a snapshot.
+    sim.assign_model(r.entity, Some("scripted".into())).unwrap();
+    assert!(sim.assign_model(EntityId(9_999_999), None).is_err());
+    let snap = sim.snapshot().unwrap();
+    let mut back = Simulation::restore(snap).unwrap();
+    let h = back.entity(r.entity).unwrap().human.unwrap();
+    assert_eq!(h.social.model.as_deref(), Some("scripted"));
+    assert!(h.social.thought.is_some());
+}

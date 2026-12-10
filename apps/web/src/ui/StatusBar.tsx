@@ -38,6 +38,11 @@ export function StatusBar() {
             Saved: {status.durability.state}
             {status.durability.last_checkpoint_tick !== null && ` @ ${status.durability.last_checkpoint_tick.toLocaleString("en-IN")}`} ({status.durability.backend})
           </span>
+          {status.cognition?.enabled && (
+            <span className="text-stone-400" data-testid="cognition" title={`${status.cognition.rejected} refused, ${status.cognition.failed} failed, ${status.cognition.skipped} skipped; ${status.cognition.tokens_today.toLocaleString("en-IN")} tokens today`}>
+              Minds: {status.cognition.in_flight} thinking, {status.cognition.waiting} waiting, {status.cognition.accepted.toLocaleString("en-IN")} choices ({status.cognition.default_model})
+            </span>
+          )}
           {status.notice && <span className="text-rose-300">{status.notice}</span>}
         </>
       )}

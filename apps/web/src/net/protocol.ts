@@ -124,6 +124,20 @@ export interface Goal {
   since_tick: number;
   source: GoalSource;
   why: string;
+  target?: EntityId;
+}
+
+export type Trigger = "bereaved" | "quarrel" | "discovered" | "reconsider";
+
+/** The latest deliberation, accepted or not. */
+export interface Thought {
+  tick: number;
+  trigger: Trigger;
+  model: string;
+  goal?: GoalKind;
+  target?: EntityId;
+  accepted: boolean;
+  text: string;
 }
 
 export interface SocialState {
@@ -132,6 +146,7 @@ export interface SocialState {
   goal?: Goal;
   evidence: { behaviour: Partial<Record<Role, number>>; recognised_by: Partial<Record<Role, Record<string, number>>> };
   model?: string;
+  thought?: Thought;
 }
 
 export interface Relations {
@@ -240,6 +255,39 @@ export interface WorldStatus {
   observers: number;
   durability: Durability;
   notice: string | null;
+  cognition?: CognitionStatus;
+}
+
+export interface CognitionStatus {
+  enabled: boolean;
+  default_model: string;
+  in_flight: number;
+  waiting: number;
+  accepted: number;
+  rejected: number;
+  failed: number;
+  skipped: number;
+  tokens_today: number;
+  tokens_per_day: number;
+  tokens_total: number;
+}
+
+export type Provider = "scripted" | "anthropic" | "openai" | "ollama";
+
+/** A model observers may assign. Keys and URLs stay on the server. */
+export interface ModelInfo {
+  id: string;
+  provider: Provider;
+  model: string;
+  available: boolean;
+  reason?: string;
+  default: boolean;
+}
+
+export interface ModelsResponse {
+  enabled: boolean;
+  default_model: string;
+  models: ModelInfo[];
 }
 
 export type InterventionMode = "observer" | "nature" | "deity";
@@ -320,7 +368,22 @@ export type EventKind =
   | { kind: "shared"; giver: EntityId; receiver: EntityId }
   | { kind: "role_recognised"; entity: EntityId; name: string; role: Role }
   | { kind: "role_lost"; entity: EntityId; name: string; role: Role }
-  | { kind: "goal_adopted"; entity: EntityId; goal: GoalKind; source: GoalSource };
+  | { kind: "goal_adopted"; entity: EntityId; goal: GoalKind; source: GoalSource }
+  | {
+      kind: "deliberated";
+      entity: EntityId;
+      trigger: Trigger;
+      model: string;
+      prompt_version: number;
+      goal?: GoalKind;
+      target?: EntityId;
+      accepted: boolean;
+      text: string;
+      tokens_in: number;
+      tokens_out: number;
+      latency_ms: number;
+    }
+  | { kind: "model_assigned"; entity: EntityId; model?: string };
 
 export type HistoryEvent = { seq: number; tick: number } & EventKind;
 

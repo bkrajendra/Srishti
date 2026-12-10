@@ -2,6 +2,7 @@
 //! long-running service that never depends on a browser being connected.
 
 pub mod api;
+pub mod cognition;
 pub mod config;
 pub mod persist;
 pub mod runtime;
@@ -18,7 +19,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 use crate::config::HostConfig;
-use crate::runtime::{DurabilityCell, SimHandle};
+use crate::runtime::{CognitionCell, DurabilityCell, SimHandle};
 
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -132,6 +133,8 @@ pub struct RunningHost {
     heartbeat: JoinHandle<()>,
     server: JoinHandle<()>,
     server_stop: oneshot::Sender<()>,
+    cognition: JoinHandle<()>,
+    cognition_stop: oneshot::Sender<()>,
     sim_thread: std::thread::JoinHandle<()>,
 }
 
@@ -142,14 +145,25 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
     tracing::info!(world = %world.id, name = %world.name, tick = sim.tick(), backend = backend.as_str(), owner = %owner, "world restored");
 
     let durability = DurabilityCell::new(backend.as_str());
+    let cognition_cell = CognitionCell::default();
     let (cp_tx, cp_rx) = mpsc::channel(2);
     let (sim_handle, sim_thread) = runtime::spawn(runtime::SpawnArgs {
         sim,
         runtime: world.runtime,
         config: cfg.runtime.clone(),
         durability: durability.clone(),
+        cognition: cognition_cell.clone(),
         checkpoints: cp_tx.clone(),
     });
+    let registry = Arc::new(srishti_cognition::Registry::new(&cfg.cognition));
+    let (cognition_stop, cognition_stop_rx) = oneshot::channel();
+    let cognition = tokio::spawn(cognition::run(
+        sim_handle.clone(),
+        registry.clone(),
+        cfg.cognition.clone(),
+        cognition_cell,
+        cognition_stop_rx,
+    ));
 
     let writer = persist::Writer {
         repo: repo.clone(),
@@ -174,6 +188,7 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
         repo: repo.clone(),
         world_id: world.id.clone(),
         admin_token: cfg.server.admin_token.as_deref().map(Arc::from),
+        registry,
     };
     if state.admin_token.is_none() {
         tracing::warn!(
@@ -216,6 +231,8 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
         heartbeat,
         server,
         server_stop,
+        cognition,
+        cognition_stop,
         sim_thread,
     })
 }
@@ -232,6 +249,15 @@ impl RunningHost {
             .is_err()
         {
             server.abort();
+        }
+        // Stop asking models; answers still in flight are dropped with the simulation.
+        let _ = self.cognition_stop.send(());
+        let mut cognition = self.cognition;
+        if tokio::time::timeout(Duration::from_secs(2), &mut cognition)
+            .await
+            .is_err()
+        {
+            cognition.abort();
         }
         let final_cp = self
             .sim

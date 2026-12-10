@@ -1,0 +1,245 @@
+//! Model registry: which models a world may use, read from the host config. Each entry
+//! names the environment variable holding its key; the key itself never enters config,
+//! logs or the API.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use crate::Backend;
+
+/// The built-in offline mind. Always present.
+pub const SCRIPTED_ID: &str = "scripted";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Provider {
+    Scripted,
+    Anthropic,
+    /// OpenAI or any OpenAI-compatible server (set `base_url`).
+    Openai,
+    Ollama,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelSpec {
+    /// Stable id used in assignments and history, e.g. "claude-haiku".
+    pub id: String,
+    pub provider: Provider,
+    /// Provider's model name, e.g. "claude-haiku-4-5".
+    #[serde(default)]
+    pub model: String,
+    /// Environment variable that holds the API key. Not needed for scripted or a local Ollama.
+    #[serde(default)]
+    pub api_key_env: Option<String>,
+    #[serde(default)]
+    pub base_url: Option<String>,
+    #[serde(default = "default_output_tokens")]
+    pub max_output_tokens: u32,
+    #[serde(default = "default_temperature")]
+    pub temperature: f32,
+}
+
+fn default_output_tokens() -> u32 {
+    300
+}
+
+fn default_temperature() -> f32 {
+    0.7
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CognitionConfig {
+    /// When false, nobody deliberates and routine goals (tier 1) carry on alone.
+    pub enabled: bool,
+    pub default_model: String,
+    /// Calls in flight at once, across the world.
+    pub max_concurrent: usize,
+    pub timeout_secs: u64,
+    /// Minimum simulated days between two deliberations of the same person.
+    pub cooldown_days: f32,
+    /// Tokens (in + out) the world may spend per simulated day. 0 = no limit.
+    pub tokens_per_day: u64,
+    /// How often the host looks for people waiting to think, in milliseconds.
+    pub poll_ms: u64,
+    pub models: Vec<ModelSpec>,
+}
+
+impl Default for CognitionConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            default_model: SCRIPTED_ID.into(),
+            max_concurrent: 4,
+            timeout_secs: 30,
+            cooldown_days: 3.0,
+            tokens_per_day: 200_000,
+            poll_ms: 500,
+            models: Vec::new(),
+        }
+    }
+}
+
+impl CognitionConfig {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.max_concurrent == 0 || self.max_concurrent > 64 {
+            return Err("cognition.max_concurrent must be in 1..=64".into());
+        }
+        if self.timeout_secs == 0 || self.timeout_secs > 600 {
+            return Err("cognition.timeout_secs must be in 1..=600".into());
+        }
+        if !(self.cooldown_days >= 0.0 && self.cooldown_days <= 365.0) {
+            return Err("cognition.cooldown_days must be in 0..=365".into());
+        }
+        if self.poll_ms < 50 {
+            return Err("cognition.poll_ms must be at least 50".into());
+        }
+        let mut seen = std::collections::BTreeSet::from([SCRIPTED_ID.to_string()]);
+        for m in &self.models {
+            if m.id.is_empty()
+                || m.id.len() > 64
+                || !m
+                    .id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+            {
+                return Err(format!(
+                    "model id '{}' must be 1-64 of [A-Za-z0-9-_.]",
+                    m.id
+                ));
+            }
+            if !seen.insert(m.id.clone()) {
+                return Err(format!("model id '{}' is defined twice", m.id));
+            }
+            if m.provider != Provider::Scripted && m.model.is_empty() {
+                return Err(format!("model '{}' needs a provider model name", m.id));
+            }
+            if m.max_output_tokens == 0 || m.max_output_tokens > 4096 {
+                return Err(format!(
+                    "model '{}': max_output_tokens must be in 1..=4096",
+                    m.id
+                ));
+            }
+        }
+        if !seen.contains(&self.default_model) {
+            return Err(format!(
+                "cognition.default_model '{}' is not in the registry",
+                self.default_model
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// What observers may know about a model. No keys, no URLs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelInfo {
+    pub id: String,
+    pub provider: Provider,
+    pub model: String,
+    pub available: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub default: bool,
+}
+
+struct Entry {
+    info: ModelInfo,
+    backend: Option<Arc<dyn Backend>>,
+}
+
+pub struct Registry {
+    entries: BTreeMap<String, Entry>,
+    default_model: String,
+}
+
+impl Registry {
+    /// Build every backend once. A missing key makes that model unavailable, not an error,
+    /// so a host starts even when a provider is not configured on this machine.
+    pub fn new(cfg: &CognitionConfig) -> Self {
+        Self::with_env(cfg, |k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+    }
+
+    pub fn with_env(cfg: &CognitionConfig, env: impl Fn(&str) -> Option<String>) -> Self {
+        let mut entries = BTreeMap::new();
+        let scripted = ModelSpec {
+            id: SCRIPTED_ID.into(),
+            provider: Provider::Scripted,
+            model: "rules".into(),
+            api_key_env: None,
+            base_url: None,
+            max_output_tokens: default_output_tokens(),
+            temperature: 0.0,
+        };
+        for spec in std::iter::once(&scripted).chain(&cfg.models) {
+            let built: Result<Arc<dyn Backend>, String> = match spec.provider {
+                Provider::Scripted => Ok(Arc::new(crate::scripted::Scripted)),
+                _ => {
+                    let key = spec.api_key_env.as_deref().map(|k| (k, env(k)));
+                    match key {
+                        Some((k, None)) => Err(format!("{k} is not set")),
+                        Some((_, key)) => crate::rig_backend::RigBackend::new(spec, key)
+                            .map(|b| Arc::new(b) as Arc<dyn Backend>),
+                        None if spec.provider == Provider::Ollama || spec.base_url.is_some() => {
+                            crate::rig_backend::RigBackend::new(spec, None)
+                                .map(|b| Arc::new(b) as Arc<dyn Backend>)
+                        }
+                        None => Err("api_key_env is not configured".into()),
+                    }
+                }
+            };
+            let (backend, reason) = match built {
+                Ok(b) => (Some(b), None),
+                Err(e) => {
+                    tracing::warn!(model = %spec.id, reason = %e, "model unavailable");
+                    (None, Some(e))
+                }
+            };
+            entries.insert(
+                spec.id.clone(),
+                Entry {
+                    info: ModelInfo {
+                        id: spec.id.clone(),
+                        provider: spec.provider,
+                        model: spec.model.clone(),
+                        available: backend.is_some(),
+                        reason,
+                        default: spec.id == cfg.default_model,
+                    },
+                    backend,
+                },
+            );
+        }
+        Self {
+            entries,
+            default_model: cfg.default_model.clone(),
+        }
+    }
+
+    pub fn models(&self) -> Vec<ModelInfo> {
+        self.entries.values().map(|e| e.info.clone()).collect()
+    }
+
+    pub fn contains(&self, id: &str) -> bool {
+        self.entries.contains_key(id)
+    }
+
+    pub fn default_model(&self) -> &str {
+        &self.default_model
+    }
+
+    /// The backend for an assignment: the assigned model if it can run, else the default.
+    pub fn resolve(&self, assigned: Option<&str>) -> Option<(&str, Arc<dyn Backend>)> {
+        let pick = |id: &str| {
+            self.entries
+                .get_key_value(id)
+                .and_then(|(k, e)| e.backend.clone().map(|b| (k.as_str(), b)))
+        };
+        assigned
+            .and_then(pick)
+            .or_else(|| pick(&self.default_model))
+    }
+}

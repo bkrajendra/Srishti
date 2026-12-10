@@ -149,6 +149,14 @@ M3b, Srishti Agent Runtime with Rig (`crates/srishti-cognition`, Rig pinned):
 - **Model registry** in the host config (provider, model, key from an environment variable that never leaves the server). A default model for new agents; the owner can assign a model per agent from the UI. Providers: Anthropic, OpenAI-compatible and Ollama through Rig, plus an offline `scripted` provider used by tests and when no model is configured.
 - **Fallback.** When the provider is down, out of budget or slow, people keep running on tier 0 and 1 behaviour.
 
+**M3b status: done (2026-12-10).** `crates/srishti-cognition` (Rig `=0.47.2`, `rig_core::driver::Model` erased to `DynModel<Completion>`) holds the registry, prompt (version 1), reply parser, the Rig backend and the offline `scripted` mind. The host's cognition task polls the simulation for people waiting to think, calls models with a semaphore, timeout and daily token budget, and hands outcomes back over the command channel. Tests cover parsing, the registry, the scripted mind on every trigger, a Rig round trip and a timeout against a local OpenAI-compatible server, simulation-side validation and snapshot round trip, and the host end to end (status counters, history, model assignment with auth and validation). Notes and deviations:
+
+- Proposals are a goal (the six M3a goal kinds) plus an optional person target and an explanation, not a separate intent list. Teaching, comforting and helping happen through the goal and its target: a target draws the person to that companion when they seek company, which is where teaching happens. Starting a building, sharing food and resting stay with tier 1, which already handles them well.
+- Triggers come from history (a close death, a first success, a quarrel) and from a goal running its course. The waiting list is transient (not in snapshots) and capped at 256; the most urgent reason wins, and routine stock-taking is dropped first when full.
+- Every attempt is a `deliberated` event (model, prompt version, trigger, goal, target, accepted, explanation or reason, tokens, latency). A replay tool that re-applies these instead of calling models is not built yet; the record is complete enough for it.
+- The model registry exposes no keys or URLs (`GET /v1/cognition/models`). `POST /v1/agents/{id}/model` (admin) assigns a model and records `model_assigned`. An assigned model that is unavailable falls back to the default.
+- Not done: a population ceiling on deliberation (the budget and concurrency cap bound cost instead), and live tests against hosted providers (no keys in CI). Rig requires Rust 1.97.1, so the toolchain moved from 1.97.0.
+
 ### M4 onwards
 
 Settlement detection and governance (Phase 4), civilization systems (Phase 5), scale and visualization (Phase 6), as in the spec roadmap. Re-plan at the end of M3 with profiling data.

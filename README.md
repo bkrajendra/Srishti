@@ -8,7 +8,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a**, **M0b**, **M1**, **M2** and **M3a** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a**, **M0b**, **M1**, **M2**, **M3a** and **M3b** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -17,7 +17,9 @@ Milestones **M0a**, **M0b**, **M1**, **M2** and **M3a** are done (see [docs/plan
 
 - **M3a, social life.** Directed ties with trust, help and quarrels; reputation; personal memories and a world chronicle; medium-term goals; shared hunts, food and tool sharing; and role labels (gatherer, hunter, craftsperson, builder, teacher, researcher) earned from behaviour and recognition by others, never assigned.
 
-In progress: M3b, LLM-driven deliberation through a Srishti agent runtime built on Rig.
+- **M3b, deliberation.** After a loss, a discovery, a quarrel or when their aim runs its course, a person stops to think. A model (the built-in offline `scripted` mind, or Anthropic, OpenAI-compatible or Ollama models through Rig) proposes a goal and the person it concerns, in the person's own words; the simulation validates it before anything changes. Concurrency, timeouts and a daily token budget bound cost, failures fall back to routine behaviour, and every attempt is recorded in history. Each person can be given their own model from the inspector.
+
+Next: M4, settlements and governance.
 
 ## Layout
 
@@ -28,13 +30,14 @@ In progress: M3b, LLM-driven deliberation through a Srishti agent runtime built 
 | `crates/srishti-simulation/data/recipes.json` | Recipe book: inputs, outputs, skills, hidden conditions, building material bills |
 | `crates/srishti-persistence` | Repository contract, SQLite and PostgreSQL adapters, migrations |
 | `crates/srishti-protocol` | Versioned HTTP/WebSocket DTOs |
+| `crates/srishti-cognition` | Agent runtime: model registry, prompts, reply parsing, Rig backend, offline scripted mind |
 | `services/srishti-host` | Long-running host: scheduler thread, checkpoints, lease, Axum API, CLI |
 | `apps/web` | Browser observer: React + Vite + Babylon.js (WebGL 2), Tailwind, Zustand, TanStack Query |
 | `infra/compose` | PostgreSQL (and optional containerised host) for local use |
 
 ## Quick start (SQLite, no services needed)
 
-Requires Rust 1.97 (pinned in `rust-toolchain.toml`).
+Requires Rust 1.97.1 (pinned in `rust-toolchain.toml`).
 
 ```sh
 cargo run -p srishti-host -- init --seed 42      # creates ./data/srishti.db and one world
@@ -75,7 +78,7 @@ pnpm --filter @srishti/web build
 SRISHTI_WEB_DIR=apps/web/dist cargo run -p srishti-host -- run   # http://localhost:8080
 ```
 
-You can pan, rotate and zoom, click any person, animal, resource or building to inspect it, pick people from the roster, follow one with the camera, and pause, step or change speed. The inspector shows a person's needs, feelings, personality, family, what they carry, reputation, roles, current aim, strongest memories, skills and what they know. A building shows its materials, progress and builders. The roster summarises the population, what the world knows, what it has built and who holds which role. The chronicle lists what the world remembers, and the event feed narrates births, deaths, discoveries, teaching and finished buildings. The Interventions panel can raise the world to nature mode (permanent and recorded in history) and then trigger nature acts. Connection status and world status are shown separately. If the host has `SRISHTI_ADMIN_TOKEN` set, the controls ask for it once and keep it in local storage.
+You can pan, rotate and zoom, click any person, animal, resource or building to inspect it, pick people from the roster, follow one with the camera, and pause, step or change speed. The inspector shows a person's needs, feelings, personality, family, what they carry, reputation, roles, current aim, strongest memories, their latest deliberation and which model thinks for them (changeable from a dropdown), skills and what they know. A building shows its materials, progress and builders. The roster summarises the population, what the world knows, what it has built and who holds which role. The chronicle lists what the world remembers, and the event feed narrates births, deaths, discoveries, teaching and finished buildings. The Interventions panel can raise the world to nature mode (permanent and recorded in history) and then trigger nature acts. The status bar shows how many minds are thinking or waiting. Connection status and world status are shown separately. If the host has `SRISHTI_ADMIN_TOKEN` set, the controls ask for it once and keep it in local storage.
 
 ## PostgreSQL
 
@@ -90,9 +93,11 @@ cargo run -p srishti-host -- init && cargo run -p srishti-host -- run
 
 ## Configuration
 
-See [`srishti.example.toml`](srishti.example.toml). Environment overrides: `SRISHTI_CONFIG`, `SRISHTI_DATABASE_BACKEND`, `SRISHTI_DATABASE_URL`, `SRISHTI_BIND`, `SRISHTI_ADMIN_TOKEN`, `RUST_LOG`.
+See [`srishti.example.toml`](srishti.example.toml). Environment overrides: `SRISHTI_CONFIG`, `SRISHTI_DATABASE_BACKEND`, `SRISHTI_DATABASE_URL`, `SRISHTI_BIND`, `SRISHTI_ADMIN_TOKEN`, `SRISHTI_COGNITION_ENABLED`, `SRISHTI_COGNITION_DEFAULT_MODEL`, `RUST_LOG`.
 
-Control endpoints (`POST /v1/world/*`) require `Authorization: Bearer $SRISHTI_ADMIN_TOKEN` when a token is set. Without a token the host refuses to bind to anything but loopback.
+**Models.** Deliberation runs out of the box with the offline `scripted` mind. To use a real model, add it under `[[cognition.models]]` (see the example file) and export the key variable it names, for example `ANTHROPIC_API_KEY`. Keys are read on the server only; `GET /v1/cognition/models` shows which models are available without revealing keys or URLs. A model whose key is missing is listed as unavailable and people assigned to it fall back to the default. Set `SRISHTI_COGNITION_ENABLED=false` for runs that must be reproducible from the seed alone.
+
+Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`) require `Authorization: Bearer $SRISHTI_ADMIN_TOKEN` when a token is set. Without a token the host refuses to bind to anything but loopback.
 
 ## API summary
 
@@ -100,14 +105,16 @@ Control endpoints (`POST /v1/world/*`) require `Authorization: Bearer $SRISHTI_A
 |---|---|
 | `GET /health` | Liveness |
 | `GET /ready` | World loaded, database reachable, persistence not failed |
-| `GET /metrics` | Prometheus text: tick rate, speed, dropped ticks, observers, checkpoint latency by backend |
-| `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, buildings, know-how and who can do it, intervention mode, durability |
+| `GET /metrics` | Prometheus text: tick rate, speed, dropped ticks, observers, checkpoint latency by backend, deliberation counters and tokens |
+| `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, buildings, know-how and who can do it, intervention mode, durability, deliberation activity (`cognition`) |
 | `GET /v1/world/terrain`, `/entities`, `/entities/{id}` | Current authoritative state |
 | `GET /v1/world/events?after=&limit=` | Persisted history |
 | `GET /v1/world/chronicle` | Community memory: the world's most notable events |
 | `POST /v1/world/pause`, `resume`, `speed`, `step`, `checkpoint` | Clock controls |
 | `POST /v1/world/intervention-mode` `{"mode":"nature"}` | Raise the intervention mode (never lowered; marks the world influenced) |
 | `POST /v1/world/interventions` `{"act":"drought","days":10}` | Nature acts: `drought`, `bounty`, `spawn_resource`, `spawn_animals`; 409 in observer mode |
+| `GET /v1/cognition/models` | Model registry: id, provider, model name, availability, default (no keys) |
+| `POST /v1/agents/{id}/model` `{"model":"claude-haiku"}` | Assign a model to a living person (`null` for the world default); recorded in history |
 | `GET /v1/world/stream` | WebSocket: snapshot, then frames, status and events. Send `{"type":"resync"}` for a fresh snapshot |
 
 ## Tests

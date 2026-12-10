@@ -5,13 +5,14 @@ members = [
     "crates/srishti-simulation",
     "crates/srishti-persistence",
     "crates/srishti-protocol",
+    "crates/srishti-cognition",
     "services/srishti-host",
 ]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.97.1"
 license = "UNLICENSED"
 publish = false
 
@@ -20,6 +21,7 @@ srishti-domain = { path = "crates/srishti-domain" }
 srishti-simulation = { path = "crates/srishti-simulation" }
 srishti-persistence = { path = "crates/srishti-persistence" }
 srishti-protocol = { path = "crates/srishti-protocol" }
+srishti-cognition = { path = "crates/srishti-cognition" }
 
 anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["ws"] }

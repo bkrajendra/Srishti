@@ -143,6 +143,30 @@ pub enum EventKind {
         goal: crate::social::GoalKind,
         source: crate::social::GoalSource,
     },
+    /// A model thought for someone. Recorded whether or not the proposal was accepted, so
+    /// replays never call a model.
+    Deliberated {
+        entity: EntityId,
+        trigger: crate::cognition::Trigger,
+        model: String,
+        prompt_version: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        goal: Option<crate::social::GoalKind>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<EntityId>,
+        accepted: bool,
+        /// Explanation when accepted; the reason otherwise.
+        text: String,
+        tokens_in: u32,
+        tokens_out: u32,
+        latency_ms: u32,
+    },
+    /// An observer chose which model thinks for this person (None: the world default).
+    ModelAssigned {
+        entity: EntityId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+    },
 }
 
 impl EventKind {
@@ -168,6 +192,8 @@ impl EventKind {
             EventKind::RoleRecognised { .. } => "role_recognised",
             EventKind::RoleLost { .. } => "role_lost",
             EventKind::GoalAdopted { .. } => "goal_adopted",
+            EventKind::Deliberated { .. } => "deliberated",
+            EventKind::ModelAssigned { .. } => "model_assigned",
         }
     }
 }

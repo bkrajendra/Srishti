@@ -4,6 +4,7 @@
 //! persisted carry explicit schema versions so old worlds can be migrated.
 
 pub mod agent;
+pub mod cognition;
 pub mod config;
 pub mod entity;
 pub mod event;
@@ -17,6 +18,10 @@ pub use agent::{
     Intervention, InterventionMode, Inventory, Knowledge, KnowledgeState, Life, LifeStage,
     LifeStats, Needs, Personality, Pregnancy, Relations, Skill, Skills, StructureState, Tie,
     Vitals,
+};
+pub use cognition::{
+    AgentContext, DeliberationOutcome, DeliberationRequest, MemoryBrief, PROPOSAL_SCHEMA_VERSION,
+    PersonBrief, Proposal, Thought, Trigger,
 };
 pub use config::{ConfigError, WorldConfig};
 pub use entity::{Body, EntityId, EntityRecord, Locomotion, Position, ResourceKind, Sex, Species};
@@ -32,7 +37,7 @@ pub use terrain::{Terrain, TerrainGrid};
 pub use time::WorldTime;
 
 /// Version of the simulation rules. Bump when a rule change alters outcomes for the same seed.
-pub const SIM_VERSION: &str = "0.4.0";
+pub const SIM_VERSION: &str = "0.5.0";
 
 /// Stable identifier of a persisted world.
 pub type WorldId = String;

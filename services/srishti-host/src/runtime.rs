@@ -8,9 +8,13 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use srishti_domain::{EntityId, EntityRecord, HistoryEvent, RuntimeState};
+use srishti_domain::{
+    DeliberationOutcome, DeliberationRequest, EntityId, EntityRecord, HistoryEvent, RuntimeState,
+};
 use srishti_persistence::Checkpoint;
-use srishti_protocol::{Durability, DurabilityState, MoverDto, ServerMessage, WorldStatus};
+use srishti_protocol::{
+    CognitionStatus, Durability, DurabilityState, MoverDto, ServerMessage, WorldStatus,
+};
 use srishti_simulation::Simulation;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
@@ -55,6 +59,13 @@ pub enum Command {
     Entities(oneshot::Sender<Vec<EntityRecord>>),
     Entity(EntityId, oneshot::Sender<Option<EntityRecord>>),
     Chronicle(oneshot::Sender<Vec<srishti_domain::HistoryEvent>>),
+    Deliberations(usize, f32, oneshot::Sender<Vec<DeliberationRequest>>),
+    Deliberate(Box<DeliberationOutcome>, oneshot::Sender<bool>),
+    AssignModel(
+        EntityId,
+        Option<String>,
+        oneshot::Sender<Result<(), ActRefused>>,
+    ),
     Snapshot(oneshot::Sender<ServerMessage>),
     Shutdown(oneshot::Sender<Checkpoint>),
 }
@@ -85,6 +96,22 @@ impl DurabilityCell {
     pub fn update(&self, f: impl FnOnce(&mut Durability)) {
         let mut guard = self.0.lock().unwrap_or_else(|p| p.into_inner());
         f(&mut guard);
+    }
+}
+
+/// Shared view of deliberation activity, written by the cognition task. `None` when no
+/// agent runtime is attached.
+#[derive(Debug, Clone, Default)]
+pub struct CognitionCell(pub Arc<Mutex<Option<CognitionStatus>>>);
+
+impl CognitionCell {
+    pub fn get(&self) -> Option<CognitionStatus> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    pub fn update(&self, f: impl FnOnce(&mut CognitionStatus)) {
+        let mut guard = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        f(guard.get_or_insert_with(CognitionStatus::default));
     }
 }
 
@@ -148,6 +175,34 @@ impl SimHandle {
         rx.await.map_err(|_| SendError::Stopped)
     }
 
+    /// People who should deliberate now (taken off the waiting list).
+    pub async fn deliberation_requests(
+        &self,
+        max: usize,
+        cooldown_days: f32,
+    ) -> Result<Vec<DeliberationRequest>, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::Deliberations(max, cooldown_days, tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
+    /// Hand a finished deliberation to the simulation. True when a goal was adopted.
+    pub async fn deliberate(&self, outcome: DeliberationOutcome) -> Result<bool, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::Deliberate(Box::new(outcome), tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
+    pub async fn assign_model(
+        &self,
+        id: EntityId,
+        model: Option<String>,
+    ) -> Result<Result<(), ActRefused>, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::AssignModel(id, model, tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
     pub async fn snapshot_message(&self) -> Result<ServerMessage, SendError> {
         let (tx, rx) = oneshot::channel();
         self.send(Command::Snapshot(tx))?;
@@ -172,6 +227,7 @@ pub struct SpawnArgs {
     pub runtime: RuntimeState,
     pub config: RuntimeConfig,
     pub durability: DurabilityCell,
+    pub cognition: CognitionCell,
     pub checkpoints: mpsc::Sender<Checkpoint>,
 }
 
@@ -203,6 +259,7 @@ struct SimLoop {
     runtime: RuntimeState,
     cfg: RuntimeConfig,
     durability: DurabilityCell,
+    cognition: CognitionCell,
     checkpoints: mpsc::Sender<Checkpoint>,
     events_tx: broadcast::Sender<HistoryEvent>,
     observers: Arc<std::sync::atomic::AtomicU32>,
@@ -235,6 +292,7 @@ impl SimLoop {
             runtime,
             cfg: args.config,
             durability: args.durability,
+            cognition: args.cognition,
             checkpoints: args.checkpoints,
             events_tx,
             observers,
@@ -419,6 +477,26 @@ impl SimLoop {
             Command::Chronicle(reply) => {
                 let _ = reply.send(self.sim.chronicle().to_vec());
             }
+            Command::Deliberations(max, cooldown, reply) => {
+                let _ = reply.send(self.sim.deliberation_requests(max, cooldown));
+            }
+            Command::Deliberate(outcome, reply) => {
+                let adopted = self.sim.deliberate(*outcome);
+                self.collect_events();
+                let _ = reply.send(adopted);
+            }
+            Command::AssignModel(id, model, reply) => {
+                tracing::info!(entity = id.0, ?model, "model assigned");
+                let result = self
+                    .sim
+                    .assign_model(id, model)
+                    .map_err(|e| ActRefused::Invalid(e.to_string()));
+                if result.is_ok() {
+                    self.collect_events();
+                    self.checkpoint_requested = true;
+                }
+                let _ = reply.send(result);
+            }
             Command::Snapshot(reply) => {
                 let _ = reply.send(ServerMessage::Snapshot {
                     status: Box::new(self.status()),
@@ -562,6 +640,10 @@ impl SimLoop {
             observers: self.observers.load(std::sync::atomic::Ordering::Relaxed),
             durability: self.durability.get(),
             notice: self.notice.clone(),
+            cognition: self.cognition.get().map(|mut c| {
+                c.waiting = self.sim.pondering() as u32;
+                c
+            }),
         }
     }
 }

@@ -13,6 +13,8 @@ pub struct HostConfig {
     pub database: DatabaseConfig,
     pub server: ServerConfig,
     pub runtime: RuntimeConfig,
+    /// Deliberation models and limits. Keys come from the environment variables it names.
+    pub cognition: srishti_cognition::CognitionConfig,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -51,6 +53,7 @@ impl Default for HostConfig {
             },
             server: ServerConfig::default(),
             runtime: RuntimeConfig::default(),
+            cognition: Default::default(),
         }
     }
 }
@@ -103,6 +106,12 @@ impl HostConfig {
             cfg.server.web_dir =
                 Some(v.into()).filter(|p: &std::path::PathBuf| !p.as_os_str().is_empty());
         }
+        if let Ok(v) = std::env::var("SRISHTI_COGNITION_ENABLED") {
+            cfg.cognition.enabled = v.parse().context("SRISHTI_COGNITION_ENABLED")?;
+        }
+        if let Ok(v) = std::env::var("SRISHTI_COGNITION_DEFAULT_MODEL") {
+            cfg.cognition.default_model = v;
+        }
         cfg.server.admin_token = std::env::var("SRISHTI_ADMIN_TOKEN")
             .ok()
             .filter(|t| !t.is_empty());
@@ -121,6 +130,7 @@ impl HostConfig {
         if r.checkpoint_every_ticks == 0 || r.checkpoint_every_secs == 0 || r.lease_ttl_secs < 3 {
             bail!("checkpoint intervals must be positive and lease_ttl_secs at least 3");
         }
+        self.cognition.validate().map_err(|e| anyhow::anyhow!(e))?;
         Ok(())
     }
 
@@ -133,5 +143,31 @@ impl HostConfig {
             );
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn example_config_parses_with_and_without_models() {
+        let text = include_str!("../../../srishti.example.toml");
+        let cfg: HostConfig = toml::from_str(text).unwrap();
+        cfg.validate().unwrap();
+        assert_eq!(cfg.cognition.default_model, "scripted");
+        let uncommented: String = text
+            .lines()
+            .map(|l| {
+                l.strip_prefix("# ")
+                    .filter(|r| r.starts_with('[') || r.contains(" = "))
+                    .unwrap_or(l)
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let cfg: HostConfig = toml::from_str(&uncommented).unwrap();
+        cfg.validate().unwrap();
+        assert_eq!(cfg.cognition.models.len(), 3);
+        assert!(cfg.server.web_dir.is_some());
     }
 }

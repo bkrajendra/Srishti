@@ -4,6 +4,7 @@ import type { EntityId, HumanState, Needs, WorldStatus } from "../net/protocol";
 import { useUi } from "../state/store";
 import { controller } from "../world3d/controller";
 import { ageYears, lifeStage, pct } from "./format";
+import { Mind } from "./Mind";
 import { GOAL_NAMES, ROLE_NAMES, recall, recipeName } from "./narrate";
 
 /** Details for the selected entity, fetched on demand from the host. */
@@ -77,7 +78,7 @@ export function Inspector() {
       </div>
       <Rows rows={rows} />
       {(data.human || data.animal) && <Condition needs={(data.human ?? data.animal)!.needs} health={(data.human ?? data.animal)!.vitals.health} illness={(data.human ?? data.animal)!.vitals.illness} />}
-      {data.human && <Person h={data.human} status={status} />}
+      {data.human && <Person id={data.id} h={data.human} status={status} />}
       {data.locomotion && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow with camera
@@ -129,7 +130,7 @@ function Condition({ needs, health, illness }: { needs: Needs; health: number; i
   );
 }
 
-function Person({ h, status }: { h: HumanState; status: WorldStatus }) {
+function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldStatus }) {
   const who = (id: EntityId) => controller.describe(id);
   const r = h.relations;
   const family: [string, string][] = [];
@@ -207,6 +208,7 @@ function Person({ h, status }: { h: HumanState; status: WorldStatus }) {
           </ul>
         )}
       </div>
+      {h.social && <Mind id={id} social={h.social} status={status} who={who} />}
       <div className="space-y-1" data-testid="knowledge">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Skills and knowledge</h3>
         {h.skills && (

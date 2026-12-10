@@ -65,6 +65,9 @@ pub struct Goal {
     /// Short reason, for inspection.
     #[serde(default)]
     pub why: String,
+    /// The person the goal is about, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<EntityId>,
 }
 
 /// Descriptive social labels derived from behaviour and recognition, never assigned.
@@ -127,4 +130,7 @@ pub struct SocialState {
     /// Model assigned for deliberation, by registry id. None means the world default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The latest deliberation, accepted or not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thought: Option<crate::cognition::Thought>,
 }

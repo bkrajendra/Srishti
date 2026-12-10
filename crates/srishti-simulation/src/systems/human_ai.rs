@@ -375,13 +375,27 @@ pub fn decide(
             consider(n.fatigue, Plan::new(K::Sleep, "exhausted"), &mut rng);
         }
 
-        // Company.
-        if n.social > 0.3 {
+        // Company. A goal about someone (to teach or comfort them) draws them to that person.
+        let sought = me
+            .social
+            .0
+            .goal
+            .as_ref()
+            .and_then(|g| g.target)
+            .filter(|t| {
+                peers
+                    .iter()
+                    .any(|o| o.id == *t && o.pos.distance(pos) <= HUMAN_PERCEPTION)
+            });
+        if n.social > 0.3 || (sought.is_some() && n.social > 0.15) {
             let friend = peers
                 .iter()
                 .filter(|o| o.id != id && o.age >= 3.0 && o.pos.distance(pos) <= HUMAN_PERCEPTION)
                 .max_by(|a, b| {
-                    let aff = |o: &Peer| rel.ties.get(&o.id).map_or(0.0, |t| t.affinity);
+                    let aff = |o: &Peer| {
+                        rel.ties.get(&o.id).map_or(0.0, |t| t.affinity)
+                            + if Some(o.id) == sought { 2.0 } else { 0.0 }
+                    };
                     aff(a).total_cmp(&aff(b)).then(b.id.cmp(&a.id))
                 });
             if let Some(f) = friend {

@@ -7,6 +7,7 @@
 // ECS system signatures are long by nature; splitting them into aliases hurts readability.
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+pub mod cognition;
 mod components;
 mod genetics;
 pub mod nav;
@@ -275,6 +276,7 @@ impl Simulation {
         });
         world.insert_resource(Recipes(recipes::Book::load()));
         world.insert_resource(Index::default());
+        world.insert_resource(Ponder::default());
         for record in entities {
             spawn_record(&mut world, record)?;
         }

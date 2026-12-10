@@ -16,6 +16,7 @@ srishti-domain.workspace = true
 srishti-simulation.workspace = true
 srishti-persistence.workspace = true
 srishti-protocol.workspace = true
+srishti-cognition.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 tower-http = { version = "0.7.1", features = ["fs"] }

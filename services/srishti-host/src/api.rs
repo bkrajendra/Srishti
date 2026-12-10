@@ -32,6 +32,7 @@ pub struct AppState {
     pub repo: Arc<Repository>,
     pub world_id: String,
     pub admin_token: Option<Arc<str>>,
+    pub registry: Arc<srishti_cognition::Registry>,
 }
 
 pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
@@ -43,6 +44,7 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/v1/world/checkpoint", post(checkpoint))
         .route("/v1/world/interventions", post(intervene))
         .route("/v1/world/intervention-mode", post(intervention_mode))
+        .route("/v1/agents/{id}/model", post(assign_model))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_admin));
     let api = Router::new()
         .route("/health", get(health))
@@ -54,6 +56,7 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/v1/world/entities/{id}", get(entity))
         .route("/v1/world/events", get(events))
         .route("/v1/world/chronicle", get(chronicle))
+        .route("/v1/cognition/models", get(models))
         .route("/v1/world/stream", get(stream))
         .merge(control)
         .with_state(state);
@@ -175,6 +178,43 @@ async fn metrics(State(s): State<AppState>) -> impl IntoResponse {
         st.observers.to_string(),
     );
     gauge("srishti_humans", "Living humans", st.humans.to_string());
+    if let Some(c) = &st.cognition {
+        gauge(
+            "srishti_cognition_in_flight",
+            "Deliberation calls in flight",
+            c.in_flight.to_string(),
+        );
+        gauge(
+            "srishti_cognition_waiting",
+            "People waiting to deliberate",
+            c.waiting.to_string(),
+        );
+        gauge(
+            "srishti_cognition_accepted_total",
+            "Deliberations adopted as goals",
+            c.accepted.to_string(),
+        );
+        gauge(
+            "srishti_cognition_rejected_total",
+            "Proposals the simulation refused",
+            c.rejected.to_string(),
+        );
+        gauge(
+            "srishti_cognition_failed_total",
+            "Calls that timed out, errored or returned no valid proposal",
+            c.failed.to_string(),
+        );
+        gauge(
+            "srishti_cognition_skipped_total",
+            "Requests dropped for budget or no available model",
+            c.skipped.to_string(),
+        );
+        gauge(
+            "srishti_cognition_tokens_total",
+            "Model tokens spent since the host started",
+            c.tokens_total.to_string(),
+        );
+    }
     gauge(
         "srishti_durability_degraded",
         "1 when checkpoints are failing or stopped",
@@ -334,6 +374,42 @@ async fn intervention_mode(
     Json(req): Json<InterventionModeRequest>,
 ) -> ApiResult<impl IntoResponse> {
     run_act(&s, Act::Mode(req.mode)).await
+}
+
+async fn models(State(s): State<AppState>) -> impl IntoResponse {
+    let status = s.sim.status.borrow().cognition.clone();
+    Json(json!({
+        "enabled": status.as_ref().is_some_and(|c| c.enabled),
+        "default_model": s.registry.default_model(),
+        "models": s.registry.models(),
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AssignModel {
+    /// Registry id, or null for the world default.
+    model: Option<String>,
+}
+
+async fn assign_model(
+    State(s): State<AppState>,
+    Path(id): Path<u64>,
+    Json(req): Json<AssignModel>,
+) -> ApiResult<impl IntoResponse> {
+    if let Some(m) = &req.model
+        && !s.registry.contains(m)
+    {
+        return Err(ApiFailure(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("unknown model '{m}'"),
+        ));
+    }
+    match s.sim.assign_model(EntityId(id), req.model).await? {
+        Ok(()) => Ok(Json(json!({ "ok": true }))),
+        Err(ActRefused::NotAllowed(m)) => Err(ApiFailure(StatusCode::CONFLICT, m)),
+        Err(ActRefused::Invalid(m)) => Err(ApiFailure(StatusCode::NOT_FOUND, m)),
+    }
 }
 
 async fn run_act(s: &AppState, act: Act) -> ApiResult<impl IntoResponse + use<>> {

@@ -195,6 +195,27 @@ pub struct Chronicle {
     pub notable: BTreeSet<EntityId>,
 }
 
+/// People waiting to deliberate, with the most urgent reason and when it arose. Transient:
+/// not saved, because a missed deliberation only means the routine goal stands.
+#[derive(Resource, Debug, Default, Clone)]
+pub struct Ponder(pub std::collections::BTreeMap<EntityId, (d::Trigger, u64)>);
+
+impl Ponder {
+    pub const CAPACITY: usize = 256;
+
+    pub fn want(&mut self, id: EntityId, trigger: d::Trigger, tick: u64) {
+        let room = self.0.len() < Self::CAPACITY || trigger < d::Trigger::Reconsider;
+        match self.0.get_mut(&id) {
+            Some(e) if trigger < e.0 => *e = (trigger, tick),
+            Some(_) => {}
+            None if room => {
+                self.0.insert(id, (trigger, tick));
+            }
+            None => {}
+        }
+    }
+}
+
 /// Names of every human who ever lived, so new names never repeat.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Names(pub BTreeSet<String>);

@@ -55,3 +55,19 @@ describe("narrate social life", () => {
     expect(recall({ tick: 1, kind: "discovered", detail: "brick", salience: 0.6 }, who)).toBe("first making sun-dried bricks");
   });
 });
+
+describe("deliberation narration", () => {
+  const name = (id: number) => ["Asha", "Bodhi"][id] ?? `#${id}`;
+  const base = { seq: 1, tick: 1, entity: 0, model: "scripted", prompt_version: 1, tokens_in: 0, tokens_out: 0, latency_ms: 2 } as const;
+  it("tells an adopted choice with its reason, and keeps routine stock-taking quiet", () => {
+    const e = { ...base, kind: "deliberated", trigger: "bereaved", goal: "be_with_people", target: 1, accepted: true, text: "I want Bodhi near." } as const;
+    expect(narrate(e, name)).toBe("Asha resolved to be among people (Bodhi): “I want Bodhi near.”");
+    expect(isNotable(e)).toBe(true);
+    expect(isNotable({ ...e, trigger: "reconsider" })).toBe(false);
+    expect(isNotable({ ...e, accepted: false })).toBe(false);
+  });
+  it("tells a refused proposal", () => {
+    const e = { ...base, kind: "deliberated", trigger: "quarrel", accepted: false, text: "target is a stranger to them" } as const;
+    expect(narrate(e, name)).toBe("Asha thought it over, but target is a stranger to them");
+  });
+});

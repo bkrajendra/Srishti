@@ -62,6 +62,15 @@ Recipes live in `crates/srishti-simulation/data/recipes.json`. The engine decide
 - **Collaboration**: adults join a trusted companion's hunt (each extra hunter adds 15 % to the chance, meat is shared), share food with hungry family and friends, and give spare tools.
 - **Roles** (gatherer, hunter, craftsperson, builder, teacher, researcher) are derived daily from behaviour counters with a 60-day half-life and from recognition by people who benefited or watched. See `systems/social.rs` for the thresholds. Roles are labels only; they never change what a person is allowed to do.
 
+## Deliberation (M3b)
+
+- **Who thinks.** A person of 14 or more is put on a waiting list when someone close dies, when they succeed at a recipe for the first time, after a quarrel, or when their goal runs its course. The most urgent reason is kept (death, discovery, quarrel, then stock-taking). Nobody deliberates twice within the cooldown (3 simulated days by default).
+- **What a model sees.** A bounded JSON view built by the simulation: needs, health, personality, emotions, skills, up to 12 recipes and how well they are known, food carried, roles, reputation, current goal, 6 strongest memories, up to 8 people they know (relation, distance, trust, affinity, hunger, what they could learn from this person), whether a shelter is near, and the goals open to them.
+- **What it may say.** One JSON object: a goal from the allowed list, an optional target (someone from the list) and a short explanation. Replies are parsed leniently (code fences, stray fields, a name instead of an id) and checked again by the simulation at the tick they arrive: the person must still be alive and old enough, the goal must still be open, the target must be alive and known to them. An accepted proposal becomes a deliberated goal (kept 10 days, against 5 for routine ones).
+- **Who answers.** The host's model registry: the built-in `scripted` mind (rules, offline, the default) or Anthropic, OpenAI-compatible and Ollama models through Rig. Keys come from environment variables named in the config and never leave the server. Each person can be given their own model.
+- **Limits.** A concurrency cap, a per-call timeout and a token budget per simulated day. Anything that fails, times out or is refused leaves the routine goal in place; the world never waits for a model.
+- **Record.** Every attempt becomes a `deliberated` event, and the person's latest thought is kept in their social state for the inspector.
+
 ## Interventions
 
 `intervention_mode` is `observer` (default), `nature` or `deity` (reserved). It can only be raised. Raising it sets `influenced = true` for good. In nature mode the observer can cause a drought or bounty, add a resource node, or bring a small herd. Every act is a history event.
@@ -71,7 +80,7 @@ Recipes live in `crates/srishti-simulation/data/recipes.json`. The engine decide
 - All randomness comes from one `ChaCha8Rng` seeded from the world seed. Its state is part of every snapshot.
 - Systems that consume randomness iterate entities in ascending `EntityId` order, so results do not depend on ECS storage layout.
 - Guarantee: same snapshot + same tick count = identical state, on the same build and CPU architecture. Tested by `same_seed_same_trajectory`, `snapshot_restore_continues_identically` and the persistence contract (restore from the database, then continue).
-- Not guaranteed: bit-identical floats across architectures, and (later) LLM outputs, which will be recorded and replayed instead of re-requested.
+- Not guaranteed: bit-identical floats across architectures, and model outputs. A world with deliberation enabled is not reproducible from its seed alone, because answers arrive at wall-clock-dependent ticks; every answer is recorded as a `deliberated` event so a run can be audited (and later replayed) without calling a model again. Disable cognition (`SRISHTI_COGNITION_ENABLED=false`) for seed-reproducible runs.
 
 ## Durability
 
