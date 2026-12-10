@@ -37,7 +37,7 @@ Milestones **M0a** to **M4b** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M4b, leadership.** Each settlement weighs how much its people need coordinating (size, quarrels, food stored, beds, unfinished buildings). Under enough pressure a respected resident proposes choosing a leader; a few days later every adult resident votes from trust, affinity and reputation, and every count is recorded. The leader holds an office, not a power: it lapses if trust falls, they die or move away, and terms last two years. A new leader deliberates once to set the settlement's priority (fill the stores, build homes, teach, or practise crafts), and residents who trust them lean towards that work. Its thresholds are part of the world config (`governance`; defaults in [docs/simulation-model.md](docs/simulation-model.md)), fixed when the world is created.
 
-Next: M5, civilisation systems.
+Next: M5a (ecology, seasons, farming). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 

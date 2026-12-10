@@ -190,9 +190,213 @@ Not done: lapses from low trust are implemented but did not occur in the runs, b
 
 Each model call, or a request skipped for budget, model or concurrency, becomes an `LlmCall` record: person, trigger, simulation tick asked and applied, real time, registry id, provider and provider model, prompt version, outcome (accepted, rejected, unparsable, timeout, error, skipped), tokens, latency, proposed goal and target, the explanation or reason, and the system prompt, prompt and reply. The cognition scheduler queues records (1,024 deep, never blocking; overflow is counted as dropped) for one writer task that stores them in batches in a new `llm_calls` table (migration 0002, both backends: searchable columns plus metadata JSON and a separate text column, so listings never load text). Retention keeps the newest `keep_calls` (10,000) per world, pruned every 200 records and at shutdown; each text is capped at `max_text_bytes` (16 KiB); `record_text = false` keeps metadata only. Configured key values are scrubbed from everything kept. API: `GET /v1/world/llm-calls`, `/v1/world/llm-calls/{id}`, `/v1/agents/{id}/llm-calls` (newest first, `before` cursor, outcome filter). Observer: an LLM calls section in the person inspector and a world panel, each call expandable to its prompt and reply. Tests: persistence contract on both backends (paging, filters, text round trip, retention), two host tests (full text; metadata only), registry scrubbing and the traced call in the cognition crate, and an e2e check. Not done: time-based retention and export; listing reads are open like the rest of the observer API.
 
-### M5 onwards
+### Roadmap after M4 (planned 2026-12-10)
 
-Civilization systems (Phase 5), scale and visualization (Phase 6), as in the spec roadmap.
+Phases 5 and 6 of the spec, split into milestones the same way as M3 and M4. Each milestone lands in one or two pushes (a and b parts where it is large), keeps the world deterministic, adds a snapshot schema bump where state changes, and ends with tests, a soak on several seeds, docs and README. Nothing below is built yet. Items marked **owner decision** wait for Rajendra (list in the next section).
+
+Order and dependencies:
+
+```mermaid
+flowchart LR
+  M5a[M5a Ecology, seasons, farming] --> M5b[M5b Production chains, upkeep, property]
+  M5a --> M5e[M5e Exchange]
+  M5b --> M5e
+  M5c[M5c Communication, language] --> M5d[M5d Beliefs, rituals, norms]
+  M5d --> M5i[M5i Deity mode]
+  M5e --> M5f[M5f Many settlements, factions, defence]
+  M5d --> M5g[M5g Institutions, governance variants]
+  M5f --> M5g
+  M5b --> M5h[M5h Deeper research]
+  M5c --> M5h
+  M6a[M6a Simulation scale] --> M6b[M6b Protocol and rendering scale]
+  M6a --> M6d[M6d Cognition at scale]
+  M6c[M6c History, replay, analytics]
+  M6e[M6e Operations and world management]
+```
+
+M6a and M6c can run alongside Phase 5 work; M6a should start before M5f, because several settlements need a few hundred people.
+
+#### M5a: Ecology, seasons and food production (Phase 5, spec 4.2, 11, 13.1)
+
+Scope:
+- **Ecology tuning** (open since M1): predator and prey swing hard and some seeds lose a species. Add per-species carrying capacity by habitat region, density-dependent births, herds and packs that move together, and natural migration in and out at the map edge when a region is empty or overfull (distinct from the Nature-mode `spawn_animals` act, and recorded as a natural event).
+- **Seasons**: a year cycle (configurable days per year) that scales plant regrowth, animal births and cold exposure. Winter makes storage and shelter matter.
+- **Agriculture**, discovered, not granted: people who see berries regrow where seeds fell can form the idea of planting; a `field` structure (cleared tiles, seeded from carried berries or roots) yields after a growing time if tended and watered; neglected fields go wild.
+- **Domestication**: young herbivores that are fed repeatedly near people lose fear of them; a `pen` structure keeps a small herd that breeds and gives meat (later milk, fibre). Animals remember who feeds them.
+
+Design notes: regions come from the existing terrain grid (connected land areas from `nav`). Farming and pens are recipes in `recipes.json` with their own idea triggers, so knowledge, teaching and loss work unchanged.
+
+Acceptance: 30-year soaks on 5 seeds with no species extinct unless the chronicle shows overhunting as the cause; animal counts stay within a band (for example 0.3x to 3x of the starting count) outside droughts; at least one seed discovers planting within 15 years and its settlement's stored food per person is steadier across seasons than a farming-free control run; tests for the field growth cycle, pen breeding and season clock.
+
+#### M5b: Production chains, upkeep and property (spec 10.3, 10.4, 15; carries M2 follow-ups)
+
+Scope:
+- Multi-step chains: cord from fibre; stone axe and digging stick that speed gathering and field work; kiln (fired brick, pottery); pots that raise store capacity and slow spoilage. Tools wear out.
+- **Production areas**: a workshop or kiln site where a craft is done faster and where others watch and learn (feeds teaching).
+- **Upkeep**: buildings need repair work and materials; abandoned ones decay to ruins and can be reused for materials (M2 follow-up).
+- **Property norms**: personal items, household stock (partners and dependants) and shared stores, as labels the simulation tracks. Taking from someone else's household store is possible and remembered by the owner (a source of quarrels and distrust that M4 lacks).
+
+Depends on M5a (fields need tools; pottery helps food storage).
+
+Acceptance: a chain of at least three steps (for example fibre to cord to fishing or hauling gear, or clay to pot to better store) is discovered in a soak without being seeded; building condition reaches steady state with repairs instead of endless new huts (count of standing shelters per person stays below a set bound); a theft test shows memory and trust change; tests for tool wear and kiln output.
+
+#### M5c: Communication and language (spec 12, decision 5)
+
+Scope, part 1 (basic communication, needed by later milestones):
+- Typed messages between nearby people: warnings (predator, drought), locations (food, water, materials), requests (help build, share food) and teaching speech. Range and attention limits; messages become memories with provenance ("heard from").
+- Trust weights what is believed. False or stale information is possible (the place was empty when they got there).
+
+Part 2 (**owner decision**: build it, or stop at part 1): an engine-tracked vocabulary. Each group holds words for concepts (resources, animals, recipes, kin terms); words are coined, copied from people one talks to, and drift over generations. Two groups with diverging vocabularies teach and trade less well. Never free LLM text as the language itself (decision 5).
+
+Acceptance: a warning reduces predator injuries in a controlled test; information spreads through a band in measurable hops; (part 2) two isolated bands show diverging vocabularies after N generations and lower teaching success when they meet.
+
+#### M5d: Beliefs, rituals and norms (spec 12, decision 7; healers and priests from 21.5)
+
+Scope:
+- **Beliefs** as data: a claim about a cause (for example "the river spirit sends drought") formed under pressure (fear, deaths, unexplained events such as droughts from Nature mode), held with a strength, spread by communication, and weakened when contradicted by experience. Names are generated in-world; prompts never name real religions.
+- **Rituals**: repeated shared practices tied to a belief or event (burials, gatherings after a death, a harvest gathering). They cost time and lift mood and cohesion (affinity among participants).
+- **Norms**: expectations that emerge from repeated behaviour and reactions (share food with kin, do not take from another household). Breaking a norm hurts reputation with those who hold it.
+- **Healer and ritual leader roles** from evidence (caring for the ill, leading rituals), alongside the M3 roles.
+- Deliberation gets a `belief` and `ritual` context and may propose adopting or leading one; validation keeps it to known beliefs and possible acts.
+
+Depends on M5c part 1. Acceptance: in a soak with recurring droughts at least one belief forms and spreads to a majority of a settlement, and with Nature mode off it may never form (both are acceptable outcomes, recorded); ritual attendance raises measured cohesion; a norm test shows reputation loss on breach.
+
+#### M5e: Exchange and economy (spec 15)
+
+Scope:
+- **Barter** between people and households: offers from surplus to need, accepted by value judgement (need, trust, past dealings). Every exchange is an event with quantities; nothing is created.
+- **Specialisation** measured from who produces what; a specialist trades output for food.
+- **Common stores and contributions**: the settlement store from M4a becomes a commons with contribution and withdrawal records; a leader's priority may ask for contributions (the start of taxation, still voluntary).
+- **Meeting places**: when exchanges cluster in one spot, a market place is recognised (like settlements in M4a).
+- **Money** only as an emergent medium: a good that is repeatedly accepted to pass on later (**owner decision**: allow commodity money to emerge in Phase 5, or barter only).
+
+Depends on M5a and M5b (surplus and goods worth trading). Acceptance: conservation test (total goods in equal total goods out plus consumption, every exchange); in a soak, specialists with a role label trade for most of their food; exchange counts and an exchange-ratio history are exposed in the API.
+
+#### M5f: Many settlements, factions, conflict and defence (spec 13.3, 14.2, Phase 5; carries M4 trust lapses)
+
+Scope:
+- **Factions**: clusters of mutual trust inside a settlement; quarrels, theft (M5b) and norm breaches (M5d) erode trust so that leaders can lose support (the M4 lapse path that never triggered).
+- **Fission and new settlements**: under crowding or a split vote a faction leaves to found a new place; settlements already merge and are abandoned (M4a).
+- **Relations between settlements**: aggregate trust, exchange (M5e), marriages across places, alliances.
+- **Conflict and organised defence**: disputes over contested resources; defence first means watch, palisades and group response to predators (**owner decision**: whether people may injure or kill each other in raids or fights, and so whether war is possible).
+
+Depends on M5e and M6a (needs a few hundred people to be interesting). Acceptance: a 50-year soak on several seeds produces at least two concurrent settlements with recorded relations; a forced-pressure scenario shows fission with the faction structure visible in the API; a leader loses support in a scenario where trust erodes; defence test with a predator surge.
+
+#### M5g: Institutions and governance variants (spec 14.2, 13.2; Phase 5 teaching institutions)
+
+Scope:
+- **Councils** of elders or respected people as an alternative to single leaders; which form a settlement takes depends on its history (who proposed, how votes went), not on a script.
+- **Succession**: elected terms (M4b), designated heirs, and hereditary succession if a community repeatedly picks a leader's kin; the title king emerges only for a hereditary, lifelong office (**owner decision** on how far monarchy and enforced authority may go).
+- **Customary rules and laws**: norms (M5d) that a leader or council declares; breaches go to **dispute resolution** (a hearing with a recorded outcome: compensation, exile from the settlement).
+- **Public works**: a leader or council organises a shared build (granary, palisade, well) with contributions from the commons (M5e).
+- **Teaching institutions**: a teacher with regular pupils at a fixed place becomes a school record; knowledge loss across generations drops.
+- **Federations** of allied settlements (from M5f).
+- **Institutional continuity**: an institution survives its founder's death; this is one of the 13.2 milestone facts.
+
+Depends on M5d and M5f. Acceptance: in 50-year soaks different seeds end with different governance forms (recorded); a succession test across a leader's death; a dispute test with a recorded hearing; a school record lowers measured knowledge loss against a control.
+
+#### M5h: Deeper research and later techniques (Phase 5 "advanced research and industrial capabilities")
+
+Scope: a researcher loop (deliberate experiments on unknown combinations, with notes) and an extended, data-driven recipe tree: ore deposits and copper smelting (needs kiln, M5b), the wheel and carts (haul capacity), marking and counting (tally sticks, then records that preserve knowledge beyond a teacher's death). Industrial capabilities stay out of scope until the population and production chains can sustain them; the tree is open-ended data, so they can be added later without engine changes.
+
+Depends on M5b and M5c. Acceptance: each new technique is discoverable from world facts in a scripted scenario and reachable in at least one long soak; records measurably reduce knowledge loss.
+
+#### M5i: Deity mode (decision 9)
+
+Scope: the third intervention mode. Acts are messages, not miracles: a dream or vision sent to one person, which they may believe or dismiss according to personality, beliefs and trust in their own experience, and may tell others (M5c, M5d). Every act is a history event; raising a world to deity mode marks it influenced, as nature mode does now. **Owner decision** on the act list (dreams, omens, or also physical signs).
+
+Depends on M5d. Acceptance: a dream changes behaviour only through belief and goals (validated like a deliberation); a sceptical person ignores it; mode gating and recording tests as for nature mode.
+
+#### M6a: Simulation scale (spec 24.1, decision 2; carries M3 and risk items)
+
+Scope: benchmark at 10, 50, 100, 500 and 1,000 entities (CPU per tick, memory, snapshot size and time, LLM calls, tokens and cost per simulated day); a spatial grid index shared by all systems; parallel systems only where replay tests still pass; incremental snapshots when a full snapshot passes 50 ms or 5 MB (plan §5); a population-aware deliberation ceiling and priority (open since M3); max population editable from the admin UI (decision 2).
+
+Acceptance: published benchmark table in this plan; 500 people at 1x and at least 100x on the development host within the tick budget; replay and contract tests unchanged.
+
+#### M6b: Protocol and rendering at scale (spec 20.7, decision 10; carries M1 and M0b items)
+
+Scope: interest-filtered, compact deltas instead of full frames; incremental spawn and despawn messages (M1 follow-up); binary encoding only if payload profiling demands it; Babylon LOD, frustum culling and region-based asset streaming; glTF assets made in Blender or licensed (**owner decision** on source and licence); WebGPU behind feature detection with WebGL 2 fallback, validated on Chrome and Safari on macOS.
+
+Depends on M6a. Acceptance: 1080p at 60 fps with about 1,000 visible entities on an Apple M1 or Iris Xe class GPU; WebSocket bytes per second and frame time budgets recorded and enforced in the e2e run.
+
+#### M6c: History, replay and analytics (spec 21.5, 21.4, 13.2, 24.5)
+
+Scope:
+- **History viewer**: a timeline of founders and descendants (family tree), discoverers, knowledge transfers, buildings, settlements, governance and succession, conflicts, growth and collapse, built from events and the chronicle.
+- **Replay viewer**: load the snapshot nearest a tick and play events forward in the browser; a replay tool that re-applies recorded deliberations instead of calling models (open since M3b), with deterministic and approximate replay told apart.
+- **Analytics**: population, food per person, knowledge, buildings, exchange, governance and LLM cost over time; civilisation stage indicators computed from 13.2 facts as labels only.
+- **Observability gaps** from 24.5: process CPU and memory, pathfinding workload, reconnect and resync counts, estimated LLM cost by model; a Grafana dashboard JSON for the Prometheus metrics.
+
+Acceptance: the viewer reproduces the state at a chosen tick from snapshot plus events (checked against a direct snapshot); stage labels change only from facts in tests; dashboard imports cleanly.
+
+#### M6d: Cognition at scale (spec 7.3, decisions 12 and 13)
+
+Scope: Rig tool-calling agents for the social tasks that warrant them (teaching plans, negotiation in M5e, council debate in M5g) with the same validation path; a memory manager that summarises old memories with provenance; a model benchmark on representative tasks (planning, teaching, negotiation, experimentation) to choose defaults; NATS JetStream and separate cognition workers only if M6a profiling shows the in-process scheduler is the bottleneck.
+
+Acceptance: benchmark report with cost and validity rate per model; tool calls never mutate state outside validation (tests); if workers are split, the same host tests pass with workers on another process.
+
+#### M6e: Operations and world management (spec 20.5, 21.4, 30.14; carries audit items)
+
+Scope: create, load and switch worlds from the UI; save and restore points; advance to next day or next notable event; export and import of a world between SQLite and PostgreSQL (portable JSON snapshots plus events); crash tests that interrupt a checkpoint mid-write on both backends; long-duration runs (months of host uptime); time-based retention and export for the LLM audit log; optional token protection for read endpoints when bound beyond loopback (**owner decision**).
+
+Acceptance: an e2e run that creates, switches and restores worlds; interrupted-write recovery tests on both backends; export from SQLite and import into PostgreSQL reproduces the same next 1,000 ticks.
+
+### Deferred items and where they land
+
+| Item | From | Lands in |
+|---|---|---|
+| Predator and prey swings, species loss on some seeds | M1 | M5a |
+| Incremental spawn and despawn messages | M1 | M6b |
+| Building maintenance, decay and reuse; ownership | M2 | M5b |
+| Primitive shapes until Blender assets | M0b | M6b |
+| Deliberation population ceiling | M3b | M6a |
+| Replay tool that re-applies recorded deliberations | M3b | M6c |
+| Live tests against hosted providers | M3b | M6d (needs a key in CI, owner decision) |
+| Leader lapses from low trust never occur; factions | M4b | M5b (theft), M5d (norms), M5f (factions) |
+| Language evolution | decision 5 | M5c part 2 |
+| Beliefs and rituals | decision 7 | M5d |
+| Deity mode | decision 9 | M5i |
+| WebGPU | decision 10 | M6b |
+| Admin UI for max population | decision 2 | M6a |
+| Export/import between backends | decision 14 | M6e |
+| Audit log time-based retention and export | LLM audit | M6e |
+
+### Gap check: spec sections and coverage
+
+| Spec section | State |
+|---|---|
+| 4 World initialisation | Done (M0a, M1); seasons and habitat regions in M5a |
+| 5 Life simulation, 6 personality and emotions | Done (M1) |
+| 7 Agent model and cognition | Done for goals (M3b); tool-calling agents, memory summarisation and benchmarks in M6d |
+| 8 Learning and knowledge | Done (M2, M3a); records that preserve knowledge in M5h, schools in M5g |
+| 9 Emergent roles | Done for six roles (M3a); healer and ritual leader in M5d, trader in M5e |
+| 10 Construction and production | Done to brick huts and storage (M2, M4a); chains, workshops, upkeep in M5b |
+| 11 Animals and ecology | Done basic (M1); carrying capacity, herds, migration, domestication in M5a |
+| 12 Social relationships and culture | Relationships done (M3a); communication and language M5c, beliefs, rituals, norms M5d |
+| 13 Settlements and civilisation stages | Settlements done (M4a); split and move in M5f; stage indicators M6c |
+| 14 Governance | First leader done (M4b); variants, laws, justice, public works, federations in M5g |
+| 15 Economy | Shared storage done (M4a); barter, commons, markets, money in M5e |
+| 16 Clock, 17 architecture, 19 runtime | Done (M0a); next-day and next-event controls in M6e |
+| 18 Stack | As built; NATS conditional in M6d |
+| 20 Browser application | Done for MVP; world management M6e, scale and assets M6b, settlement development indicators M6c |
+| 21 Persistence, history, replay | Persistence done; history viewer and replay M6c; interrupted-write tests M6e |
+| 22 Interfaces | Done; deltas and interest filtering M6b |
+| 23 Observer and interventions | Observer and Nature done; Deity M5i |
+| 24 Non-functional | Reliability and security done; scale M6a; observability gaps M6c |
+| 30 Open decisions | All decided (2a) except the open choices below |
+
+Not covered by any milestone, by choice: a fully realistic natural-language evolution system (spec 12 says it is not required), and industrial-era technology beyond M5h's open recipe tree.
+
+### Decisions only the owner can make
+
+1. **Language evolution** (M5c part 2): build the engine-tracked evolving vocabulary, or stop at typed communication.
+2. **Violence** (M5f): may people injure or kill each other in fights, raids or punishment, and so may war happen.
+3. **Monarchy and authority** (M5g): allow hereditary rule and the king title to emerge, and whether any office can compel (enforced contributions, exile) or only ask.
+4. **Money** (M5e): allow commodity money to emerge in Phase 5, or barter only.
+5. **Deity acts** (M5i): dreams and visions only, or also omens and physical signs.
+6. **Scale target and LLM spend** (M6a, M6d): commit to 1,000 entities after benchmarks or stop at 500, and a monthly LLM budget (in ₹) for benchmark and soak runs, including whether CI may hold a provider key.
+7. **Assets** (M6b): Blender models made for Srishti or licensed packs, and their licence.
+8. **Read access** (M6e): keep observer reads (including LLM prompt text) open, or require the token when the host is reachable beyond localhost.
 
 ## 4. Testing strategy
 
