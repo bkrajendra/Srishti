@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Chronicle } from "../ui/Chronicle";
 import { Controls } from "../ui/Controls";
 import { EventFeed } from "../ui/EventFeed";
 import { Inspector } from "../ui/Inspector";
@@ -26,6 +27,7 @@ export function App() {
           <Inspector />
           <Roster />
           <EventFeed />
+          <Chronicle />
           <Interventions />
         </aside>
       </div>

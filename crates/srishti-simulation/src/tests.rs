@@ -309,6 +309,60 @@ fn crafts_are_discovered_and_shelter_is_built() {
     );
 }
 
+/// Phase 3 (social part): people remember, trust and recognise each other, hold goals, and
+/// roles come from behaviour seen by others.
+#[test]
+fn social_life_and_roles_emerge() {
+    let mut sim = Simulation::create("w", valley(42, 48)).unwrap();
+    let (mut roles, mut goals) = (0, 0);
+    for _ in 0..12 {
+        sim.step(day(&sim) * 30);
+        for e in sim.drain_events() {
+            match e.kind {
+                EventKind::RoleRecognised { .. } => roles += 1,
+                EventKind::GoalAdopted { .. } => goals += 1,
+                _ => {}
+            }
+        }
+    }
+    assert!(roles >= 1, "no role was ever recognised");
+    assert!(goals >= 10, "goals adopted: {goals}");
+    let people: Vec<_> = sim
+        .entities()
+        .into_iter()
+        .filter_map(|e| e.human.map(|h| (e.id, h)))
+        .collect();
+    assert!(
+        people.iter().any(|(_, h)| h.memory.len() >= 5),
+        "nobody remembers much"
+    );
+    assert!(
+        people.iter().any(|(_, h)| h.social.reputation > 0.5),
+        "nobody is trusted"
+    );
+    for (id, h) in &people {
+        assert!(h.memory.len() <= systems::social::MEMORY_CAPACITY);
+        for r in &h.social.roles {
+            assert!(
+                h.social.evidence.behaviour(*r) > 0.0,
+                "{id} holds {r:?} without evidence"
+            );
+        }
+        for t in h.relations.ties.values() {
+            assert!((-1.0..=1.0).contains(&t.affinity) && (0.0..=1.0).contains(&t.trust));
+        }
+    }
+    let chron = sim.chronicle();
+    assert!(matches!(chron[0].kind, EventKind::WorldCreated { .. }));
+    assert!(chron.iter().any(|e| matches!(
+        e.kind,
+        EventKind::Discovered {
+            first_in_world: true,
+            ..
+        }
+    )));
+}
+
 fn check_invariants(sim: &mut Simulation) {
     let ents = sim.entities();
     let ids: Vec<_> = ents.iter().map(|e| e.id).collect();
@@ -375,7 +429,7 @@ fn check_invariants(sim: &mut Simulation) {
 fn thirty_year_soak() {
     let mut sim = Simulation::create("w", valley(7, 48)).unwrap();
     let mut causes: BTreeMap<DeathCause, u32> = BTreeMap::new();
-    let mut taught = 0;
+    let (mut taught, mut roles) = (0, 0);
     for _ in 0..30 {
         sim.step(day(&sim) * 365);
         check_invariants(&mut sim);
@@ -387,6 +441,7 @@ fn thirty_year_soak() {
                     ..
                 } => *causes.entry(cause).or_default() += 1,
                 EventKind::Taught { .. } => taught += 1,
+                EventKind::RoleRecognised { .. } => roles += 1,
                 _ => {}
             }
         }
@@ -397,5 +452,6 @@ fn thirty_year_soak() {
     assert!(c.max_generation >= 2, "no grandchildren");
     assert!(c.stats.human_births > 5);
     assert!(taught > 0, "nobody was ever taught");
+    assert!(roles >= 3, "only {roles} roles recognised in 30 years");
     assert!(c.knowledge.len() >= 3, "knowledge {:?}", c.knowledge);
 }

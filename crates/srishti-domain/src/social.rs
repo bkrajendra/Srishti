@@ -1,0 +1,130 @@
+//! Social life: memories, goals, reputation and evidence-based role labels (spec 7.1, 9, 12).
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::entity::EntityId;
+
+/// Something a person remembers. Salience fades; the weakest is forgotten when memory is full.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MemoryItem {
+    pub tick: u64,
+    pub kind: MemoryKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<EntityId>,
+    /// Recipe or building kind, where relevant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// 0..=1. How strongly it is remembered.
+    pub salience: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryKind {
+    ChildBorn,
+    Bereaved,
+    Partnered,
+    Discovered,
+    WasTaught,
+    Taught,
+    Built,
+    Quarrel,
+    Injured,
+    HuntedWell,
+    WasHelped,
+}
+
+/// Medium-term aim that biases routine choices (spec 7.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GoalKind {
+    ProvideFamily,
+    MasterCraft,
+    BuildShelter,
+    TeachOthers,
+    BeWithPeople,
+    Explore,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GoalSource {
+    /// Chosen by routine (tier 1) from personality and circumstances.
+    Routine,
+    /// Adopted from a validated deliberation (tier 2).
+    Deliberated,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Goal {
+    pub kind: GoalKind,
+    pub since_tick: u64,
+    pub source: GoalSource,
+    /// Short reason, for inspection.
+    #[serde(default)]
+    pub why: String,
+}
+
+/// Descriptive social labels derived from behaviour and recognition, never assigned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Gatherer,
+    Hunter,
+    Craftsperson,
+    Builder,
+    Teacher,
+    Researcher,
+}
+
+impl Role {
+    pub const ALL: [Role; 6] = [
+        Role::Gatherer,
+        Role::Hunter,
+        Role::Craftsperson,
+        Role::Builder,
+        Role::Teacher,
+        Role::Researcher,
+    ];
+}
+
+/// Behaviour evidence per role (decaying counters) and who recognises it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct RoleEvidence {
+    pub behaviour: BTreeMap<Role, f32>,
+    /// People who benefited, with the tick they last did.
+    pub recognised_by: BTreeMap<Role, BTreeMap<EntityId, u64>>,
+}
+
+impl RoleEvidence {
+    pub fn add(&mut self, role: Role, amount: f32) {
+        *self.behaviour.entry(role).or_default() += amount;
+    }
+
+    pub fn recognise(&mut self, role: Role, by: EntityId, tick: u64) {
+        self.recognised_by.entry(role).or_default().insert(by, tick);
+    }
+
+    pub fn recognisers(&self, role: Role) -> usize {
+        self.recognised_by.get(&role).map_or(0, BTreeMap::len)
+    }
+
+    pub fn behaviour(&self, role: Role) -> f32 {
+        self.behaviour.get(&role).copied().unwrap_or(0.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SocialState {
+    /// 0..=1: how much the people who know this person trust them.
+    pub reputation: f32,
+    pub roles: Vec<Role>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<Goal>,
+    pub evidence: RoleEvidence,
+    /// Model assigned for deliberation, by registry id. None means the world default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}

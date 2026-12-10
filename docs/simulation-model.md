@@ -52,6 +52,16 @@ Recipes live in `crates/srishti-simulation/data/recipes.json`. The engine decide
 - **Shelter.** Sleeping within 2.5 tiles of a finished building recovers fatigue 1.5 times faster; living within 15 tiles halves the daily illness chance. People go to a shelter within 15 tiles to sleep.
 - **Scores** for making things are multiplied by the leisure factor, so they never beat pressing hunger or thirst.
 
+## Social life (M3a)
+
+- **Ties** are directed: affinity, trust, interactions, help received and given, quarrels. Sharing food or a tool, working on the same building and hunting together raise trust; a quarrel (more likely between aggressive or angry people) lowers it. Ties not renewed for 60 days cool, and slight acquaintances are forgotten after a year.
+- **Reputation** (daily) is the trust others place in a person, weighted by how well they know them. It makes others more willing to learn from them.
+- **Memory**: up to 24 items per person, formed from history events (births, losses, partnership, discoveries, teaching, buildings, quarrels, hunts, help). Salience fades about 1 % a day (grief slower); the weakest is forgotten first.
+- **Chronicle**: the world's shared memory of firsts (discoveries, first building of each kind, first person in each role), lost knowledge, interventions and the deaths of people who held a role. At most 100 entries; the world's creation is always kept.
+- **Goals**: each person from 14 holds one aim (provide for family, master a craft, build shelter, teach, be with people, explore) chosen from personality and situation every 5 days (deliberated goals last 10). The goal adds 0.12 to matching activities, scaled by the leisure factor.
+- **Collaboration**: adults join a trusted companion's hunt (each extra hunter adds 15 % to the chance, meat is shared), share food with hungry family and friends, and give spare tools.
+- **Roles** (gatherer, hunter, craftsperson, builder, teacher, researcher) are derived daily from behaviour counters with a 60-day half-life and from recognition by people who benefited or watched. See `systems/social.rs` for the thresholds. Roles are labels only; they never change what a person is allowed to do.
+
 ## Interventions
 
 `intervention_mode` is `observer` (default), `nature` or `deity` (reserved). It can only be raised. Raising it sets `influenced = true` for good. In nature mode the observer can cause a drought or bounty, add a resource node, or bring a small herd. Every act is a history event.

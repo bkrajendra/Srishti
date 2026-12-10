@@ -94,6 +94,9 @@ pub struct Population {
     /// Recipes discovered in this world and not lost.
     #[serde(default)]
     pub discoveries: Vec<String>,
+    /// Living people recognised in each role.
+    #[serde(default)]
+    pub roles: BTreeMap<String, u32>,
 }
 
 /// Compact mobile-entity state for frames.

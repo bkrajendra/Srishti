@@ -13,6 +13,7 @@ pub mod index;
 pub mod life;
 pub mod movement;
 pub mod needs;
+pub mod social;
 
 use bevy_ecs::prelude::*;
 use srishti_domain::{ActivityKind, EntityId, Position};

@@ -8,14 +8,16 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a**, **M0b**, **M1** and **M2** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a**, **M0b**, **M1**, **M2** and **M3a** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
 - **M1, survival and lifecycle.** Needs, health, emotions and personality drive a utility AI. People forage, hunt, drink, sleep, socialise, pair up, have children with inherited genes, age and die. Animals graze, breed and hunt. An optional nature mode lets the observer cause a drought, a bounty or new herds; using it marks the world as influenced.
 - **M2, crafting, learning and construction.** People get ideas from materials or from watching others, then experiment with data-driven recipes that have hidden conditions: stone tools, sun-dried bricks, lean-tos and brick huts. Skills improve with practice, know-how spreads by watching and teaching, and it is lost when the last person who has it dies. Groups gather materials and put up shelters. Movement uses A* pathfinding.
 
-Next is M3: social roles and LLM-driven cognition.
+- **M3a, social life.** Directed ties with trust, help and quarrels; reputation; personal memories and a world chronicle; medium-term goals; shared hunts, food and tool sharing; and role labels (gatherer, hunter, craftsperson, builder, teacher, researcher) earned from behaviour and recognition by others, never assigned.
+
+In progress: M3b, LLM-driven deliberation through a Srishti agent runtime built on Rig.
 
 ## Layout
 
@@ -73,7 +75,7 @@ pnpm --filter @srishti/web build
 SRISHTI_WEB_DIR=apps/web/dist cargo run -p srishti-host -- run   # http://localhost:8080
 ```
 
-You can pan, rotate and zoom, click any person, animal, resource or building to inspect it, pick people from the roster, follow one with the camera, and pause, step or change speed. The inspector shows a person's needs, feelings, personality, family, what they carry, their skills and what they know. A building shows its materials, progress and builders. The roster summarises the population, what the world knows and what it has built, and the event feed narrates births, deaths, discoveries, teaching and finished buildings. The Interventions panel can raise the world to nature mode (permanent and recorded in history) and then trigger nature acts. Connection status and world status are shown separately. If the host has `SRISHTI_ADMIN_TOKEN` set, the controls ask for it once and keep it in local storage.
+You can pan, rotate and zoom, click any person, animal, resource or building to inspect it, pick people from the roster, follow one with the camera, and pause, step or change speed. The inspector shows a person's needs, feelings, personality, family, what they carry, reputation, roles, current aim, strongest memories, skills and what they know. A building shows its materials, progress and builders. The roster summarises the population, what the world knows, what it has built and who holds which role. The chronicle lists what the world remembers, and the event feed narrates births, deaths, discoveries, teaching and finished buildings. The Interventions panel can raise the world to nature mode (permanent and recorded in history) and then trigger nature acts. Connection status and world status are shown separately. If the host has `SRISHTI_ADMIN_TOKEN` set, the controls ask for it once and keep it in local storage.
 
 ## PostgreSQL
 
@@ -102,6 +104,7 @@ Control endpoints (`POST /v1/world/*`) require `Authorization: Bearer $SRISHTI_A
 | `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, buildings, know-how and who can do it, intervention mode, durability |
 | `GET /v1/world/terrain`, `/entities`, `/entities/{id}` | Current authoritative state |
 | `GET /v1/world/events?after=&limit=` | Persisted history |
+| `GET /v1/world/chronicle` | Community memory: the world's most notable events |
 | `POST /v1/world/pause`, `resume`, `speed`, `step`, `checkpoint` | Clock controls |
 | `POST /v1/world/intervention-mode` `{"mode":"nature"}` | Raise the intervention mode (never lowered; marks the world influenced) |
 | `POST /v1/world/interventions` `{"act":"drought","days":10}` | Nature acts: `drought`, `bounty`, `spawn_resource`, `spawn_animals`; 409 in observer mode |

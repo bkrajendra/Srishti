@@ -23,10 +23,20 @@ pub const ILLNESS_DAILY_CHANCE: f64 = 0.004;
 // Shelter.
 pub const SHELTER_SLEEP_BONUS: f32 = 1.5;
 pub const SHELTER_ILLNESS_FACTOR: f64 = 0.5;
+/// Buildings weather to nothing in this many days without repair.
+pub const STRUCTURE_LIFETIME_DAYS: f32 = 730.0;
+/// Below this condition a building wants repair (one wood restores 0.3).
+pub const REPAIR_BELOW: f32 = 0.7;
+/// Below this condition a building no longer shelters.
+pub const SHELTER_MIN_CONDITION: f32 = 0.3;
+/// Chance a stone tool breaks each time it is used.
+pub const TOOL_BREAK_CHANCE: f64 = 0.03;
 
 // Carrying (weight units).
 pub const ADULT_CAPACITY: u32 = 16;
 pub const CHILD_CAPACITY: u32 = 5;
+/// Most food units a person keeps on hand.
+pub const FOOD_STOCK: u32 = 8;
 
 // Lifecycle (years).
 pub const ADULT_AGE: f32 = 16.0;

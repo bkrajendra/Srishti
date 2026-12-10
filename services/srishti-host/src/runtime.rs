@@ -54,6 +54,7 @@ pub enum Command {
     Control(Control, Option<String>, oneshot::Sender<RuntimeState>),
     Entities(oneshot::Sender<Vec<EntityRecord>>),
     Entity(EntityId, oneshot::Sender<Option<EntityRecord>>),
+    Chronicle(oneshot::Sender<Vec<srishti_domain::HistoryEvent>>),
     Snapshot(oneshot::Sender<ServerMessage>),
     Shutdown(oneshot::Sender<Checkpoint>),
 }
@@ -138,6 +139,12 @@ impl SimHandle {
     pub async fn entity(&self, id: EntityId) -> Result<Option<EntityRecord>, SendError> {
         let (tx, rx) = oneshot::channel();
         self.send(Command::Entity(id, tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
+    pub async fn chronicle(&self) -> Result<Vec<srishti_domain::HistoryEvent>, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::Chronicle(tx))?;
         rx.await.map_err(|_| SendError::Stopped)
     }
 
@@ -409,6 +416,9 @@ impl SimLoop {
             Command::Entity(id, reply) => {
                 let _ = reply.send(self.sim.entity(id));
             }
+            Command::Chronicle(reply) => {
+                let _ = reply.send(self.sim.chronicle().to_vec());
+            }
             Command::Snapshot(reply) => {
                 let _ = reply.send(ServerMessage::Snapshot {
                     status: Box::new(self.status()),
@@ -545,6 +555,7 @@ impl SimLoop {
                 sites: census.sites,
                 knowledge: census.knowledge,
                 discoveries: census.discoveries,
+                roles: census.roles,
             },
             intervention_mode: cfg.intervention_mode,
             influenced: self.sim.influenced(),

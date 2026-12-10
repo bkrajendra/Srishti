@@ -1,4 +1,52 @@
-import type { DeathCause, HistoryEvent } from "../net/protocol";
+import type { DeathCause, GoalKind, HistoryEvent, MemoryItem, Role } from "../net/protocol";
+
+export const ROLE_NAMES: Record<Role, string> = {
+  gatherer: "gatherer",
+  hunter: "hunter",
+  craftsperson: "craftsperson",
+  builder: "builder",
+  teacher: "teacher",
+  researcher: "researcher",
+};
+
+export const GOAL_NAMES: Record<GoalKind, string> = {
+  provide_family: "provide for the family",
+  master_craft: "get better at making things",
+  build_shelter: "build and keep up shelter",
+  teach_others: "teach others",
+  be_with_people: "be among people",
+  explore: "explore",
+};
+
+/** One line for a personal memory. */
+export function recall(m: MemoryItem, who: (id: number) => string): string {
+  const a = m.about !== undefined ? who(m.about) : "someone";
+  const d = m.detail ? recipeName(m.detail) : "";
+  switch (m.kind) {
+    case "child_born":
+      return `the birth of ${a}`;
+    case "bereaved":
+      return `losing ${a}`;
+    case "partnered":
+      return `pairing with ${a}`;
+    case "discovered":
+      return `first making ${d}`;
+    case "was_taught":
+      return `${a} teaching them ${d}`;
+    case "taught":
+      return `teaching ${a} ${d}`;
+    case "built":
+      return `finishing ${d}`;
+    case "quarrel":
+      return `a quarrel with ${a}`;
+    case "injured":
+      return "being hurt on a hunt";
+    case "hunted_well":
+      return "a good hunt";
+    case "was_helped":
+      return `${a} sharing with them`;
+  }
+}
 
 /** Readable names for recipe ids (the host's recipe book is the source of truth). */
 const RECIPES: Record<string, string> = {
@@ -68,6 +116,16 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return `${who(e.founder)} started building ${recipeName(e.structure)}`;
     case "structure_completed":
       return `${recipeName(e.structure).replace(/^a /, "A ")} was finished by ${e.builders.map(who).join(", ")}`;
+    case "quarrelled":
+      return `${who(e.a)} and ${who(e.b)} quarrelled`;
+    case "shared":
+      return `${who(e.giver)} shared with ${who(e.receiver)}`;
+    case "role_recognised":
+      return `${e.name} is now known as a ${ROLE_NAMES[e.role]}`;
+    case "role_lost":
+      return `${e.name} is no longer seen as a ${ROLE_NAMES[e.role]}`;
+    case "goal_adopted":
+      return `${who(e.entity)} now wants to ${GOAL_NAMES[e.goal]}`;
   }
 }
 
@@ -75,5 +133,6 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
 export function isNotable(e: HistoryEvent): boolean {
   if (e.kind === "born" || e.kind === "died") return e.name !== undefined;
   if (e.kind === "discovered") return e.first_in_world;
+  if (e.kind === "quarrelled" || e.kind === "shared" || e.kind === "goal_adopted") return false;
   return e.kind !== "resource_depleted" && e.kind !== "resource_replenished";
 }

@@ -254,7 +254,10 @@ pub fn illness(
             p *= 2.0;
         }
         // Living beside a finished building means drier, warmer nights.
-        if index.structure_near(pos.0, 15.0, |s| s.complete).is_some() {
+        if index
+            .structure_near(pos.0, 15.0, |s| s.shelters())
+            .is_some()
+        {
             p *= SHELTER_ILLNESS_FACTOR;
         }
         if rng.0.random_bool(p.min(1.0)) {

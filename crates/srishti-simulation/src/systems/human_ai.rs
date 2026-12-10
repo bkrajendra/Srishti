@@ -25,6 +25,7 @@ pub struct Me {
     needs: &'static Needs,
     inventory: &'static Inventory,
     mind: &'static Mind,
+    social: &'static Social,
     relations: &'static Relations,
     life: &'static Life,
     act: &'static mut Activity,
@@ -41,6 +42,9 @@ struct Peer {
     hunger: f32,
     pregnant: bool,
     partner: Option<EntityId>,
+    /// Prey this person is hunting, so friends can join.
+    hunting: Option<EntityId>,
+    has_food: bool,
 }
 
 pub fn decide(
@@ -64,6 +68,10 @@ pub fn decide(
             hunger: m.needs.0.hunger,
             pregnant: m.life.0.pregnancy.is_some(),
             partner: m.relations.0.partner,
+            hunting: (m.act.0.kind == K::Hunt)
+                .then_some(m.act.0.target)
+                .flatten(),
+            has_food: m.inventory.0.food().is_some(),
         })
         .collect();
     peers.sort_unstable_by_key(|p| p.id);
@@ -135,7 +143,10 @@ pub fn decide(
         };
         let mut best: Option<(f32, Plan)> = None;
         let (cur_kind, cur_target) = (me.act.0.kind, me.act.0.target);
+        let goal = me.social.0.goal.as_ref().map(|g| g.kind);
         let mut consider = |score: f32, plan: Plan, rng: &mut SimRng| {
+            // A medium-term goal tips the balance towards matching work, never over survival.
+            let score = score + super::social::goal_bonus(goal, plan.kind) * leisure;
             // Hysteresis: carrying on with the current activity is slightly preferred.
             let keep = if plan.kind == cur_kind && plan.target == cur_target && cur_kind != K::Idle
             {
@@ -295,9 +306,62 @@ pub fn decide(
             consider(score, plan, &mut rng);
         }
 
+        // Sharing: a well-stocked adult helps a hungry friend or relative who has nothing.
+        if age >= ADULT_AGE
+            && me.inventory.0.count(ResourceKind::Berries)
+                + me.inventory.0.count(ResourceKind::Meat)
+                >= 3
+            && n.hunger < 0.5
+        {
+            let close = |o: &Peer| {
+                rel.partner == Some(o.id)
+                    || rel.mother == Some(o.id)
+                    || rel.father == Some(o.id)
+                    || rel.ties.get(&o.id).is_some_and(|t| t.affinity > 0.2)
+            };
+            let needy = peers
+                .iter()
+                .filter(|o| {
+                    o.id != id
+                        && o.age >= 3.0
+                        && o.hunger > 0.45
+                        && !o.has_food
+                        && o.pos.distance(pos) <= 15.0
+                        && close(o)
+                })
+                .max_by(|a, b| a.hunger.total_cmp(&b.hunger).then(b.id.cmp(&a.id)))
+                .copied();
+            if let Some(o) = needy {
+                let plan = Plan::new(K::Feed, "sharing food with someone hungry")
+                    .at(o.id, o.pos)
+                    .work(clock.minutes(5));
+                consider(0.3 + 0.4 * p.empathy + 0.3 * o.hunger, plan, &mut rng);
+            }
+        }
+        // Joining a trusted companion's hunt.
+        if age >= ADULT_AGE && n.hunger < 0.8 {
+            let lead = peers
+                .iter()
+                .filter(|o| o.id != id && o.pos.distance(pos) <= HUMAN_PERCEPTION)
+                .filter(|o| {
+                    rel.ties
+                        .get(&o.id)
+                        .is_some_and(|t| t.affinity > 0.2 && t.trust > 0.3)
+                })
+                .find_map(|o| {
+                    o.hunting
+                        .and_then(|prey| index.animal(prey))
+                        .map(|a| (o.id, *a))
+                });
+            if let Some((_, prey)) = lead {
+                let plan = Plan::new(K::Hunt, "joining a companion's hunt").at(prey.id, prey.pos);
+                consider((0.25 + 0.3 * p.courage) * leisure, plan, &mut rng);
+            }
+        }
+
         // Rest, under a roof when there is one nearby.
         let shelter = index
-            .structure_near(pos, 15.0, |s| s.complete && nav.0.reachable(pos, s.pos))
+            .structure_near(pos, 15.0, |s| s.shelters() && nav.0.reachable(pos, s.pos))
             .map(|s| s.pos);
         if !clock.is_daylight() && n.fatigue > 0.25 {
             let plan = match shelter {
@@ -423,6 +487,7 @@ pub fn decide(
                 leisure,
                 anchor: centre,
                 band: index.humans_within(pos, 35.0).count().max(1),
+                goal,
             };
             let mut options = Vec::new();
             super::craft_ai::options(&ctx, &mut options);

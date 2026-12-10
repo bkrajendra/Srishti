@@ -60,6 +60,7 @@ pub fn generate(config: &WorldConfig) -> Generated {
                     trust: rng.random_range(0.2..0.4),
                     interactions: 0,
                     last_tick: 0,
+                    ..srishti_domain::Tie::new(0)
                 },
             );
         }

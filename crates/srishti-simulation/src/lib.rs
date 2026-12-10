@@ -66,6 +66,8 @@ pub struct Census {
     pub knowledge: BTreeMap<String, u32>,
     /// Recipes known to at least one living person or ever discovered and not yet lost.
     pub discoveries: Vec<String>,
+    /// Living people currently recognised in each role.
+    pub roles: BTreeMap<String, u32>,
 }
 
 pub struct Simulation {
@@ -87,6 +89,8 @@ fn build_schedule() -> Schedule {
                 needs::update_humans,              // 3. biology
                 needs::update_animals,
                 needs::illness,
+                social::daily,
+                social::weather_structures,
                 index::build_index, // 4. perception
                 human_ai::decide,   // 5. decisions
                 animal_ai::decide,
@@ -99,7 +103,8 @@ fn build_schedule() -> Schedule {
                 life::human_births, // 8. life cycle
                 life::grow,
                 life::animal_births,
-                death::resolve, // 9. death and legacy
+                death::resolve,        // 9. death and legacy
+                social::digest_events, // 10. memory and chronicle
             )
                 .chain(),
         )
@@ -116,6 +121,7 @@ struct Extras {
     influenced: bool,
     names: std::collections::BTreeSet<String>,
     discoveries: std::collections::BTreeSet<String>,
+    chronicle: Vec<HistoryEvent>,
 }
 
 impl Simulation {
@@ -148,6 +154,13 @@ impl Simulation {
                 animals: g.animals,
             },
         );
+        // The world's beginning opens its chronicle, even if the host drains events before
+        // the first tick.
+        let created = log.pending.last().cloned();
+        let next = log.next_seq;
+        let mut chronicle = sim.world.resource_mut::<Chronicle>();
+        chronicle.entries.extend(created);
+        chronicle.cursor = next;
         Ok(sim)
     }
 
@@ -184,6 +197,7 @@ impl Simulation {
             influenced: snapshot.influenced,
             names,
             discoveries: snapshot.discoveries,
+            chronicle: snapshot.chronicle,
         };
         Self::assemble(
             snapshot.world_id,
@@ -247,6 +261,18 @@ impl Simulation {
         world.insert_resource(Influenced(extras.influenced));
         world.insert_resource(Names(extras.names));
         world.insert_resource(Discoveries(extras.discoveries));
+        world.insert_resource(Chronicle {
+            notable: extras
+                .chronicle
+                .iter()
+                .filter_map(|e| match &e.kind {
+                    EventKind::RoleRecognised { entity, .. } => Some(*entity),
+                    _ => None,
+                })
+                .collect(),
+            entries: extras.chronicle,
+            cursor: next_event_seq,
+        });
         world.insert_resource(Recipes(recipes::Book::load()));
         world.insert_resource(Index::default());
         for record in entities {
@@ -292,6 +318,11 @@ impl Simulation {
     }
 
     /// Take events produced since the last drain. The caller owns persisting them.
+    /// Community memory: the most salient shared events, oldest first.
+    pub fn chronicle(&self) -> &[HistoryEvent] {
+        &self.world.resource::<Chronicle>().entries
+    }
+
     pub fn drain_events(&mut self) -> Vec<HistoryEvent> {
         std::mem::take(&mut self.world.resource_mut::<EventLog>().pending)
     }
@@ -324,8 +355,12 @@ impl Simulation {
             Option<&ResourceNode>,
             Option<&Structure>,
             Option<&Mind>,
+            Option<&Social>,
         )>();
-        for (h, life, a, r, st, mind) in q.iter(&self.world) {
+        for (h, life, a, r, st, mind, social) in q.iter(&self.world) {
+            for role in social.map(|s| s.0.roles.as_slice()).unwrap_or_default() {
+                *c.roles.entry(enum_name(role)).or_default() += 1;
+            }
             if let Some(st) = st {
                 if st.0.complete {
                     *c.structures.entry(st.0.kind.clone()).or_default() += 1;
@@ -540,6 +575,7 @@ impl Simulation {
             influenced: self.influenced(),
             names: self.world.resource::<Names>().0.clone(),
             discoveries: self.world.resource::<Discoveries>().0.clone(),
+            chronicle: self.world.resource::<Chronicle>().entries.clone(),
         })
     }
 }
@@ -671,6 +707,8 @@ struct Row {
     structure: Option<&'static Structure>,
     skills: Option<&'static Skills>,
     mind: Option<&'static Mind>,
+    memory: Option<&'static Memory>,
+    social: Option<&'static Social>,
 }
 
 fn to_record(r: RowItem<'_, '_>) -> Option<EntityRecord> {
@@ -689,6 +727,8 @@ fn to_record(r: RowItem<'_, '_>) -> Option<EntityRecord> {
             life: r.life?.0.clone(),
             skills: r.skills.map(|s| s.0).unwrap_or_default(),
             knowledge: r.mind.map(|m| m.0.clone()).unwrap_or_default(),
+            memory: r.memory.map(|m| m.0.clone()).unwrap_or_default(),
+            social: r.social.map(|m| m.0.clone()).unwrap_or_default(),
         }));
         Body::Human {
             name: h.name.clone(),

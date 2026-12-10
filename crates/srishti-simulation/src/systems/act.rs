@@ -6,7 +6,8 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::query::QueryData;
 use rand::RngExt;
 use srishti_domain::{
-    ActivityKind as K, DeathCause, EntityId, EventKind, Pregnancy, ResourceKind, Sex, Species,
+    ActivityKind as K, DeathCause, EntityId, EventKind, GoalKind, KnowledgeState, Pregnancy,
+    ResourceKind, Role, Sex, Species,
 };
 
 use super::environment::harvest;
@@ -34,6 +35,7 @@ pub struct Person {
     loco: &'static Loco,
     skills: &'static mut Skills,
     mind: &'static mut Mind,
+    social: &'static mut Social,
 }
 
 fn bump(v: &mut f32, by: f32) {
@@ -46,6 +48,7 @@ fn tie(rel: &mut Relations, other: EntityId, tick: u64, affinity: f32, trust: f3
         trust: 0.3,
         interactions: 0,
         last_tick: tick,
+        ..srishti_domain::Tie::new(tick)
     });
     t.affinity = (t.affinity + affinity).clamp(-1.0, 1.0);
     t.trust = (t.trust + trust).clamp(0.0, 1.0);
@@ -89,6 +92,15 @@ pub fn humans(
     let mut watched: Vec<(Entity, String)> = Vec::new();
     let mut finished_by: Vec<(Vec<EntityId>, String)> = Vec::new();
     let mut founded: Vec<srishti_domain::Position> = Vec::new();
+    // (subject, recognised by, role): someone saw or benefited from the subject's work.
+    let mut recognitions: Vec<(EntityId, EntityId, Role)> = Vec::new();
+    let mut meat_for: Vec<(EntityId, u32)> = Vec::new();
+    // Who is hunting what, for shared hunts.
+    let hunters: Vec<(EntityId, EntityId, srishti_domain::Position)> = people
+        .iter()
+        .filter(|p| p.act.0.kind == K::Hunt)
+        .filter_map(|p| p.act.0.target.map(|t| (p.id.0, t, p.pos.0)))
+        .collect();
     let mut killed: BTreeSet<EntityId> = BTreeSet::new();
     let pregnancies = people
         .iter()
@@ -173,12 +185,22 @@ pub fn humans(
                     } else {
                         ADULT_CAPACITY
                     };
-                    let want = 2 + (me.genome.0.strength * 3.0) as u32;
+                    let tool = me.inventory.0.count(ResourceKind::StoneTool) > 0;
+                    // Nobody carries more berries than they can eat before they spoil.
+                    let want = (2 + (me.genome.0.strength * 3.0) as u32 + u32::from(tool)).min(
+                        FOOD_STOCK
+                            .saturating_sub(me.inventory.0.count(node.kind))
+                            .max(1),
+                    );
+                    if tool && rng.0.random_bool(TOOL_BREAK_CHANCE) {
+                        me.inventory.0.take(ResourceKind::StoneTool, 1);
+                    }
                     let room = (capacity.saturating_sub(me.inventory.0.load()))
                         / srishti_domain::Inventory::weight(node.kind);
                     let got = harvest(&mut node, *id, want.min(room) as f32, tick, &mut log) as u32;
                     me.inventory.0.add(node.kind, got, capacity);
                     me.life.0.stats.gathered += got;
+                    me.social.0.evidence.add(Role::Gatherer, 1.0);
                 }
                 finish(&mut me.act);
             }
@@ -201,11 +223,21 @@ pub fn humans(
                 }
                 me.act.0.timer = clock.minutes(10);
                 me.life.0.stats.hunts += 1;
+                me.social.0.evidence.add(Role::Hunter, 0.3);
                 let g = me.genome.0;
                 let pers = me.personality.0;
                 let rules = species(prey.kind);
+                // Companions closing in on the same animal make the hunt easier.
+                let partners: Vec<EntityId> = hunters
+                    .iter()
+                    .filter(|(h, t, p)| {
+                        *h != me.id.0 && *t == prey_id && p.distance(prey_pos.0) <= 4.0
+                    })
+                    .map(|(h, ..)| *h)
+                    .collect();
                 let chance = (0.25 + 0.4 * g.strength + 0.15 * pers.courage
-                    - rules.hunt_difficulty)
+                    - rules.hunt_difficulty
+                    + 0.15 * partners.len().min(3) as f32)
                     .clamp(0.05, 0.9);
                 if rng.0.random_bool(f64::from(chance)) {
                     killed.insert(prey_id);
@@ -213,7 +245,19 @@ pub fn humans(
                         .entity(prey.entity)
                         .insert(Dead(DeathCause::Hunted));
                     let capacity = ADULT_CAPACITY;
-                    me.inventory.0.add(ResourceKind::Meat, rules.meat, capacity);
+                    // The meat is shared with those who hunted alongside.
+                    let share = rules.meat / (partners.len() as u32 + 1);
+                    for p in &partners {
+                        meat_for.push((*p, share.max(1)));
+                        recognitions.push((me.id.0, *p, Role::Hunter));
+                        recognitions.push((*p, me.id.0, Role::Hunter));
+                    }
+                    let mine = rules
+                        .meat
+                        .saturating_sub(share.max(1) * partners.len() as u32)
+                        .max(1);
+                    me.social.0.evidence.add(Role::Hunter, 2.0);
+                    me.inventory.0.add(ResourceKind::Meat, mine, capacity);
                     me.life.0.stats.kills += 1;
                     bump(&mut me.emotions.0.joy, 0.3);
                     bump(&mut me.personality.0.courage, 0.01);
@@ -263,7 +307,7 @@ pub fn humans(
                     continue;
                 };
                 match kind {
-                    K::Feed => feed(&mut a, &mut b, tick),
+                    K::Feed => feed(&mut a, &mut b, tick, &mut log),
                     K::Socialise => socialise(&mut a, &mut b, tick, &mut rng, &mut log),
                     _ => {
                         if court(
@@ -318,6 +362,13 @@ pub fn humans(
                     let got = harvest(&mut r, *id, want.min(room) as f32, tick, &mut log) as u32;
                     me.inventory.0.add(r.kind, got, capacity);
                     me.life.0.stats.gathered += got;
+                    me.social.0.evidence.add(Role::Gatherer, 0.5);
+                    // Tools wear out with use, so someone has to keep making them.
+                    if me.inventory.0.count(ResourceKind::StoneTool) > 0
+                        && rng.0.random_bool(TOOL_BREAK_CHANCE)
+                    {
+                        me.inventory.0.take(ResourceKind::StoneTool, 1);
+                    }
                 }
                 let curiosity = me.personality.0.curiosity;
                 craft::wonder(
@@ -356,6 +407,15 @@ pub fn humans(
                 };
                 let skill = me.skills.0.get(recipe.skill);
                 let chance = recipe.success_chance(skill, here.meet(&recipe.conditions));
+                let experiment = me
+                    .mind
+                    .0
+                    .get(&recipe.id)
+                    .is_none_or(|k| k.state < KnowledgeState::Discovered);
+                me.social.0.evidence.add(Role::Craftsperson, 1.0);
+                if experiment {
+                    me.social.0.evidence.add(Role::Researcher, 1.0);
+                }
                 let success = rng.0.random_bool(f64::from(chance));
                 if success {
                     let capacity = capacity_of(&clock, me.human);
@@ -367,6 +427,10 @@ pub fn humans(
                     for h in index.humans_within(pos, 4.0) {
                         if h.id != me.id.0 {
                             watched.push((h.entity, recipe.id.clone()));
+                            recognitions.push((me.id.0, h.id, Role::Craftsperson));
+                            if experiment {
+                                recognitions.push((me.id.0, h.id, Role::Researcher));
+                            }
                         }
                     }
                 } else {
@@ -436,8 +500,24 @@ pub fn humans(
                     finish(&mut me.act);
                     continue;
                 };
-                if st.0.complete || site_pos.0.distance(pos) > REACH + 1.0 {
+                if site_pos.0.distance(pos) > REACH + 1.0 {
                     finish(&mut me.act);
+                    continue;
+                }
+                if st.0.complete {
+                    // Repair: one piece of wood patches the weather damage.
+                    finish(&mut me.act);
+                    if st.0.condition < REPAIR_BELOW
+                        && me.inventory.0.take(ResourceKind::Wood, 1) == 1
+                    {
+                        st.0.condition = (st.0.condition + 0.3).min(1.0);
+                        me.social.0.evidence.add(Role::Builder, 1.0);
+                        for h in index.humans_within(pos, 6.0) {
+                            if h.id != me.id.0 {
+                                recognitions.push((me.id.0, h.id, Role::Builder));
+                            }
+                        }
+                    }
                     continue;
                 }
                 if !st.0.builders.contains(&me.id.0) {
@@ -452,6 +532,9 @@ pub fn humans(
                         *st.0.delivered.entry(k).or_default() += n;
                         delivered = true;
                     }
+                }
+                if delivered {
+                    me.social.0.evidence.add(Role::Builder, 1.0);
                 }
                 if delivered || !st.0.materials_complete() {
                     finish(&mut me.act);
@@ -481,6 +564,7 @@ pub fn humans(
                 } else if work_done(&mut me.act) {
                     // End of a work session: a clumsy one can undo part of the work.
                     finish(&mut me.act);
+                    me.social.0.evidence.add(Role::Builder, 1.0);
                     let ok = rng
                         .0
                         .random_bool(f64::from(recipe.success_chance(skill, true)));
@@ -528,6 +612,27 @@ pub fn humans(
             }
         }
     }
+    // Shared meat and recognition of each other's work.
+    for (who, n) in meat_for {
+        if let Some(&e) = index.by_id.get(&who)
+            && let Ok(mut p) = people.get_mut(e)
+        {
+            p.inventory.0.add(ResourceKind::Meat, n, ADULT_CAPACITY + 4);
+        }
+    }
+    for (subject, by, role) in recognitions {
+        if let Some(&e) = index.by_id.get(&subject)
+            && let Ok(mut p) = people.get_mut(e)
+        {
+            p.social.0.evidence.recognise(role, by, tick);
+            tie(&mut p.relations, by, tick, 0.01, 0.0);
+        }
+        if let Some(&e) = index.by_id.get(&by)
+            && let Ok(mut p) = people.get_mut(e)
+        {
+            tie(&mut p.relations, subject, tick, 0.02, 0.02);
+        }
+    }
     // Watching someone succeed plants the idea, with part of the method.
     watched.sort_by(|a, b| a.1.cmp(&b.1));
     for (e, rid) in watched {
@@ -545,10 +650,41 @@ fn capacity_of(clock: &Clock, human: &Human) -> u32 {
     }
 }
 
-fn feed(giver: &mut PersonItem, child: &mut PersonItem, tick: u64) {
+fn feed(giver: &mut PersonItem, child: &mut PersonItem, tick: u64, log: &mut EventLog) {
     let Some(f) = giver.inventory.0.food() else {
         return;
     };
+    // The other parent notices who keeps the family fed.
+    let role = if f == ResourceKind::Meat {
+        Role::Hunter
+    } else {
+        Role::Gatherer
+    };
+    for parent in [child.relations.0.mother, child.relations.0.father]
+        .into_iter()
+        .flatten()
+    {
+        if parent != giver.id.0 {
+            giver.social.0.evidence.recognise(role, parent, tick);
+        }
+    }
+    // Feeding one's own young is care; feeding anyone else is sharing, and is noticed.
+    if !giver.relations.0.children.contains(&child.id.0) {
+        giver.social.0.evidence.recognise(role, child.id.0, tick);
+        if let Some(t) = child.relations.0.ties.get_mut(&giver.id.0) {
+            t.help_received += 1;
+        }
+        if let Some(t) = giver.relations.0.ties.get_mut(&child.id.0) {
+            t.help_given += 1;
+        }
+        log.record(
+            tick,
+            EventKind::Shared {
+                giver: giver.id.0,
+                receiver: child.id.0,
+            },
+        );
+    }
     giver.inventory.0.take(f, 1);
     child.needs.0.hunger = (child.needs.0.hunger - food_value(f)).max(0.0);
     child.life.0.stats.meals += 1;
@@ -572,7 +708,20 @@ fn socialise<'w, 's>(
         .0
         .random_bool(f64::from((0.02 + 0.1 * tension).min(0.6)));
     let (ida, idb) = (a.id.0, b.id.0);
-    if !conflict {
+    if conflict {
+        log.record(
+            tick,
+            EventKind::Quarrelled {
+                a: ida.min(idb),
+                b: ida.max(idb),
+            },
+        );
+        for (me, other) in [(&mut *a, idb), (&mut *b, ida)] {
+            if let Some(t) = me.relations.0.ties.get_mut(&other) {
+                t.quarrels += 1;
+            }
+        }
+    } else {
         // Time together is when skills are passed on, in both directions.
         let pairs = [(ida, idb), (idb, ida)];
         for (teacher, learner) in pairs {
@@ -582,9 +731,19 @@ fn socialise<'w, 's>(
                 (&*b, &mut *a)
             };
             let lc = l.personality.0.curiosity;
+            // Respected people are listened to; those who want to teach try harder.
+            let wants = t
+                .social
+                .0
+                .goal
+                .as_ref()
+                .is_some_and(|g| g.kind == GoalKind::TeachOthers);
+            let boost = (0.5 + t.social.0.reputation) * if wants { 1.5 } else { 1.0 };
             if let Some((recipe, faithful)) = craft::teach(
                 &t.mind,
+                teacher,
                 t.personality.0.empathy,
+                boost,
                 &mut l.mind,
                 lc,
                 tick,
@@ -600,6 +759,12 @@ fn socialise<'w, 's>(
                     },
                 );
             }
+        }
+    }
+    if !conflict {
+        // A spare tool goes to a companion who has none; the maker is remembered for it.
+        if !give_tool(a, b, tick, log) {
+            give_tool(b, a, tick, log);
         }
     }
     for (me, other, p) in [(a, idb, pa), (b, ida, pb)] {
@@ -621,6 +786,41 @@ fn socialise<'w, 's>(
             me.needs.0.social = (me.needs.0.social - 0.6).max(0.0);
         }
     }
+}
+
+fn give_tool<'w, 's>(
+    giver: &mut PersonItem<'w, 's>,
+    taker: &mut PersonItem<'w, 's>,
+    tick: u64,
+    log: &mut EventLog,
+) -> bool {
+    if giver.inventory.0.count(ResourceKind::StoneTool) < 2
+        || taker.inventory.0.count(ResourceKind::StoneTool) > 0
+    {
+        return false;
+    }
+    giver.inventory.0.take(ResourceKind::StoneTool, 1);
+    taker
+        .inventory
+        .0
+        .add(ResourceKind::StoneTool, 1, ADULT_CAPACITY + 4);
+    giver
+        .social
+        .0
+        .evidence
+        .recognise(Role::Craftsperson, taker.id.0, tick);
+    if let Some(t) = taker.relations.0.ties.get_mut(&giver.id.0) {
+        t.help_received += 1;
+        t.trust = (t.trust + 0.05).min(1.0);
+    }
+    log.record(
+        tick,
+        EventKind::Shared {
+            giver: giver.id.0,
+            receiver: taker.id.0,
+        },
+    );
+    true
 }
 
 #[allow(clippy::too_many_arguments)]

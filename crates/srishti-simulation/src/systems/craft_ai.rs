@@ -21,7 +21,7 @@ pub fn material_room(inv: &Inventory, capacity: u32) -> u32 {
         .saturating_sub(inv.load())
 }
 const SITE_RANGE: f32 = 30.0;
-const GATHER_RANGE: f32 = 40.0;
+const GATHER_RANGE: f32 = 60.0;
 
 pub struct Ctx<'a> {
     pub clock: &'a Clock,
@@ -38,6 +38,7 @@ pub struct Ctx<'a> {
     pub anchor: Position,
     /// People within 35 tiles, including this person.
     pub band: usize,
+    pub goal: Option<srishti_domain::GoalKind>,
 }
 
 impl Ctx<'_> {
@@ -129,7 +130,7 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
 
     // (a) Help with a building site nearby.
     let site = c.index.structure_near(c.pos, SITE_RANGE, |s| {
-        !s.complete && c.nav.0.reachable(c.pos, s.pos)
+        s.wants_work() && c.nav.0.reachable(c.pos, s.pos)
     });
     if let Some(s) = site {
         let score = (0.4 + 0.2 * p.empathy) * l;
@@ -227,6 +228,16 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
         && let Some(plan) = c.craft_step(r, 0)
     {
         out.push(((0.15 + 0.2 * p.curiosity) * l, plan));
+    }
+
+    // (c2) Someone set on mastering a craft keeps a spare tool to give away.
+    if c.goal == Some(srishti_domain::GoalKind::MasterCraft)
+        && c.inv.count(ResourceKind::StoneTool) < 2
+        && let Some(r) = c.book.get("stone_tool")
+        && c.knows(&r.id).is_some_and(|k| k.proven())
+        && let Some(plan) = c.craft_step(r, 0)
+    {
+        out.push(((0.15 + 0.25 * p.patience) * l, plan));
     }
 
     // (d) Experiment with crafts that are only an idea or were taught but never done.

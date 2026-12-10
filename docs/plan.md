@@ -121,6 +121,34 @@ Design (M2):
 
 Trust, friendship, reputation; evidence-based role labels; memory model; Srishti Agent Runtime with Rig (pinned), typed action proposals validated by the host, budgets, recorded LLM results for replay, deterministic fallback when the provider is down. Model registry and per-agent model assignment from the UI (decision 12). Population benchmarks at 10, 50, 100 and 500 (decision 2).
 
+Design (M3). Split in two pushes: M3a is deterministic simulation, M3b is the agent runtime.
+
+M3a, social life and roles (inside the simulation, deterministic):
+
+- **Relationships.** Ties keep affinity and trust, plus counts of help given and received, fights and teaching. Help (shared food, teaching, joint work on a building, a shared hunt) raises the receiver's trust in the helper; a fight lowers both affinity and trust. Ties stay asymmetric. Ties that are not renewed fade slowly.
+- **Reputation.** Recomputed daily: the mean trust others who know a person place in them, weighted by how well they know them. Reputation raises the chance others accept teaching from them and agree to help.
+- **Personal memory.** A bounded list (24) per person of salient experiences with tick, kind, who it was about and salience: births and deaths in the family, partnership, discoveries, being taught, fights, finished buildings, injuries. Salience fades daily; the weakest memory is forgotten when the list is full. Strong memories colour emotions (grief lingers) and feed the context for LLM decisions in M3b.
+- **Community memory.** A world chronicle of the most salient shared events (first discoveries, first buildings, deaths of respected people, new roles), bounded and snapshotted.
+- **Goals.** Each adult holds one medium-term goal chosen daily from personality and situation: provide for family, master a skill, build shelter, teach others, be among people. The goal adds a bonus to matching activities, so people specialise instead of all doing everything.
+- **Collaboration.** People join a hunt led by a trusted companion nearby (success rises per extra hunter and the meat is shared); adults share food with hungry friends and family; building sites already pool work.
+- **Roles.** Derived daily from evidence, never assigned: behaviour counters with a 60-day half-life (gathering, hunting, crafting, building work, teaching that led to the learner succeeding, experiments and discoveries) and recognition by others (distinct people who benefited: were fed, taught, sheltered or hunted with). A label (gatherer, hunter, craftsperson, builder, teacher, researcher) needs both behaviour above a threshold relative to the band and recognition by at least two others. Labels are many-to-one, can change, and are recorded as `role_recognised` and `role_lost` history events.
+
+**M3a status: done (2026-12-10).** Test `social_life_and_roles_emerge` checks memories, reputation, goals, roles backed by evidence and the chronicle. In 10-year runs on seeds 7, 42 and 11 nobody died; craftspeople and builders were recognised and changed over time, and the 30-year soak ended with 59 people and 7 recognised gatherers. Notes:
+
+- To keep demand for skills going, stone tools wear out (3 % per use), buildings weather over two years and need a piece of wood to repair (they stop sheltering below 30 % condition), and people carry at most 8 food units. Someone set on mastering a craft keeps a spare tool and gives it to a companion who has none.
+- A role needs behaviour above a floor and above 1.2 times the band mean, being in the most active third, and recognition by at least two people. It is lost when the person drops out of the top half or nobody has recognised it for 120 days. With abundant berries nobody needs to hunt, so hunters are rare; that is left to the world, not forced.
+- Teacher roles need a learner to succeed after being taught, so they appear slowly as children grow up.
+- `GET /v1/world/chronicle` serves community memory; snapshot schema is 4.
+
+M3b, Srishti Agent Runtime with Rig (`crates/srishti-cognition`, Rig pinned):
+
+- **Scheduler** in the host picks agents for deliberation when something unfamiliar or social happens (loss of a close person, a new idea, idle adults with no pressing need, conflict), with per-agent cooldown, a concurrency cap, the admin max population as a ceiling, and a per-world token budget per simulated day.
+- **Context builder** sends a bounded JSON view: needs, personality, skills, knowledge, top memories, relationships, goal, nearby people and resources, and the list of allowed intents.
+- **Typed proposal** (versioned schema): intent (work towards a goal, teach someone, help someone, explore, start a building, share food, rest), optional target, a short explanation. Tools never touch world state.
+- **Validation** happens in the simulation at the tick the proposal is applied. A valid proposal becomes the person's goal and intention for some hours; an invalid or stale one is rejected. Both are recorded as `deliberated` events with model, prompt version, tokens and latency, so a run can be replayed from history without calling the model.
+- **Model registry** in the host config (provider, model, key from an environment variable that never leaves the server). A default model for new agents; the owner can assign a model per agent from the UI. Providers: Anthropic, OpenAI-compatible and Ollama through Rig, plus an offline `scripted` provider used by tests and when no model is configured.
+- **Fallback.** When the provider is down, out of budget or slow, people keep running on tier 0 and 1 behaviour.
+
 ### M4 onwards
 
 Settlement detection and governance (Phase 4), civilization systems (Phase 5), scale and visualization (Phase 6), as in the spec roadmap. Re-plan at the end of M3 with profiling data.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryEvent } from "../net/protocol";
-import { isNotable, narrate } from "./narrate";
+import { isNotable, narrate, recall } from "./narrate";
 
 const who = (id: number) => ["Asha", "Devan", "Mira"][id] ?? `#${id}`;
 
@@ -38,5 +38,20 @@ describe("narrate making things", () => {
     expect(narrate(taught, who)).toBe("Asha showed Devan how to make a stone tool, though not every detail");
     const built: HistoryEvent = { seq: 7, tick: 1, kind: "structure_completed", entity: 9, structure: "lean_to", builders: [0, 2] };
     expect(narrate(built, who)).toBe("A lean-to was finished by Asha, Mira");
+  });
+});
+
+describe("narrate social life", () => {
+  it("announces roles but keeps quarrels and goals out of the notices", () => {
+    const role: HistoryEvent = { seq: 8, tick: 1, kind: "role_recognised", entity: 0, name: "Asha", role: "craftsperson" };
+    expect(narrate(role, who)).toBe("Asha is now known as a craftsperson");
+    expect(isNotable(role)).toBe(true);
+    expect(isNotable({ seq: 9, tick: 1, kind: "quarrelled", a: 0, b: 1 })).toBe(false);
+    expect(isNotable({ seq: 10, tick: 1, kind: "goal_adopted", entity: 0, goal: "explore", source: "routine" })).toBe(false);
+  });
+
+  it("recalls memories in plain words", () => {
+    expect(recall({ tick: 1, kind: "bereaved", about: 1, salience: 0.8 }, who)).toBe("losing Devan");
+    expect(recall({ tick: 1, kind: "discovered", detail: "brick", salience: 0.6 }, who)).toBe("first making sun-dried bricks");
   });
 });

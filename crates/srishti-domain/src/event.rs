@@ -116,6 +116,33 @@ pub enum EventKind {
         from: InterventionMode,
         to: InterventionMode,
     },
+    /// Two people fell out while spending time together.
+    Quarrelled {
+        a: EntityId,
+        b: EntityId,
+    },
+    /// Food given to someone who needed it.
+    Shared {
+        giver: EntityId,
+        receiver: EntityId,
+    },
+    /// Others now see this person in a role, on the evidence of what they do.
+    RoleRecognised {
+        entity: EntityId,
+        name: String,
+        role: crate::social::Role,
+    },
+    RoleLost {
+        entity: EntityId,
+        name: String,
+        role: crate::social::Role,
+    },
+    /// A person settled on a new medium-term goal.
+    GoalAdopted {
+        entity: EntityId,
+        goal: crate::social::GoalKind,
+        source: crate::social::GoalSource,
+    },
 }
 
 impl EventKind {
@@ -136,6 +163,11 @@ impl EventKind {
             EventKind::StructureStarted { .. } => "structure_started",
             EventKind::StructureCompleted { .. } => "structure_completed",
             EventKind::InterventionModeChanged { .. } => "intervention_mode_changed",
+            EventKind::Quarrelled { .. } => "quarrelled",
+            EventKind::Shared { .. } => "shared",
+            EventKind::RoleRecognised { .. } => "role_recognised",
+            EventKind::RoleLost { .. } => "role_lost",
+            EventKind::GoalAdopted { .. } => "goal_adopted",
         }
     }
 }

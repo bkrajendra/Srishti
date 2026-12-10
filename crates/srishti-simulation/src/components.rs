@@ -80,6 +80,14 @@ pub struct Mind(pub std::collections::BTreeMap<String, d::Knowledge>);
 #[derive(Component, Debug, Clone)]
 pub struct Structure(pub d::StructureState);
 
+/// Personal memories, most salient kept (see `systems::social`).
+#[derive(Component, Debug, Clone, Default)]
+pub struct Memory(pub Vec<d::MemoryItem>);
+
+/// Reputation, roles, goal and role evidence.
+#[derive(Component, Debug, Clone, Default)]
+pub struct Social(pub d::SocialState);
+
 /// Mother of an animal, for herd following. Humans keep parents in [`Relations`].
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Mother(pub EntityId);
@@ -177,6 +185,16 @@ pub struct Nav(pub crate::nav::Regions);
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Discoveries(pub BTreeSet<String>);
 
+/// Community memory: salient shared events, and the cursor of events already digested.
+#[derive(Resource, Debug, Default, Clone)]
+pub struct Chronicle {
+    pub entries: Vec<HistoryEvent>,
+    /// Next event sequence number to digest.
+    pub cursor: u64,
+    /// People who held a role at some point; their deaths are remembered by everyone.
+    pub notable: BTreeSet<EntityId>,
+}
+
 /// Names of every human who ever lived, so new names never repeat.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Names(pub BTreeSet<String>);
@@ -231,8 +249,20 @@ pub struct SeenStructure {
     pub pos: Position,
     pub kind: String,
     pub complete: bool,
-    /// Materials still to deliver, in a stable order.
+    pub condition: f32,
+    /// Materials still to deliver (or for repair), in a stable order.
     pub missing: Vec<(ResourceKind, u32)>,
+}
+
+impl SeenStructure {
+    /// Finished and in good enough repair to keep people dry.
+    pub fn shelters(&self) -> bool {
+        self.complete && self.condition >= crate::rules::SHELTER_MIN_CONDITION
+    }
+
+    pub fn wants_work(&self) -> bool {
+        !self.complete || !self.missing.is_empty()
+    }
 }
 
 impl Index {
@@ -303,7 +333,7 @@ impl Index {
 
     /// Whether a finished building gives shelter at this spot.
     pub fn sheltered(&self, at: Position) -> bool {
-        self.structure_near(at, 2.5, |s| s.complete).is_some()
+        self.structure_near(at, 2.5, |s| s.shelters()).is_some()
     }
 
     pub fn human(&self, id: EntityId) -> Option<&Seen<Sex>> {
@@ -362,6 +392,8 @@ pub fn human_bundle(s: d::HumanState) -> impl Bundle {
     (
         Skills(s.skills),
         Mind(s.knowledge),
+        Memory(s.memory),
+        Social(s.social),
         Genome(s.genome),
         Personality(s.personality),
         Needs(s.needs),

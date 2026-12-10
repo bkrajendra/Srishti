@@ -75,6 +75,8 @@ pub fn new_human_state(
         inventory: Inventory::default(),
         skills: Default::default(),
         knowledge: Default::default(),
+        memory: Vec::new(),
+        social: Default::default(),
         relations,
         activity: Activity::default(),
         life: Life {

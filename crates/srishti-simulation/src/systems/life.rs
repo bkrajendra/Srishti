@@ -66,6 +66,7 @@ pub fn human_births(
                 trust: 0.8,
                 interactions: 0,
                 last_tick: tick,
+                ..srishti_domain::Tie::new(tick)
             },
         );
         let at = pos.0;
@@ -89,6 +90,7 @@ pub fn human_births(
                     trust: 0.8,
                     interactions: 0,
                     last_tick: tick,
+                    ..srishti_domain::Tie::new(tick)
                 },
             );
         }
@@ -138,6 +140,7 @@ pub fn human_births(
                     trust: 0.8,
                     interactions: 0,
                     last_tick: tick,
+                    ..srishti_domain::Tie::new(tick)
                 },
             );
         }

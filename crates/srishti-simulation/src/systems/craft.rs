@@ -143,9 +143,12 @@ pub fn observe(mind: &mut Mind, recipe: &Recipe, tick: u64, rng: &mut ChaCha8Rng
 
 /// One teaching opportunity while two people spend time together. The teacher passes on what
 /// they believe; a learner may miss part of it. Returns the recipe and whether it was faithful.
+/// `boost` scales willingness (reputation, a teaching goal).
 pub fn teach(
     teacher: &Mind,
+    teacher_id: EntityId,
     teacher_empathy: f32,
+    boost: f32,
     learner: &mut Mind,
     learner_curiosity: f32,
     tick: u64,
@@ -158,7 +161,7 @@ pub fn teach(
                 .get(*id)
                 .is_none_or(|l| l.state < KnowledgeState::Taught)
     })?;
-    let p = 0.25 * (0.5 + teacher_empathy) * (0.5 + learner_curiosity);
+    let p = 0.25 * (0.5 + teacher_empathy) * (0.5 + learner_curiosity) * boost;
     if !rng.random_bool(f64::from(p.min(0.9))) {
         return None;
     }
@@ -174,6 +177,7 @@ pub fn teach(
         .or_insert_with(|| Knowledge::new(KnowledgeState::Taught, tick));
     entry.state = entry.state.max(KnowledgeState::Taught);
     entry.conditions = conditions;
+    entry.taught_by = Some(teacher_id);
     entry.since_tick = tick;
     Some((id.clone(), faithful))
 }
@@ -249,10 +253,33 @@ mod tests {
         k.conditions = brick.conditions.clone();
         teacher.0.insert("brick".into(), k);
         for _ in 0..50 {
-            assert!(teach(&teacher, 1.0, &mut learner, 1.0, 0, &mut rng).is_none());
+            assert!(
+                teach(
+                    &teacher,
+                    EntityId(9),
+                    1.0,
+                    1.0,
+                    &mut learner,
+                    1.0,
+                    0,
+                    &mut rng
+                )
+                .is_none()
+            );
         }
         teacher.0.get_mut("brick").unwrap().state = KnowledgeState::Reproduced;
-        let taught = (0..50).find_map(|_| teach(&teacher, 1.0, &mut learner, 1.0, 0, &mut rng));
+        let taught = (0..50).find_map(|_| {
+            teach(
+                &teacher,
+                EntityId(9),
+                1.0,
+                1.0,
+                &mut learner,
+                1.0,
+                0,
+                &mut rng,
+            )
+        });
         assert!(taught.is_some());
         assert_eq!(learner.0["brick"].state, KnowledgeState::Taught);
     }

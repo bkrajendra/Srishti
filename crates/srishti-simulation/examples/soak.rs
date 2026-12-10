@@ -49,6 +49,12 @@ fn main() {
                     made.push(format!("built {structure}"))
                 }
                 EventKind::KnowledgeLost { recipe } => made.push(format!("lost {recipe}")),
+                EventKind::RoleRecognised { name, role, .. } => {
+                    made.push(format!("{name}:{role:?}"))
+                }
+                EventKind::RoleLost { name, role, .. } => {
+                    made.push(format!("{name} no longer {role:?}"))
+                }
                 _ => {}
             }
         }
@@ -63,8 +69,8 @@ fn main() {
             c.animals
         );
         println!(
-            "          knowledge {:?} taught {taught} | buildings {:?} sites {} | {made:?}",
-            c.knowledge, c.structures, c.sites
+            "          knowledge {:?} taught {taught} | buildings {:?} sites {} | roles {:?}",
+            c.knowledge, c.structures, c.sites, c.roles
         );
     }
     println!("elapsed {:?}", started.elapsed());

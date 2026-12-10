@@ -24,13 +24,20 @@ pub fn build_index(
             pos: p.0,
             kind: st.0.kind.clone(),
             complete: st.0.complete,
-            missing: st
-                .0
-                .needed
-                .keys()
-                .map(|k| (*k, st.0.missing(*k)))
-                .filter(|(_, n)| *n > 0)
-                .collect(),
+            condition: st.0.condition,
+            missing: if st.0.complete {
+                if st.0.condition < crate::rules::REPAIR_BELOW {
+                    vec![(srishti_domain::ResourceKind::Wood, 1)]
+                } else {
+                    Vec::new()
+                }
+            } else {
+                st.0.needed
+                    .keys()
+                    .map(|k| (*k, st.0.missing(*k)))
+                    .filter(|(_, n)| *n > 0)
+                    .collect()
+            },
         });
     }
     idx.structures.sort_unstable_by_key(|s| s.id);

@@ -62,6 +62,12 @@ function WorldKnowledge({ pop }: { pop: NonNullable<ReturnType<typeof useUi.getS
         : "nothing discovered yet"}
       {" · "}Buildings: {built || "none"}
       {(pop.sites ?? 0) > 0 && `, ${pop.sites} under construction`}
+      {" · "}Roles:{" "}
+      {Object.entries(pop.roles ?? {}).length
+        ? Object.entries(pop.roles ?? {})
+            .map(([r, n]) => `${n} ${r}${n === 1 ? "" : "s"}`)
+            .join(", ")
+        : "none recognised yet"}
     </p>
   );
 }

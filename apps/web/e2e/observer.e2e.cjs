@@ -57,6 +57,11 @@ await page.getByTestId("knowledge").getByRole("meter", { name: "Toolmaking" }).w
 const know = await page.getByTestId("world-knowledge").textContent();
 if (!/Know-how:/.test(know) || !/Buildings:/.test(know)) fail(`world knowledge line missing: ${know}`);
 console.log("knowledge:", know.trim());
+
+// M3a: standing and memories in the inspector, and the world chronicle.
+await page.getByTestId("social").getByRole("meter", { name: "Reputation" }).waitFor();
+await page.getByTestId("chronicle").filter({ hasText: "World created" }).waitFor({ timeout: 15000 });
+console.log("chronicle shows the world's creation");
 await page.waitForTimeout(1500);
 if (shot) await page.screenshot({ path: shot });
 

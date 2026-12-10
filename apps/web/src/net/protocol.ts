@@ -99,6 +99,39 @@ export interface Tie {
   trust: number;
   interactions: number;
   last_tick: number;
+  help_received?: number;
+  help_given?: number;
+  quarrels?: number;
+}
+
+export type Role = "gatherer" | "hunter" | "craftsperson" | "builder" | "teacher" | "researcher";
+export type GoalKind = "provide_family" | "master_craft" | "build_shelter" | "teach_others" | "be_with_people" | "explore";
+export type GoalSource = "routine" | "deliberated";
+export type MemoryKind =
+  | "child_born" | "bereaved" | "partnered" | "discovered" | "was_taught" | "taught"
+  | "built" | "quarrel" | "injured" | "hunted_well" | "was_helped";
+
+export interface MemoryItem {
+  tick: number;
+  kind: MemoryKind;
+  about?: EntityId;
+  detail?: string;
+  salience: number;
+}
+
+export interface Goal {
+  kind: GoalKind;
+  since_tick: number;
+  source: GoalSource;
+  why: string;
+}
+
+export interface SocialState {
+  reputation: number;
+  roles: Role[];
+  goal?: Goal;
+  evidence: { behaviour: Partial<Record<Role, number>>; recognised_by: Partial<Record<Role, Record<string, number>>> };
+  model?: string;
 }
 
 export interface Relations {
@@ -143,6 +176,8 @@ export interface HumanState {
   life: Life;
   skills?: Skills;
   knowledge?: Record<string, Knowledge>;
+  memory?: MemoryItem[];
+  social?: SocialState;
 }
 
 export interface AnimalState {
@@ -226,6 +261,7 @@ export interface Population {
   sites?: number;
   knowledge?: Record<string, number>;
   discoveries?: string[];
+  roles?: Partial<Record<Role, number>>;
 }
 
 export type Intervention =
@@ -279,7 +315,12 @@ export type EventKind =
   | { kind: "taught"; teacher: EntityId; learner: EntityId; recipe: string; faithful: boolean }
   | { kind: "knowledge_lost"; recipe: string }
   | { kind: "structure_started"; entity: EntityId; structure: string; founder: EntityId }
-  | { kind: "structure_completed"; entity: EntityId; structure: string; builders: EntityId[] };
+  | { kind: "structure_completed"; entity: EntityId; structure: string; builders: EntityId[] }
+  | { kind: "quarrelled"; a: EntityId; b: EntityId }
+  | { kind: "shared"; giver: EntityId; receiver: EntityId }
+  | { kind: "role_recognised"; entity: EntityId; name: string; role: Role }
+  | { kind: "role_lost"; entity: EntityId; name: string; role: Role }
+  | { kind: "goal_adopted"; entity: EntityId; goal: GoalKind; source: GoalSource };
 
 export type HistoryEvent = { seq: number; tick: number } & EventKind;
 

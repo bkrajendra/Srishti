@@ -181,6 +181,27 @@ pub struct Tie {
     pub trust: f32,
     pub interactions: u32,
     pub last_tick: u64,
+    /// Times the other person helped the owner (fed, taught, worked or hunted alongside).
+    #[serde(default)]
+    pub help_received: u32,
+    #[serde(default)]
+    pub help_given: u32,
+    #[serde(default)]
+    pub quarrels: u32,
+}
+
+impl Tie {
+    pub fn new(tick: u64) -> Self {
+        Self {
+            affinity: 0.0,
+            trust: 0.3,
+            interactions: 0,
+            last_tick: tick,
+            help_received: 0,
+            help_given: 0,
+            quarrels: 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -277,6 +298,10 @@ pub struct HumanState {
     pub relations: Relations,
     pub activity: Activity,
     pub life: Life,
+    #[serde(default)]
+    pub memory: Vec<crate::social::MemoryItem>,
+    #[serde(default)]
+    pub social: crate::social::SocialState,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -432,6 +457,9 @@ pub struct Knowledge {
     #[serde(default)]
     pub conditions: Vec<Condition>,
     pub since_tick: u64,
+    /// Who taught it, if anyone; credited when the learner first succeeds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taught_by: Option<EntityId>,
 }
 
 impl Knowledge {
@@ -442,6 +470,7 @@ impl Knowledge {
             successes: 0,
             conditions: Vec::new(),
             since_tick: tick,
+            taught_by: None,
         }
     }
 

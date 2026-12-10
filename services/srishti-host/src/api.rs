@@ -53,6 +53,7 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/v1/world/entities", get(entities))
         .route("/v1/world/entities/{id}", get(entity))
         .route("/v1/world/events", get(events))
+        .route("/v1/world/chronicle", get(chronicle))
         .route("/v1/world/stream", get(stream))
         .merge(control)
         .with_state(state);
@@ -215,6 +216,10 @@ async fn terrain(State(s): State<AppState>) -> ApiResult<Response> {
 
 async fn entities(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
     Ok(Json(s.sim.entities().await?))
+}
+
+async fn chronicle(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.sim.chronicle().await?))
 }
 
 async fn entity(State(s): State<AppState>, Path(id): Path<u64>) -> ApiResult<impl IntoResponse> {

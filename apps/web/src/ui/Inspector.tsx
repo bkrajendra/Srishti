@@ -4,7 +4,7 @@ import type { EntityId, HumanState, Needs, WorldStatus } from "../net/protocol";
 import { useUi } from "../state/store";
 import { controller } from "../world3d/controller";
 import { ageYears, lifeStage, pct } from "./format";
-import { recipeName } from "./narrate";
+import { GOAL_NAMES, ROLE_NAMES, recall, recipeName } from "./narrate";
 
 /** Details for the selected entity, fetched on demand from the host. */
 export function Inspector() {
@@ -180,6 +180,32 @@ function Person({ h, status }: { h: HumanState; status: WorldStatus }) {
             ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts`],
           ]}
         />
+      </div>
+      <div className="space-y-1" data-testid="social">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Standing and memories</h3>
+        {h.social && (
+          <>
+            <Bar label="Reputation" value={h.social.reputation} />
+            <Rows
+              rows={[
+                ["Seen as", h.social.roles.length ? h.social.roles.map((r) => ROLE_NAMES[r]).join(", ") : "no particular role yet"],
+                ["Wants to", h.social.goal ? `${GOAL_NAMES[h.social.goal.kind]} (${h.social.goal.why})` : "no settled aim"],
+              ]}
+            />
+          </>
+        )}
+        {h.memory && h.memory.length > 0 && (
+          <ul className="text-xs text-stone-300">
+            {[...h.memory]
+              .sort((a, b) => b.salience - a.salience)
+              .slice(0, 5)
+              .map((m) => (
+                <li key={`${m.tick}-${m.kind}-${m.about ?? ""}`}>
+                  Remembers {recall(m, who)} <span className="text-stone-500">(day {Math.floor(m.tick / status.ticks_per_day)})</span>
+                </li>
+              ))}
+          </ul>
+        )}
       </div>
       <div className="space-y-1" data-testid="knowledge">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Skills and knowledge</h3>
