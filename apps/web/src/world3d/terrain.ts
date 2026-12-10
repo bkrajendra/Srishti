@@ -48,7 +48,11 @@ export class HeightField {
     return this.corners[cy * (this.w + 1) + cx] ?? 0;
   }
 
-  /** Bilinear height at a continuous tile-space position. */
+  /**
+   * Height of the rendered surface at a continuous tile-space position. Each tile quad is
+   * drawn as two triangles split along the (x,y)-(x+1,y+1) diagonal, so interpolate on the
+   * same triangle; bilinear blending would float above or sink below the drawn mesh.
+   */
   at(x: number, y: number): number {
     const cx = Math.min(Math.max(x, 0), this.w - 1e-3);
     const cy = Math.min(Math.max(y, 0), this.h - 1e-3);
@@ -60,7 +64,23 @@ export class HeightField {
     const b = this.corner(x0 + 1, y0);
     const c = this.corner(x0, y0 + 1);
     const d = this.corner(x0 + 1, y0 + 1);
-    return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+    return tx >= ty ? a + (b - a) * tx + (d - b) * ty : a + (c - a) * ty + (d - c) * tx;
+  }
+
+  /**
+   * Closed loop of points on a circle that hugs the terrain, `lift` units above the surface.
+   * Sampled about every `step` tiles so chords between points stay close to the surface.
+   */
+  ring(cx: number, cy: number, radius: number, lift: number, step = 0.25): [number, number, number][] {
+    const n = Math.max(24, Math.ceil((2 * Math.PI * radius) / step));
+    const pts: [number, number, number][] = [];
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * 2 * Math.PI;
+      const x = cx + Math.cos(a) * radius;
+      const y = cy + Math.sin(a) * radius;
+      pts.push([x, this.at(x, y) + lift, y]);
+    }
+    return pts;
   }
 }
 

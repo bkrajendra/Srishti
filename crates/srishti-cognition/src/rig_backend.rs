@@ -1,6 +1,8 @@
 //! Remote models through Rig 0.47: one erased completion model per registry entry.
 
-use rig_core::completion::{AssistantContent, CompletionRequest, Message};
+use rig_core::completion::{
+    AssistantContent, CompletionRequest, Effort, FinishReason, Message, Reasoning,
+};
 use rig_core::driver::DynModel;
 use rig_core::operation::Completion as CompletionOp;
 use rig_core::providers::anthropic::AnthropicConfig;
@@ -16,6 +18,39 @@ pub struct RigBackend {
     model: DynModel<CompletionOp>,
     max_tokens: u64,
     temperature: f64,
+    reasoning: Option<Reasoning>,
+    json_mode: bool,
+}
+
+/// Read a model's `reasoning` setting: off, minimal, low, medium, high, or a token budget.
+pub fn parse_reasoning(s: &str) -> Result<Reasoning, String> {
+    let s = s.trim().to_ascii_lowercase();
+    Ok(match s.as_str() {
+        "off" | "none" => Reasoning::Off,
+        "minimal" => Effort::Minimal.into(),
+        "low" => Effort::Low.into(),
+        "medium" => Effort::Medium.into(),
+        "high" => Effort::High.into(),
+        n => match n.parse::<u32>() {
+            Ok(tokens) if tokens > 0 => Reasoning::Budget { tokens },
+            _ => {
+                return Err(format!(
+                    "reasoning '{s}' must be off, minimal, low, medium, high or a token budget"
+                ));
+            }
+        },
+    })
+}
+
+fn finish_name(f: &FinishReason) -> String {
+    match f {
+        FinishReason::Stop => "stop".into(),
+        FinishReason::Length => "length".into(),
+        FinishReason::ToolCalls => "tool_calls".into(),
+        FinishReason::ContentFilter => "content_filter".into(),
+        FinishReason::Other(o) => o.clone(),
+        other => format!("{other:?}").to_ascii_lowercase(),
+    }
 }
 
 impl RigBackend {
@@ -58,6 +93,8 @@ impl RigBackend {
             model,
             max_tokens: u64::from(spec.max_output_tokens),
             temperature: f64::from(spec.temperature),
+            reasoning: spec.reasoning.as_deref().map(parse_reasoning).transpose()?,
+            json_mode: spec.json_mode(),
         })
     }
 }
@@ -69,10 +106,20 @@ impl Backend for RigBackend {
         user: &'a str,
         _request: &'a DeliberationRequest,
     ) -> BoxFuture<'a, Result<Completion, String>> {
-        let req = CompletionRequest::new(Message::user(user))
+        let mut req = CompletionRequest::new(Message::user(user))
             .preamble(system)
             .max_tokens(self.max_tokens)
             .temperature(self.temperature);
+        if let Some(r) = self.reasoning {
+            req = req.reasoning(r);
+        }
+        if self.json_mode {
+            // JSON mode, not a strict schema: far more models accept it, and OpenRouter
+            // ignores parameters an upstream does not support.
+            req = req.additional_params(serde_json::json!({
+                "response_format": {"type": "json_object"}
+            }));
+        }
         let call = self.model.call(req);
         Box::pin(async move {
             let r = call.await.map_err(|e| e.to_string())?;
@@ -80,8 +127,13 @@ impl Backend for RigBackend {
                 return Err(err);
             }
             let clamp = |v: Option<u64>| v.unwrap_or(0).min(u64::from(u32::MAX)) as u32;
+            // Reasoning models may return reasoning parts and no text at all; concat_text
+            // alone dropped them and left an empty reply with no clue why.
             Ok(Completion {
                 text: AssistantContent::concat_text(&r.choice),
+                reasoning: r.reasoning(),
+                finish_reason: r.finish_reason().as_ref().map(finish_name),
+                raw: (!r.raw.is_null()).then(|| r.raw.to_string()),
                 tokens_in: clamp(r.usage.input_tokens),
                 tokens_out: clamp(r.usage.output_tokens),
             })

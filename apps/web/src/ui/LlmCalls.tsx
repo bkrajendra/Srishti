@@ -74,6 +74,8 @@ export function LlmCalls({ entity }: { entity?: EntityId }) {
               <span className="text-stone-500">
                 {" "}
                 · {c.tokens_in}/{c.tokens_out} tok · {c.latency_ms} ms
+                {c.attempts !== undefined && c.attempts > 1 && " · retried"}
+                {c.finish_reason && c.finish_reason !== "stop" && ` · finish ${c.finish_reason}`}
               </span>
               <span className="block text-stone-400">{summary(c)}</span>
             </button>
@@ -108,12 +110,20 @@ function CallDetail({ id }: { id: number }) {
       <p className="text-stone-500">
         {when} · {data.provider}/{data.model_name || data.model} · prompt v{data.prompt_version} · asked at tick {data.tick}
         {data.applied_tick !== undefined && `, applied at ${data.applied_tick}`}
+        {data.finish_reason && ` · finish_reason ${data.finish_reason}`}
+        {data.attempts !== undefined && data.attempts > 1 && ` · ${data.attempts} attempts`}
       </p>
+      {data.from_reasoning && <p className="text-amber-300">The reply text was empty; the answer was read from the model's reasoning.</p>}
       {data.redacted && !data.user_prompt && <p className="text-stone-500">Text not kept: this host records metadata only.</p>}
       {data.redacted && data.user_prompt && <p className="text-stone-500">Text was cut to the host's size limit.</p>}
       {data.system_prompt && <Text label="System prompt" text={data.system_prompt} />}
       {data.user_prompt && <Text label="Prompt" text={data.user_prompt} />}
-      {data.response !== undefined && <Text label="Reply" text={data.response} />}
+      {data.first_response !== undefined && <Text label="First reply (unreadable, retried)" text={data.first_response || "(empty)"} />}
+      {data.response !== undefined && (
+        <Text label="Reply" text={data.response || `(empty: the model returned no answer text${data.finish_reason ? `, finish_reason ${data.finish_reason}` : ""})`} />
+      )}
+      {data.reasoning && <Text label="Reasoning (model's thinking, not its answer)" text={data.reasoning} />}
+      {data.raw_response && <Text label="Raw provider response" text={data.raw_response} />}
     </div>
   );
 }

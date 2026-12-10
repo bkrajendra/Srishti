@@ -103,18 +103,111 @@ struct Raw {
     explanation: String,
 }
 
-/// Extract the first JSON object from `text` and check it against the context.
+/// Read a proposal from `text`. Models wrap the object in prose or a ```json fence, or
+/// think aloud first (sometimes inside `<think>` tags); the first JSON object in the reply
+/// that has a `goal` is taken, then checked against the context.
 pub fn parse_proposal(text: &str, ctx: &AgentContext) -> Result<Proposal, String> {
     if text.len() > MAX_REPLY_BYTES {
         return Err("reply too long".into());
     }
-    let start = text.find('{').ok_or("reply had no JSON object")?;
-    let end = text.rfind('}').ok_or("reply had no JSON object")?;
-    if end < start {
-        return Err("reply had no JSON object".into());
+    if text.trim().is_empty() {
+        return Err("reply was empty".into());
     }
-    let raw: Raw = serde_json::from_str(&text[start..=end])
-        .map_err(|e| format!("reply was not a valid proposal: {e}"))?;
+    let raw = find_raw(text)?;
+    check(raw, ctx)
+}
+
+/// Text a reply's answer can hide in: the reply with any `<think>` block removed, then each
+/// fenced block, then the whole reply.
+fn candidates(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    if let Some(end) = text.rfind("</think>") {
+        out.push(&text[end + "</think>".len()..]);
+    }
+    let mut rest = text;
+    while let Some(open) = rest.find("```") {
+        let after = &rest[open + 3..];
+        let Some(close) = after.find("```") else {
+            break;
+        };
+        let block = &after[..close];
+        // Drop a language tag such as `json` on the fence line.
+        let block = block.split_once('\n').map_or(block, |(first, body)| {
+            if first.trim().chars().all(|c| c.is_ascii_alphanumeric()) {
+                body
+            } else {
+                block
+            }
+        });
+        out.push(block);
+        rest = &after[close + 3..];
+    }
+    out.push(text);
+    out
+}
+
+/// Every balanced `{...}` span in `text`, outermost first, ignoring braces inside strings.
+fn objects(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'{' {
+            i += 1;
+            continue;
+        }
+        let (mut depth, mut in_str, mut escaped) = (0usize, false, false);
+        let mut end = None;
+        for (j, &b) in bytes.iter().enumerate().skip(i) {
+            if in_str {
+                match b {
+                    _ if escaped => escaped = false,
+                    b'\\' => escaped = true,
+                    b'"' => in_str = false,
+                    _ => {}
+                }
+                continue;
+            }
+            match b {
+                b'"' => in_str = true,
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(j);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        match end {
+            Some(j) => {
+                out.push(&text[i..=j]);
+                i = j + 1;
+            }
+            None => i += 1,
+        }
+    }
+    out
+}
+
+fn find_raw(text: &str) -> Result<Raw, String> {
+    let mut first_err = None;
+    for c in candidates(text) {
+        for o in objects(c) {
+            match serde_json::from_str::<Raw>(o) {
+                Ok(raw) => return Ok(raw),
+                Err(e) => {
+                    first_err.get_or_insert_with(|| format!("reply was not a valid proposal: {e}"));
+                }
+            }
+        }
+    }
+    Err(first_err.unwrap_or_else(|| "reply had no JSON object".into()))
+}
+
+fn check(raw: Raw, ctx: &AgentContext) -> Result<Proposal, String> {
     let wanted = raw
         .goal
         .trim()
@@ -159,4 +252,12 @@ pub fn parse_proposal(text: &str, ctx: &AgentContext) -> Result<Proposal, String
         target,
         explanation,
     })
+}
+
+/// Appended to the prompt when the first reply could not be read.
+pub fn retry_prompt(user: &str, why: &str) -> String {
+    format!(
+        "{user}\n\nYour previous reply could not be used ({why}). Answer again with only the \
+JSON object: no reasoning, no prose, no code fence. Start with {{ and end with }}."
+    )
 }

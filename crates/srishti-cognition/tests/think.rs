@@ -199,6 +199,8 @@ fn registry_marks_models_without_keys_unavailable() {
             base_url: None,
             max_output_tokens: 300,
             temperature: 0.7,
+            reasoning: None,
+            json_mode: None,
         }],
         ..Default::default()
     };
@@ -231,6 +233,8 @@ fn registry_scrubs_keys_and_describes_models() {
             base_url: None,
             max_output_tokens: 300,
             temperature: 0.7,
+            reasoning: None,
+            json_mode: None,
         }],
         ..Default::default()
     };
@@ -266,15 +270,42 @@ async fn traced_thinking_keeps_prompts_and_reply() {
 
 /// A minimal OpenAI-compatible server, to prove the Rig path end to end without a network.
 async fn fake_openai(reply: &'static str, delay: Duration) -> String {
+    let doc = completion_doc(
+        serde_json::json!({"role": "assistant", "content": reply}),
+        "stop",
+    );
+    fake_server(vec![doc], delay).await.0
+}
+
+/// A Chat Completions response document with `message` and `finish_reason`.
+fn completion_doc(message: serde_json::Value, finish: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": "gen-1",
+        "object": "chat.completion",
+        "created": 1,
+        "model": "fake",
+        "choices": [{"index": 0, "message": message, "finish_reason": finish}],
+        "usage": {"prompt_tokens": 120, "completion_tokens": 30, "total_tokens": 150}
+    })
+}
+
+type Seen = std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>;
+
+/// Serves `docs` in order (the last one repeats) and records each request body.
+async fn fake_server(docs: Vec<serde_json::Value>, delay: Duration) -> (String, Seen) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
+    let seen: Seen = Default::default();
+    let log = seen.clone();
     tokio::spawn(async move {
         while let Ok((mut sock, _)) = listener.accept().await {
+            let log = log.clone();
+            let docs = docs.clone();
             tokio::spawn(async move {
                 let mut buf = Vec::new();
                 let mut chunk = [0u8; 4096];
-                loop {
+                let body_at = loop {
                     let n = sock.read(&mut chunk).await.unwrap_or(0);
                     if n == 0 {
                         return;
@@ -291,24 +322,19 @@ async fn fake_openai(reply: &'static str, delay: Duration) -> String {
                             })
                             .unwrap_or(0);
                         if buf.len() >= h + 4 + len {
-                            break;
+                            break h + 4;
                         }
                     }
-                }
+                };
+                let req: serde_json::Value =
+                    serde_json::from_slice(&buf[body_at..]).unwrap_or_default();
+                let n = {
+                    let mut l = log.lock().unwrap();
+                    l.push(req);
+                    l.len()
+                };
                 tokio::time::sleep(delay).await;
-                let body = serde_json::json!({
-                    "id": "chatcmpl-1",
-                    "object": "chat.completion",
-                    "created": 1,
-                    "model": "fake",
-                    "choices": [{
-                        "index": 0,
-                        "message": {"role": "assistant", "content": reply},
-                        "finish_reason": "stop"
-                    }],
-                    "usage": {"prompt_tokens": 120, "completion_tokens": 30, "total_tokens": 150}
-                })
-                .to_string();
+                let body = docs[(n - 1).min(docs.len() - 1)].to_string();
                 let resp = format!(
                     "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
                     body.len(),
@@ -318,7 +344,7 @@ async fn fake_openai(reply: &'static str, delay: Duration) -> String {
             });
         }
     });
-    format!("http://{addr}/v1")
+    (format!("http://{addr}/v1"), seen)
 }
 
 fn openai_cfg(base: String) -> CognitionConfig {
@@ -332,6 +358,8 @@ fn openai_cfg(base: String) -> CognitionConfig {
             base_url: Some(base),
             max_output_tokens: 200,
             temperature: 0.5,
+            reasoning: None,
+            json_mode: None,
         }],
         ..Default::default()
     }
@@ -394,6 +422,8 @@ async fn openrouter_uses_its_dialect_and_default_key_variable() {
         base_url: Some(base),
         max_output_tokens: 200,
         temperature: 0.5,
+        reasoning: None,
+        json_mode: None,
     };
     let cfg = CognitionConfig {
         default_model: "or-haiku".into(),
@@ -423,4 +453,212 @@ async fn openrouter_uses_its_dialect_and_default_key_variable() {
     )
     .await;
     assert_eq!(out.result.expect("proposal").goal, GoalKind::Explore);
+}
+
+#[test]
+fn parse_finds_the_object_in_prose_fences_and_think_blocks() {
+    let ctx = request(Trigger::Reconsider).context;
+    let ok = [
+        // Braces in the prose before the answer.
+        "I weighed {hunger} and {kin}. My answer: {\"goal\":\"explore\",\"target\":null,\"explanation\":\"The hills call.\"} Done.",
+        // Reasoning inline in the content, with a stray object.
+        "<think>maybe {\"goal\": \"nonsense\"} or explore?</think>\n{\"goal\":\"explore\",\"explanation\":\"The hills call.\"}",
+        // Fence with a language tag, braces inside a string.
+        "```json\n{\"goal\":\"explore\",\"explanation\":\"I go {far} away.\"}\n```",
+        // Fence without a tag.
+        "```\n{\"goal\":\"explore\",\"explanation\":\"Off I go.\"}\n```",
+    ];
+    for text in ok {
+        let p = prompt::parse_proposal(text, &ctx).unwrap_or_else(|e| panic!("{text}: {e}"));
+        assert_eq!(p.goal, GoalKind::Explore, "{text}");
+    }
+    assert_eq!(
+        prompt::parse_proposal("  ", &ctx).unwrap_err(),
+        "reply was empty"
+    );
+}
+
+fn openrouter_cfg(base: String, reasoning: Option<&str>) -> CognitionConfig {
+    CognitionConfig {
+        default_model: "or-free".into(),
+        models: vec![ModelSpec {
+            id: "or-free".into(),
+            provider: Provider::Openrouter,
+            model: "meta/some-reasoning-model:free".into(),
+            api_key_env: None,
+            base_url: Some(base),
+            max_output_tokens: 300,
+            temperature: 0.7,
+            reasoning: reasoning.map(str::to_string),
+            json_mode: None,
+        }],
+        ..Default::default()
+    }
+}
+
+async fn ask(
+    docs: Vec<serde_json::Value>,
+    reasoning: Option<&str>,
+) -> (
+    srishti_domain::DeliberationOutcome,
+    srishti_cognition::Transcript,
+    Vec<serde_json::Value>,
+) {
+    let (base, seen) = fake_server(docs, Duration::ZERO).await;
+    let cfg = openrouter_cfg(base, reasoning);
+    cfg.validate().unwrap();
+    let reg = Registry::with_env(&cfg, |_| Some("sk-or-test-key".into()));
+    let (id, backend) = reg.resolve(None).unwrap();
+    let (out, t) = srishti_cognition::think_traced(
+        backend.as_ref(),
+        id,
+        &request(Trigger::Reconsider),
+        Duration::from_secs(5),
+        timeout(),
+    )
+    .await;
+    let seen = seen.lock().unwrap().clone();
+    (out, t, seen)
+}
+
+const ANSWER: &str = r#"{"goal":"explore","target":null,"explanation":"The hills call me."}"#;
+
+/// The reported bug: a reasoning model spends the whole budget thinking. The reply text is
+/// empty; the audit must still show why, and nothing is retried with the same budget.
+#[tokio::test]
+async fn openrouter_reasoning_only_reply_cut_by_length_is_explained() {
+    let doc = completion_doc(
+        serde_json::json!({
+            "role": "assistant",
+            "content": null,
+            "reasoning": "Asha is hungry but curious. Let me weigh exploring against"
+        }),
+        "length",
+    );
+    let (out, t, seen) = ask(vec![doc], None).await;
+    let err = out.result.unwrap_err();
+    assert!(err.contains("spent its output tokens reasoning"), "{err}");
+    assert!(err.contains("max_output_tokens"), "{err}");
+    assert_eq!(t.failure, Some(srishti_cognition::Failure::Unparsable));
+    assert_eq!(t.reply.as_deref(), Some(""));
+    assert!(t.reasoning.as_deref().unwrap().contains("Asha is hungry"));
+    assert_eq!(t.finish_reason.as_deref(), Some("length"));
+    assert!(
+        t.raw
+            .as_deref()
+            .unwrap()
+            .contains("\"finish_reason\":\"length\"")
+    );
+    assert_eq!((t.attempts, seen.len()), (1, 1), "no retry on a length cut");
+    // JSON mode is on for OpenRouter by default; the configured cap is sent.
+    assert_eq!(seen[0]["response_format"]["type"], "json_object");
+    assert_eq!(seen[0]["max_tokens"], 300);
+    assert!(seen[0].get("reasoning").is_none());
+}
+
+#[tokio::test]
+async fn openrouter_answer_in_reasoning_field_is_used_when_content_is_empty() {
+    let doc = completion_doc(
+        serde_json::json!({"role": "assistant", "content": "", "reasoning": ANSWER}),
+        "stop",
+    );
+    let (out, t, _) = ask(vec![doc], None).await;
+    assert_eq!(out.result.expect("proposal").goal, GoalKind::Explore);
+    assert!(t.from_reasoning && t.failure.is_none());
+}
+
+#[tokio::test]
+async fn openrouter_fenced_reply_and_reasoning_content_are_read() {
+    let doc = completion_doc(
+        serde_json::json!({
+            "role": "assistant",
+            "content": format!("Here is my choice:\n```json\n{ANSWER}\n```"),
+            "reasoning_content": "short thought"
+        }),
+        "stop",
+    );
+    let (out, t, _) = ask(vec![doc], Some("low")).await;
+    assert_eq!(out.result.expect("proposal").goal, GoalKind::Explore);
+    assert_eq!(t.attempts, 1);
+    assert_eq!(t.finish_reason.as_deref(), Some("stop"));
+    assert!(
+        t.raw.is_none(),
+        "raw document kept only for unusable replies"
+    );
+}
+
+#[tokio::test]
+async fn openrouter_reasoning_setting_is_sent() {
+    let doc = completion_doc(
+        serde_json::json!({"role": "assistant", "content": ANSWER}),
+        "stop",
+    );
+    let (_, _, seen) = ask(vec![doc], Some("off")).await;
+    assert_eq!(seen[0]["reasoning"]["effort"], "none");
+    let doc = completion_doc(
+        serde_json::json!({"role": "assistant", "content": ANSWER}),
+        "stop",
+    );
+    let (_, _, seen) = ask(vec![doc], Some("256")).await;
+    assert_eq!(seen[0]["reasoning"]["max_tokens"], 256);
+}
+
+#[tokio::test]
+async fn openrouter_unreadable_reply_is_retried_once_with_a_stricter_prompt() {
+    let prose = completion_doc(
+        serde_json::json!({"role": "assistant", "content": "I would go exploring the hills."}),
+        "stop",
+    );
+    let good = completion_doc(
+        serde_json::json!({"role": "assistant", "content": ANSWER}),
+        "stop",
+    );
+    let (out, t, seen) = ask(vec![prose.clone(), good], None).await;
+    assert_eq!(out.result.expect("proposal").goal, GoalKind::Explore);
+    assert_eq!((t.attempts, seen.len()), (2, 2));
+    assert_eq!(
+        t.first_reply.as_deref(),
+        Some("I would go exploring the hills.")
+    );
+    assert!(
+        t.user
+            .contains("could not be used (reply had no JSON object)")
+    );
+    assert_eq!(
+        (out.tokens_in, out.tokens_out),
+        (240, 60),
+        "both attempts counted"
+    );
+    let last = seen[1]["messages"].to_string();
+    assert!(last.contains("could not be used"), "{last}");
+
+    // Two unreadable replies: one retry, then a recorded failure with the raw document.
+    let (out, t, seen) = ask(vec![prose], None).await;
+    let err = out.result.unwrap_err();
+    assert!(err.ends_with("after a retry"), "{err}");
+    assert_eq!((t.attempts, seen.len()), (2, 2));
+    assert!(t.raw.is_some());
+}
+
+#[tokio::test]
+async fn openrouter_content_parts_array_is_joined() {
+    let doc = completion_doc(
+        serde_json::json!({
+            "role": "assistant",
+            "content": [{"type": "text", "text": "{\"goal\":\"explore\","},
+                        {"type": "text", "text": "\"explanation\":\"Off I go.\"}"}]
+        }),
+        "stop",
+    );
+    let (out, t, _) = ask(vec![doc], None).await;
+    assert!(out.result.is_ok(), "{:?} / {:?}", out.result, t.reply);
+}
+
+#[test]
+fn registry_rejects_a_bad_reasoning_setting() {
+    let mut cfg = openrouter_cfg("http://x".into(), Some("lots"));
+    assert!(cfg.validate().unwrap_err().contains("reasoning 'lots'"));
+    cfg.models[0].reasoning = None;
+    cfg.models[0].max_output_tokens = 40_000;
+    assert!(cfg.validate().is_err());
 }

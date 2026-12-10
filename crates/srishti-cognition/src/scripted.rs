@@ -20,8 +20,7 @@ impl Backend for Scripted {
         Box::pin(async move {
             Ok(Completion {
                 text,
-                tokens_in: 0,
-                tokens_out: 0,
+                ..Completion::default()
             })
         })
     }

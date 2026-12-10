@@ -189,7 +189,7 @@ Copy [`srishti.example.toml`](srishti.example.toml) to `srishti.toml`. The host 
 
 **Models.** Deliberation runs out of the box with the offline `scripted` mind. To use a real model, add it under `[[cognition.models]]` (see the example file) and export the key variable it names, for example `ANTHROPIC_API_KEY`. Keys are read on the server only; `GET /v1/cognition/models` shows which models are available without revealing keys or URLs. A model whose key is missing is listed as unavailable (greyed out in the inspector, with a warning in the host log) and people assigned to it fall back to the default. If a model you added is not listed at all, the host did not read your config file. Restart the host after any config or key change. Set `SRISHTI_COGNITION_ENABLED=false` for runs that must be reproducible from the seed alone.
 
-**Auditing model calls.** Every call is logged in the world's database: who thought and why, the model and provider, simulation tick and real time, tokens in and out, latency, the outcome (`accepted`, `rejected`, `unparsable`, `timeout`, `error`, or `skipped` when the budget, model or a free slot was missing) and the resulting goal, plus the prompt and reply text. `[cognition.audit]` sets whether text is kept (`record_text = false` keeps metadata only), the size cap per text and how many calls each world keeps (10,000 by default, oldest deleted first). API keys are never stored, and any configured key value is scrubbed from errors and text. The `deliberated` history events remain the permanent, compact record; the audit log is the detailed, bounded one. Status shows `audit_recorded` and `audit_dropped`, and `/metrics` exports both.
+**Auditing model calls.** Every call is logged in the world's database: who thought and why, the model and provider, simulation tick and real time, tokens in and out, latency, the outcome (`accepted`, `rejected`, `unparsable`, `timeout`, `error`, or `skipped` when the budget, model or a free slot was missing) and the resulting goal, plus the prompt and reply text. Each call also records the provider's `finish_reason` and how many requests it took; the detail view adds any reasoning the model returned (labelled as reasoning, not the answer), the first reply when it was retried, and the raw provider response whenever the reply could not be used. An empty reply now says why, for example "the model spent its output tokens reasoning and never answered (finish_reason=length)". `[cognition.audit]` sets whether text is kept (`record_text = false` keeps metadata only), the size cap per text and how many calls each world keeps (10,000 by default, oldest deleted first). API keys are never stored, and any configured key value is scrubbed from errors and text. The `deliberated` history events remain the permanent, compact record; the audit log is the detailed, bounded one. Status shows `audit_recorded` and `audit_dropped`, and `/metrics` exports both.
 
 OpenRouter gives one key for many providers. Add a model with `provider = "openrouter"` and an OpenRouter slug, then export `OPENROUTER_API_KEY`:
 
@@ -204,6 +204,20 @@ model = "anthropic/claude-haiku-4.5"  # any slug from https://openrouter.ai/mode
 ```
 
 On Windows PowerShell set the key for the session with `$env:OPENROUTER_API_KEY = "sk-or-..."` before `cargo run`, or persist it with `setx OPENROUTER_API_KEY "sk-or-..."` and open a new terminal.
+
+**Reasoning models and unreadable replies.** Reasoning models (many OpenRouter `:free` models) count their thinking as output tokens. With a small cap they can spend it all thinking and return no answer text; the audit then shows `finish_reason=length` and the reasoning. Per-model settings fix this:
+
+```toml
+[[cognition.models]]
+id = "or-free"
+provider = "openrouter"
+model = "some/reasoning-model:free"
+max_output_tokens = 2048   # default 1024, max 32768; the cap, not a spend
+reasoning = "low"          # off | minimal | low | medium | high | "512" (token budget); unset = model default
+json_mode = true           # response_format json_object; default on for openrouter, off for other providers
+```
+
+Replies are read leniently: the first JSON object with a `goal` is taken from prose, a ```` ```json ```` fence or after a `<think>` block, and from the reasoning when the answer text is empty. An unreadable reply is retried once with a stricter instruction inside the same timeout (both attempts count toward tokens). A reply cut off by the token limit before any answer is not retried, since the same budget would fail the same way; raise `max_output_tokens` or lower `reasoning` instead. A model that rejects a `reasoning` value fails the call with the provider's error, visible in the audit.
 
 It uses Rig's OpenRouter dialect against `https://openrouter.ai/api/v1` (override with `base_url` if needed). `provider = "openai"` with `base_url = "https://openrouter.ai/api/v1"` also works, but the dedicated provider handles OpenRouter's quirks.
 

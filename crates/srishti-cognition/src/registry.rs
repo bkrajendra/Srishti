@@ -55,11 +55,31 @@ pub struct ModelSpec {
     pub max_output_tokens: u32,
     #[serde(default = "default_temperature")]
     pub temperature: f32,
+    /// Reasoning for models that think before answering: "off", "minimal", "low", "medium",
+    /// "high", or a token budget such as "512". Unset sends nothing (the model's default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<String>,
+    /// Ask for a JSON object reply (`response_format: json_object`). Defaults to on for
+    /// OpenRouter, which ignores it for models that lack it, and off for everything else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub json_mode: Option<bool>,
 }
 
-fn default_output_tokens() -> u32 {
-    300
+impl ModelSpec {
+    pub fn json_mode(&self) -> bool {
+        self.json_mode
+            .unwrap_or(self.provider == Provider::Openrouter)
+    }
 }
+
+/// Reasoning models count their thinking as output, so a small cap can leave no room for
+/// the answer. Non-reasoning models stop after ~100 tokens whatever the cap.
+fn default_output_tokens() -> u32 {
+    1024
+}
+
+/// Largest `max_output_tokens` accepted.
+pub const MAX_OUTPUT_TOKENS: u32 = 32_768;
 
 fn default_temperature() -> f32 {
     0.7
@@ -168,11 +188,15 @@ impl CognitionConfig {
             if m.provider != Provider::Scripted && m.model.is_empty() {
                 return Err(format!("model '{}' needs a provider model name", m.id));
             }
-            if m.max_output_tokens == 0 || m.max_output_tokens > 4096 {
+            if m.max_output_tokens == 0 || m.max_output_tokens > MAX_OUTPUT_TOKENS {
                 return Err(format!(
-                    "model '{}': max_output_tokens must be in 1..=4096",
+                    "model '{}': max_output_tokens must be in 1..={MAX_OUTPUT_TOKENS}",
                     m.id
                 ));
+            }
+            if let Some(r) = &m.reasoning {
+                crate::rig_backend::parse_reasoning(r)
+                    .map_err(|e| format!("model '{}': {e}", m.id))?;
             }
         }
         if !seen.contains(&self.default_model) {
@@ -227,6 +251,8 @@ impl Registry {
             base_url: None,
             max_output_tokens: default_output_tokens(),
             temperature: 0.0,
+            reasoning: None,
+            json_mode: None,
         };
         for spec in std::iter::once(&scripted).chain(&cfg.models) {
             let built: Result<Arc<dyn Backend>, String> = match spec.provider {

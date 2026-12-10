@@ -357,6 +357,12 @@ struct CallBody {
     user: Option<String>,
     #[serde(default)]
     response: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reasoning: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    raw_response: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    first_response: Option<String>,
 }
 
 /// Split a record into metadata JSON and optional text JSON.
@@ -366,9 +372,16 @@ pub(crate) fn call_parts(c: &LlmCall) -> Result<(serde_json::Value, Option<Strin
         system: meta.system_prompt.take(),
         user: meta.user_prompt.take(),
         response: meta.response.take(),
+        reasoning: meta.reasoning.take(),
+        raw_response: meta.raw_response.take(),
+        first_response: meta.first_response.take(),
     };
     meta.id = 0;
-    let has_text = body.system.is_some() || body.user.is_some() || body.response.is_some();
+    let has_text = body.system.is_some()
+        || body.user.is_some()
+        || body.response.is_some()
+        || body.reasoning.is_some()
+        || body.raw_response.is_some();
     let body = has_text.then(|| serde_json::to_string(&body)).transpose()?;
     Ok((serde_json::to_value(&meta)?, body))
 }
@@ -385,6 +398,9 @@ pub(crate) fn call_from_parts(
         c.system_prompt = b.system;
         c.user_prompt = b.user;
         c.response = b.response;
+        c.reasoning = b.reasoning;
+        c.raw_response = b.raw_response;
+        c.first_response = b.first_response;
     }
     Ok(c)
 }
