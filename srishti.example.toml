@@ -1,0 +1,19 @@
+# Copy to srishti.toml and pass with --config (or SRISHTI_CONFIG).
+# Secrets never go here: use SRISHTI_DATABASE_URL and SRISHTI_ADMIN_TOKEN.
+
+[database]
+backend = "sqlite"                    # or "postgres"
+url = "sqlite://./data/srishti.db"    # postgres://user@host:5432/db when backend = "postgres"
+max_connections = 5
+
+[server]
+bind = "127.0.0.1:8080"               # non-loopback requires SRISHTI_ADMIN_TOKEN
+
+[runtime]
+base_ticks_per_second = 1.0           # speed 1x: 1 tick (1 simulated minute) per real second
+checkpoint_every_ticks = 300
+checkpoint_every_secs = 30            # RPO is roughly this value
+keep_snapshots = 5
+max_degraded_secs = 120               # pause the world if checkpoints fail this long
+publish_hz = 4.0                      # observer frame rate, independent of tick rate
+lease_ttl_secs = 30

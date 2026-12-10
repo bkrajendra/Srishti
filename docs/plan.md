@@ -1,6 +1,6 @@
 # Srishti implementation plan
 
-Status: living document. Source of truth for requirements is [spec.md](spec.md) (v0.3). This file records how we build it, in what order, and the choices the spec left open.
+Status: living document. Current: M0a done; next M0b (browser observer). Source of truth for requirements is [spec.md](spec.md) (v0.3). This file records how we build it, in what order, and the choices the spec left open.
 
 ## 1. Approach
 
@@ -20,7 +20,7 @@ Status: living document. Source of truth for requirements is [spec.md](spec.md) 
 | Speed control | Multiplier in [0.01, 1000] plus `max` mode and `step N` | Spec 16.1. |
 | Scheduler | Accumulator: elapsed real time x multiplier x base rate gives whole ticks; capped per wake to avoid spiral of death, backlog exposed as a metric | Spec 16.2. |
 | ECS threading | Simulation runs on its own OS thread; `bevy_ecs` schedule uses the single-threaded executor | Reproducibility; Tokio stays free for API and I/O. |
-| Durability model (21.4) | Checkpoint = full snapshot + pending history events in one DB transaction. Default every 300 ticks or 30 s real time, whichever first, plus on graceful shutdown. RPO = one checkpoint interval | Simplest correct design at 10 to 1000 entities. Incremental state-change log added only if snapshot cost becomes a problem. |
+| Durability model (21.4) | Checkpoint = full snapshot + pending history events in one DB transaction. Every 300 ticks (at most once per real second) or every 30 s real time when anything changed, plus on graceful shutdown. RPO = `checkpoint_every_secs` | Simplest correct design at 10 to 1000 entities. Incremental state-change log added only if snapshot cost becomes a problem. |
 | Persistence failure policy (16.3) | Report `durability=degraded`, keep retrying; pause the world after `max_degraded_secs` (default 120) so unsaved progress is bounded | Explicit and visible, never silently claims durability. |
 | World ownership (19.2) | DB lease row per world (`lease_owner`, `lease_expires_at`), renewed by heartbeat, released on shutdown. A second host refuses to run the world | Prevents duplicate runtimes after failed restarts. |
 | Backend safety (25.6) | `run` never creates a database. Only `init` creates one. Backend kind is stored in a `meta` table and checked on open | Switching config cannot silently open or overwrite another DB. |
@@ -33,9 +33,9 @@ Status: living document. Source of truth for requirements is [spec.md](spec.md) 
 
 ## 3. Milestones
 
-Each milestone is one or more PRs. "Done" means the exit test passes in CI.
+Work is committed directly to `main`. "Done" means the exit test passes in CI.
 
-### M0a: Simulation foundation, backend (this PR)
+### M0a: Simulation foundation, backend (done, 2026-12-10)
 
 - Cargo workspace, pinned versions, `rust-toolchain`, CI (fmt, clippy, tests on SQLite and PostgreSQL service container).
 - Domain types: IDs, world config, versioned snapshot schema, history events.
@@ -48,6 +48,8 @@ Each milestone is one or more PRs. "Done" means the exit test passes in CI.
 - Docker Compose for PostgreSQL; sample config.
 
 Exit: headless world runs many simulated days without corruption, with no browser; clock controls work; save/restore contract tests pass on both backends.
+
+Delivered as described. Not yet verified: the `Dockerfile` build (Docker Hub rate-limited in the dev container) and CI on GitHub (first run pending).
 
 ### M0b: Browser observer bootstrap
 

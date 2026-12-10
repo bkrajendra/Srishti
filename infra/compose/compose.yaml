@@ -1,0 +1,44 @@
+# Local PostgreSQL profile. SQLite needs no services.
+#   docker compose -f infra/compose/compose.yaml up -d postgres
+#   SRISHTI_DATABASE_BACKEND=postgres \
+#   SRISHTI_DATABASE_URL=postgres://srishti:srishti@localhost:5432/srishti \
+#   cargo run -p srishti-host -- init
+#
+# Full stack (host in a container, admin token required because it binds 0.0.0.0):
+#   SRISHTI_ADMIN_TOKEN=change-me docker compose -f infra/compose/compose.yaml --profile host up -d
+#   docker compose -f infra/compose/compose.yaml --profile host run --rm host init
+name: srishti
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: srishti
+      POSTGRES_PASSWORD: srishti # development only
+      POSTGRES_DB: srishti
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U srishti"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  host:
+    profiles: ["host"]
+    build:
+      context: ../..
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SRISHTI_DATABASE_BACKEND: postgres
+      SRISHTI_DATABASE_URL: postgres://srishti:srishti@postgres:5432/srishti
+      SRISHTI_ADMIN_TOKEN: ${SRISHTI_ADMIN_TOKEN:?set SRISHTI_ADMIN_TOKEN}
+      RUST_LOG: info,sqlx=warn
+    ports: ["127.0.0.1:8080:8080"]
+    stop_grace_period: 40s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
