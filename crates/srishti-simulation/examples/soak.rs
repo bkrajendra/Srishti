@@ -85,6 +85,9 @@ fn main() {
                     reason,
                     ..
                 } => made.push(format!("{name}: {} ended, {reason}", leader.0)),
+                EventKind::AnimalsArrived { species, count, .. } => {
+                    made.push(format!("{count} {species:?} arrived"))
+                }
                 EventKind::PriorityChosen { name, priority, .. } => {
                     made.push(format!("{name}: priority {priority:?}"))
                 }

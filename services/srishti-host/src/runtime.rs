@@ -639,6 +639,8 @@ impl SimLoop {
             day: time.day,
             minute_of_day: time.minute_of_day,
             is_daylight: time.is_daylight,
+            year: time.year,
+            season: time.season,
             paused: self.runtime.paused,
             speed: self.runtime.speed,
             max_speed: self.runtime.max_speed,

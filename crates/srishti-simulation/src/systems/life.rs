@@ -162,6 +162,7 @@ pub fn animal_births(
     clock: Res<Clock>,
     config: Res<Config>,
     terrain: Res<Terrain>,
+    nav: Res<Nav>,
     index: Res<Index>,
     mut rng: ResMut<SimRng>,
     mut ids: ResMut<IdAllocator>,
@@ -173,6 +174,18 @@ pub fn animal_births(
     let tick = clock.tick;
     let mut total = index.animals.len();
     let max = config.0.max_animals as usize;
+    let season = clock.season();
+    let land = nav.0.land().max(1) as f32;
+    let mut counts: std::collections::BTreeMap<(srishti_domain::Species, u32), usize> =
+        Default::default();
+    let mut herbivores: std::collections::BTreeMap<u32, usize> = Default::default();
+    for a in &index.animals {
+        let r = nav.0.at(a.pos);
+        *counts.entry((a.kind, r)).or_default() += 1;
+        if a.kind.is_herbivore() {
+            *herbivores.entry(r).or_default() += 1;
+        }
+    }
     for e in sorted(q.iter().map(|r| (r.0, r.1))) {
         let Ok((_, id, pos, animal, needs, mut life)) = q.get_mut(e) else {
             continue;
@@ -194,19 +207,21 @@ pub fn animal_births(
         {
             continue;
         }
-        let same = index.animals.iter().filter(|a| a.kind == s).count();
-        // Predators only breed when prey is plentiful.
-        let prey = index
-            .animals
-            .iter()
-            .filter(|a| a.kind.is_herbivore())
-            .count();
-        let cap = if s.is_predator() {
-            (prey / 8).min(max / 10)
-        } else {
-            max / 2
-        };
-        if total >= max || same >= cap || !rng.0.random_bool(1.0 / 20.0) {
+        // Births slow as a species fills its share of the land it lives on; predators also
+        // need prey around them. Large animals only give birth in the warm half of the year.
+        if !breeds_in(s, season) {
+            continue;
+        }
+        let region = nav.0.at(pos.0);
+        let area = nav.0.size(region) as f32 / land;
+        let mut cap = (max as f32 * habitat_share(s) * area).max(2.0);
+        if s.is_predator() {
+            let prey = herbivores.get(&region).copied().unwrap_or(0) as f32;
+            cap = cap.min(prey / 10.0);
+        }
+        let same = counts.get(&(s, region)).copied().unwrap_or(0) as f32;
+        let room = 1.0 - same / cap;
+        if total >= max || room <= 0.0 || !rng.0.random_bool(f64::from(room) / 10.0) {
             continue;
         }
         life.0.last_birth_tick = Some(tick);
@@ -239,6 +254,10 @@ pub fn animal_births(
                 ))
                 .insert(animal_bundle(state));
             total += 1;
+            *counts.entry((s, region)).or_default() += 1;
+            if s.is_herbivore() {
+                *herbivores.entry(region).or_default() += 1;
+            }
             stats.0.animal_births += 1;
             log.record(
                 tick,

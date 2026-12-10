@@ -91,8 +91,8 @@ pub fn species(s: Species) -> SpeciesRules {
         Species::Rabbit => SpeciesRules {
             lifespan_years: 4.0,
             maturity_years: 0.5,
-            birth_interval_days: 90.0,
-            litter: 3,
+            birth_interval_days: 60.0,
+            litter: 4,
             meat: 1,
             hunt_difficulty: 0.15,
             sleeps_at_night: true,
@@ -116,7 +116,41 @@ pub fn species(s: Species) -> SpeciesRules {
             meat: 3,
             hunt_difficulty: 0.25,
             sleeps_at_night: false,
-            hunger_per_day: 0.025,
+            hunger_per_day: 0.015,
         },
     }
 }
+
+/// How fast plants regrow in each season, against the yearly average.
+pub fn plant_growth(season: srishti_domain::Season) -> f32 {
+    use srishti_domain::Season::*;
+    match season {
+        Spring => 1.3,
+        Summer => 1.1,
+        Autumn => 0.8,
+        Winter => 0.25,
+    }
+}
+
+/// Whether a species gives birth in this season. Large animals breed in spring and summer;
+/// rabbits all year except winter.
+pub fn breeds_in(s: Species, season: srishti_domain::Season) -> bool {
+    use srishti_domain::Season::*;
+    match s {
+        Species::Rabbit => season != Winter,
+        _ => matches!(season, Spring | Summer),
+    }
+}
+
+/// Share of the world's animal ceiling each species may fill before births slow to nothing.
+pub fn habitat_share(s: Species) -> f32 {
+    match s {
+        Species::Rabbit => 0.3,
+        Species::Deer => 0.25,
+        Species::Boar => 0.25,
+        Species::Wolf => 0.08,
+    }
+}
+
+/// Illness risk multiplier for sleeping in the open in winter.
+pub const WINTER_EXPOSURE: f64 = 2.0;

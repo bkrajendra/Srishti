@@ -12,6 +12,8 @@ pub struct Regions {
     w: i64,
     h: i64,
     label: Vec<u32>,
+    /// Tiles in each region, indexed by label (0 unused).
+    sizes: Vec<u32>,
 }
 
 const DIRS: [(i64, i64); 8] = [
@@ -51,7 +53,49 @@ impl Regions {
                 }
             }
         }
-        Self { w, h, label }
+        let mut sizes = vec![0u32; next as usize + 1];
+        for l in &label {
+            sizes[*l as usize] += 1;
+        }
+        sizes[0] = 0;
+        Self { w, h, label, sizes }
+    }
+
+    /// Walkable tiles in a region.
+    pub fn size(&self, region: u32) -> u32 {
+        self.sizes.get(region as usize).copied().unwrap_or(0)
+    }
+
+    /// All walkable tiles.
+    pub fn land(&self) -> u32 {
+        self.sizes.iter().sum()
+    }
+
+    /// The largest region's label, if there is land at all.
+    pub fn largest(&self) -> Option<u32> {
+        (1..self.sizes.len())
+            .max_by_key(|i| (self.sizes[*i], std::cmp::Reverse(*i)))
+            .map(|i| i as u32)
+    }
+
+    /// Walkable tiles on the map edge that belong to `region`, in a fixed order.
+    pub fn edge_tiles(&self, region: u32) -> Vec<(i64, i64)> {
+        let mut out = Vec::new();
+        for x in 0..self.w {
+            for y in [0, self.h - 1] {
+                if self.at_tile(x, y) == region {
+                    out.push((x, y));
+                }
+            }
+        }
+        for y in 1..self.h - 1 {
+            for x in [0, self.w - 1] {
+                if self.at_tile(x, y) == region {
+                    out.push((x, y));
+                }
+            }
+        }
+        out
     }
 
     fn at_tile(&self, x: i64, y: i64) -> u32 {

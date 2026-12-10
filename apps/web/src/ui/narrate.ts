@@ -97,6 +97,8 @@ const CAUSE: Record<DeathCause, string> = {
 };
 
 /** One-line, human-readable description of a history event. `who` names an entity id. */
+const HERD_NAMES: Record<string, string> = { deer: "deer", boar: "boar", rabbit: "rabbits", wolf: "wolves" };
+
 export function narrate(e: HistoryEvent, who: (id: number) => string): string {
   switch (e.kind) {
     case "world_created":
@@ -156,6 +158,10 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return e.accepted
         ? `${who(e.entity)} resolved to ${GOAL_NAMES[e.goal ?? "be_with_people"]}${e.target !== undefined ? ` (${who(e.target)})` : ""}: “${e.text}”`
         : `${who(e.entity)} thought it over, but ${e.text}`;
+    case "animals_arrived":
+      return e.count === 1
+        ? `A ${e.species} wandered into the valley`
+        : `${e.count} ${HERD_NAMES[e.species] ?? e.species} wandered into the valley`;
     case "settlement_founded":
       return `${e.residents} people living around ${e.structures} buildings are now known as ${e.name}`;
     case "settlement_abandoned":

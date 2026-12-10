@@ -109,3 +109,10 @@ describe("governance narration", () => {
     expect(narrate(e, who)).toBe("Kani, leader of Sarghar, lost the trust of the people");
   });
 });
+
+describe("ecology narration", () => {
+  it("tells of animals arriving", () => {
+    const e = { seq: 1, tick: 1, kind: "animals_arrived", species: "wolf", count: 2, x: 0, y: 0 } as const;
+    expect(narrate(e, () => "")).toBe("2 wolves wandered into the valley");
+  });
+});

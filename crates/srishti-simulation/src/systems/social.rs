@@ -130,7 +130,8 @@ pub fn digest_events(
             | EventKind::SettlementAbandoned { .. }
             | EventKind::LeadershipProposed { .. }
             | EventKind::LeadershipEnded { .. }
-            | EventKind::PriorityChosen { .. } => chronicle_it = true,
+            | EventKind::PriorityChosen { .. }
+            | EventKind::AnimalsArrived { .. } => chronicle_it = true,
             EventKind::LeaderElected { leader, .. } => {
                 // The new leader thinks about what the place should focus on.
                 ponder.want(*leader, Trigger::Lead, t);

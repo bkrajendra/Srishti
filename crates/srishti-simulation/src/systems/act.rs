@@ -967,6 +967,8 @@ pub fn animals(
 ) {
     let tick = clock.tick;
     let mut killed: BTreeSet<EntityId> = BTreeSet::new();
+    // Large kills feed the whole pack nearby.
+    let mut feasts: Vec<(EntityId, srishti_domain::Position)> = Vec::new();
     for e in sorted(beasts.iter().map(|b| (b.entity, b.id))) {
         let Ok(mut me) = beasts.get_mut(e) else {
             continue;
@@ -1077,6 +1079,9 @@ pub fn animals(
                             .entity(a.entity)
                             .insert(Dead(DeathCause::Predation));
                         fed = food;
+                        if a.kind != Species::Rabbit {
+                            feasts.push((me.id.0, a.pos));
+                        }
                     }
                 }
                 me.needs.0.hunger = (me.needs.0.hunger - fed).max(0.0);
@@ -1096,4 +1101,21 @@ pub fn animals(
             _ => {}
         }
     }
+    if feasts.is_empty() {
+        return;
+    }
+    for mut b in &mut beasts {
+        if b.animal.species != Species::Wolf || killed.contains(&b.id.0) {
+            continue;
+        }
+        if feasts
+            .iter()
+            .any(|(hunter, at)| *hunter != b.id.0 && at.distance(b.pos.0) <= PACK_SHARE_RANGE)
+        {
+            b.needs.0.hunger = (b.needs.0.hunger - 0.8).max(0.0);
+        }
+    }
 }
+
+/// Wolves this close to a pack-mate's large kill eat from it.
+const PACK_SHARE_RANGE: f32 = 8.0;

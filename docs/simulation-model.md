@@ -6,6 +6,7 @@ How the authoritative world advances, what is deterministic, and what survives a
 
 - One logical tick = one simulated minute by default (`ticks_per_day = 1440`, per world, fixed at creation).
 - The calendar (day, minute of day, daylight 06:00 to 18:00) is derived from the tick. Wall-clock time never feeds a rule.
+- A year is 365 days, split into four seasons of about 91 days. Day 0 of every world is the first day of spring. `year` and `season` are in the world status.
 - Speed 1x = `runtime.base_ticks_per_second` ticks per real second (default 1, so one simulated day takes 24 real minutes).
 - The scheduler accumulates `elapsed_real_seconds x base_rate x multiplier` and runs whole ticks. The timestep itself never changes.
 - At most 20,000 ticks run per wake. If the host falls further behind, the backlog is dropped and counted in `dropped_ticks` (metric `srishti_scheduler_dropped_ticks`) rather than spiralling.
@@ -24,8 +25,8 @@ Single-threaded `bevy_ecs` schedule, chained in this order (spec section 16.4). 
 | 4 | `index::build_index` | perception | Sorted spatial index of living entities, so everyone sees the same world this tick |
 | 5 | `human_ai::decide`, `animal_ai::decide` | decisions | Humans: utility scores from needs and personality plus small noise, with hysteresis; survival outranks leisure. Animals: ordered instincts |
 | 6 | `movement::move_entities` | movement | Speed in tiles per simulated minute, sub-steps of 0.5 tile, never into water. When the straight line is blocked, A* (`nav.rs`) plans waypoints; unreachable goals end the activity. Chasers track moving targets |
-| 7 | `act::humans`, `act::animals` | work | Drink, forage, eat, hunt, feed, socialise (and teach), court, gather, craft, build, graze, wolf attacks |
-| 8 | `life::human_births`, `grow`, `animal_births` | life cycle | Births when due, coming of age at 16, animal breeding within caps |
+| 7 | `act::humans`, `act::animals`, `crowd::separate` | work | Drink, forage, eat, hunt, feed, socialise (and teach), court, gather, craft, build, graze, wolf attacks. Separation runs last so no tick ends with people stacked |
+| 8 | `life::human_births`, `grow`, `animal_births`, `ecology::migrate` | life cycle | Births when due, coming of age at 16, animal breeding by season and density, newcomers at the map edge |
 | 9 | `death::resolve` | death | Legacy `died` event, stats, grief for ties and family, despawn, `knowledge_lost` when the last person able to make something dies |
 
 Agents reconsider only when an activity ends, after 4 simulated hours, or when danger appears. Tunable constants live in `crates/srishti-simulation/src/rules.rs`.
@@ -64,10 +65,17 @@ Recipes live in `crates/srishti-simulation/data/recipes.json`. The engine decide
 
 ## Crowding, homes and settlements (M4a)
 
-- **Personal space.** After movement, people and animals closer than 0.6 tiles are nudged apart (at most 0.25 tiles a tick, never into water). People not sleeping at or working on a building step out of its doorway (0.8 tiles).
+- **Personal space.** After movement and work, people and animals closer than 0.6 tiles are nudged apart (at most 0.25 tiles a tick, never into water; pushed against water, they slide along the shore). Each person sleeps at their own spot 0.9 to 1.5 tiles from their shelter. People not sleeping at or working on a building step out of its doorway (0.8 tiles).
 - **Homes.** At 2 AM each simulated day, someone asleep within 2.5 tiles of a finished shelter takes it as home; three nights under another roof moves them, ten nights away gives it up. Sleepers head home when it is within 40 tiles.
 - **Settlements.** Finished shelters and stores within 16 tiles of each other form a place. Recognised with 2 or more shelters and 5 or more residents, kept while 2 shelters and 2 residents remain, abandoned after 30 days short of that; places that grow together merge. Each gets a generated name, and founding and abandonment go into history and the chronicle.
 - **Storage pits** hold 40 food for everyone. Surplus goes in (each keeps 2 units), people forage a little extra while a store is under half full, and the hungry take up to 4 units. Stored berries spoil 3 % a day and meat 8 %.
+
+## Seasons and ecology (M5a)
+
+- **Seasons** scale plant regrowth (spring 1.3x, summer 1.1x, autumn 0.8x, winter 0.25x; water is not affected) and double the illness risk of sleeping without shelter in winter. Deer, boar and wolves breed in spring and summer; rabbits in every season but winter.
+- **Habitat capacity.** Each connected land region holds a share of `max_animals` in proportion to its area: rabbits 30 %, deer 25 %, boar 25 %, wolves 8 %, at least 2 each. Wolves are also capped at a tenth of the herbivores in their region. Births slow as a species nears its cap (chance `room / 10` a day, where room is the free fraction).
+- **Herds and packs.** Deer, boar and wolves drift towards the nearest of their kind within 30 tiles when more than 6 tiles apart. Wolves hunt only when hunger passes 70 %, and a kill feeds pack-mates within 8 tiles. Herbivores browse wood when there is no fibre (winter).
+- **Migration.** When a species falls below its floor (2 wolves, 4 of the others), newcomers arrive at the map edge with a daily chance of 1 in 45: wolves in pairs, only into a region with 20 or more herbivores; others in groups of 2 to 4. Each arrival is an `animals_arrived` event in history and the chronicle. This is natural and does not mark the world as influenced, unlike the Nature-mode `spawn_animals` act.
 
 ## Leadership (M4b)
 

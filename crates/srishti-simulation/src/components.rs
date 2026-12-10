@@ -137,6 +137,10 @@ impl Clock {
     pub fn is_daylight(&self) -> bool {
         d::WorldTime::from_tick(self.tick, self.ticks_per_day).is_daylight
     }
+
+    pub fn season(&self) -> d::Season {
+        d::Season::of_day(self.tick / u64::from(self.ticks_per_day))
+    }
 }
 
 #[derive(Resource)]

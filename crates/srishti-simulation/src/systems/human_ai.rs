@@ -412,7 +412,8 @@ pub fn decide(
         if !clock.is_daylight() && n.fatigue > 0.25 {
             let plan = match shelter {
                 Some(s) if s.distance(pos) > 1.5 => {
-                    Plan::new(K::Sleep, "night and tired, sleeping in shelter").to(s)
+                    let spot = sleeping_spot(&terrain.0, s, id);
+                    Plan::new(K::Sleep, "night and tired, sleeping in shelter").to(spot)
                 }
                 _ => Plan::new(K::Sleep, "night and tired"),
             };
@@ -565,5 +566,25 @@ pub fn decide(
         if let Some((_, plan)) = best {
             plan.adopt(tick, &mut me.act, &mut me.loco);
         }
+    }
+}
+
+/// Each person's own place under a roof, so a household does not pile onto one point.
+fn sleeping_spot(
+    terrain: &srishti_domain::TerrainGrid,
+    shelter: Position,
+    who: EntityId,
+) -> Position {
+    let h = who.0.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let angle = (h % 6283) as f32 / 1000.0;
+    let radius = 0.9 + ((h >> 16) % 600) as f32 / 1000.0;
+    let spot = Position::new(
+        shelter.x + angle.cos() * radius,
+        shelter.y + angle.sin() * radius,
+    );
+    if terrain.walkable(spot.x, spot.y) {
+        spot
+    } else {
+        shelter
     }
 }

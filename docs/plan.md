@@ -241,6 +241,8 @@ Design notes: regions come from the existing terrain grid (connected land areas 
 
 Acceptance: 30-year soaks on 5 seeds with no species extinct unless the chronicle shows overhunting as the cause; animal counts stay within a band (for example 0.3x to 3x of the starting count) outside droughts; at least one seed discovers planting within 15 years and its settlement's stored food per person is steadier across seasons than a farming-free control run; tests for the field growth cycle, pen breeding and season clock.
 
+**M5a status: part 1 (seasons and ecology) done 2026-12-10; farming and domestication in progress.** Seasons, habitat capacity by region, density-dependent and seasonal births, herds and packs, pack sharing of kills, winter browsing and edge migration are in (rules in [simulation-model.md](simulation-model.md#seasons-and-ecology-m5a)). 15-year soaks at 96 ticks a day on seeds 42, 7 and 11 ended with all four species present (herbivores 3 to 13 per species, wolves 4 to 5) and no herbivore starvation; herbivore numbers sit low under predation and are left for the farming soaks to confirm. Crowding fixes found by the tests: separation now runs after work, a push blocked by water slides along the shore, and each person sleeps at their own spot around a shelter.
+
 #### M5b: Production chains, upkeep and property (spec 10.3, 10.4, 15; carries M2 follow-ups)
 
 Scope:

@@ -253,12 +253,15 @@ pub fn illness(
         if matches!(stage, LifeStage::Infant | LifeStage::Elder) {
             p *= 2.0;
         }
-        // Living beside a finished building means drier, warmer nights.
+        // Living beside a finished building means drier, warmer nights; winter in the
+        // open is the worst.
         if index
             .structure_near(pos.0, 15.0, |s| s.shelters())
             .is_some()
         {
             p *= SHELTER_ILLNESS_FACTOR;
+        } else if clock.season() == srishti_domain::Season::Winter {
+            p *= WINTER_EXPOSURE;
         }
         if rng.0.random_bool(p.min(1.0)) {
             v.illness = rng.0.random_range(0.2..0.9);

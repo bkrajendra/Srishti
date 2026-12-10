@@ -105,12 +105,13 @@ fn build_schedule() -> Schedule {
                 .chain(),
             (
                 movement::move_entities, // 6. movement
-                crowd::separate,
-                act::humans, // 7. work and interaction
+                act::humans,             // 7. work and interaction
                 act::animals,
+                crowd::separate,    // after work, so no tick ends with people stacked
                 life::human_births, // 8. life cycle
                 life::grow,
                 life::animal_births,
+                ecology::migrate,
                 death::resolve,        // 9. death and legacy
                 social::digest_events, // 10. memory and chronicle
             )

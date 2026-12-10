@@ -208,6 +208,14 @@ pub enum EventKind {
         priority: crate::social::GoalKind,
         text: String,
     },
+    /// Wild animals wandered in from beyond the map edge where their kind had died out
+    /// (a natural event, not an intervention).
+    AnimalsArrived {
+        species: Species,
+        count: u32,
+        x: f32,
+        y: f32,
+    },
     /// An observer chose which model thinks for this person (None: the world default).
     ModelAssigned {
         entity: EntityId,
@@ -247,6 +255,7 @@ impl EventKind {
             EventKind::LeaderElected { .. } => "leader_elected",
             EventKind::LeadershipEnded { .. } => "leadership_ended",
             EventKind::PriorityChosen { .. } => "priority_chosen",
+            EventKind::AnimalsArrived { .. } => "animals_arrived",
         }
     }
 }

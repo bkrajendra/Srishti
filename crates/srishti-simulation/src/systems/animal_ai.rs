@@ -33,7 +33,7 @@ pub fn decide(
     let limit = u64::from(clock.minutes(super::human_ai::MAX_ACTIVITY_MINUTES));
     let day = clock.is_daylight();
     for e in sorted(q.iter().map(|r| (r.0, r.1))) {
-        let Ok((_, _, pos, animal, needs, mother, mut act, mut loco)) = q.get_mut(e) else {
+        let Ok((_, me, pos, animal, needs, mother, mut act, mut loco)) = q.get_mut(e) else {
             continue;
         };
         let (pos, n, s) = (pos.0, needs.0, animal.species);
@@ -95,7 +95,7 @@ pub fn decide(
                     .work(clock.minutes(5)),
                 None => roam(&terrain, &nav, &mut rng, pos, 14.0, "searching for water"),
             }
-        } else if s == Species::Wolf && n.hunger > 0.6 {
+        } else if s == Species::Wolf && n.hunger > 0.7 {
             let prey = index
                 .nearest_animal(pos, 20.0, |a| a.kind.is_herbivore())
                 .map(|a| (a.id, a.pos))
@@ -115,10 +115,20 @@ pub fn decide(
                 None => roam(&terrain, &nav, &mut rng, pos, 14.0, "searching for prey"),
             }
         } else if s.is_herbivore() && n.hunger > 0.3 {
-            match index.nearest_reachable(&nav.0, pos, 25.0, |r| {
+            // Grass first; when it is grazed bare or it is winter, browse twigs and bark.
+            let grass = index.nearest_reachable(&nav.0, pos, 25.0, |r| {
                 r.kind == ResourceKind::Fibre && r.quantity >= 1.0
-            }) {
-                Some(f) => Plan::new(K::Graze, "hungry")
+            });
+            let browse = || {
+                index.nearest_reachable(&nav.0, pos, 25.0, |r| {
+                    r.kind == ResourceKind::Wood && r.quantity >= 1.0
+                })
+            };
+            match grass
+                .map(|f| (f, "hungry"))
+                .or_else(|| browse().map(|w| (w, "browsing")))
+            {
+                Some((f, why)) => Plan::new(K::Graze, why)
                     .at(f.id, f.pos)
                     .work(clock.minutes(10)),
                 None => roam(&terrain, &nav, &mut rng, pos, 12.0, "looking for pasture"),
@@ -130,6 +140,18 @@ pub fn decide(
             && m.pos.distance(pos) > 4.0
         {
             Plan::new(K::Follow, "stays with its mother").at(m.id, m.pos)
+        } else if s != Species::Rabbit
+            && let Some(o) = index.nearest_animal(pos, 30.0, |a| a.kind == s && a.id != me.0)
+            && o.pos.distance(pos) > 6.0
+            && nav.0.reachable(pos, o.pos)
+        {
+            // Deer and boar keep to herds, wolves to packs.
+            let why = if s.is_predator() {
+                "keeps with its pack"
+            } else {
+                "keeps with its herd"
+            };
+            Plan::new(K::Wander, why).to(o.pos)
         } else if rng.0.random_bool(0.5) {
             Plan::new(K::Idle, "idle").work(clock.minutes(rng.0.random_range(10..40)))
         } else {

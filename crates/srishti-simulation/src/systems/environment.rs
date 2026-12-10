@@ -23,11 +23,18 @@ pub fn regenerate_resources(
         1.0
     };
     let per_tick = clock.per_tick(factor);
+    let season = crate::rules::plant_growth(clock.season());
     for (id, mut r) in &mut q {
         if r.regen_per_day <= 0.0 || r.quantity >= r.capacity {
             continue;
         }
-        r.quantity = (r.quantity + r.regen_per_day * per_tick).min(r.capacity);
+        // Plants follow the seasons; springs and streams do not.
+        let s = if r.kind == srishti_domain::ResourceKind::Water {
+            1.0
+        } else {
+            season
+        };
+        r.quantity = (r.quantity + r.regen_per_day * per_tick * s).min(r.capacity);
         if r.depleted && r.quantity >= r.capacity * 0.25 {
             r.depleted = false;
             log.record(

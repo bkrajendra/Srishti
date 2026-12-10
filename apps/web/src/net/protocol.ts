@@ -242,6 +242,9 @@ export interface WorldStatus {
   sim_version: string;
   tick: number;
   day: number;
+  /** Year since the world began, from 0. A year is 365 days. */
+  year?: number;
+  season?: Season;
   minute_of_day: number;
   is_daylight: boolean;
   paused: boolean;
@@ -452,6 +455,7 @@ export type EventKind =
       latency_ms: number;
     }
   | { kind: "model_assigned"; entity: EntityId; model?: string }
+  | { kind: "animals_arrived"; species: Species; count: number; x: number; y: number }
   | { kind: "settlement_founded"; settlement: number; name: string; x: number; y: number; residents: number; structures: number }
   | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string }
   | { kind: "leadership_proposed"; settlement: number; name: string; proposer: EntityId; pressure: number; election_tick: number; reason: string }
@@ -478,3 +482,5 @@ export interface RuntimeState {
   speed: number;
   max_speed: boolean;
 }
+
+export type Season = "spring" | "summer" | "autumn" | "winter";

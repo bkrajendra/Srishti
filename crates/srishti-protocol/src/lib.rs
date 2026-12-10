@@ -45,6 +45,10 @@ pub struct WorldStatus {
     pub day: u64,
     pub minute_of_day: u32,
     pub is_daylight: bool,
+    #[serde(default)]
+    pub year: u64,
+    #[serde(default)]
+    pub season: srishti_domain::Season,
     pub paused: bool,
     pub speed: f64,
     pub max_speed: bool,

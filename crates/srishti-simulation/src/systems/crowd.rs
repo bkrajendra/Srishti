@@ -114,10 +114,13 @@ pub fn separate(
         let Ok((_, _, mut pos, _)) = movers.get_mut(entity) else {
             continue;
         };
+        // Pushed against water (a crowd at the shore), slide along it instead.
         let to = [
             Position::new(p.x + dx, p.y + dy),
             Position::new(p.x + dx, p.y),
             Position::new(p.x, p.y + dy),
+            Position::new(p.x - dy, p.y + dx),
+            Position::new(p.x + dy, p.y - dx),
         ]
         .into_iter()
         .find(|c| terrain.0.walkable(c.x, c.y));

@@ -29,6 +29,12 @@ export function StatusBar() {
             </strong>
           </span>
           <span data-testid="world-time">
+            {status.season && (
+              <span data-testid="world-season">
+                Year {(status.year ?? 0) + 1}, {status.season}
+                {" · "}
+              </span>
+            )}
             Day {status.day + 1}, {clock(status.minute_of_day)} {status.is_daylight ? "☀" : "☾"}
           </span>
           <span className="text-stone-400" data-testid="world-tick">
