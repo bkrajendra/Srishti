@@ -320,6 +320,55 @@ pub enum EventKind {
         b_name: String,
         stance: crate::settlement::Stance,
     },
+    /// Two people came to blows (M5f). `hurt` were injured; `killed` died of it.
+    Fought {
+        a: EntityId,
+        b: EntityId,
+        cause: crate::social::FightCause,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        hurt: Vec<EntityId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        killed: Option<EntityId>,
+        /// Those who saw a killing.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        witnesses: Vec<EntityId>,
+        x: f32,
+        y: f32,
+    },
+    /// People drove off a wolf that was going for someone (M5f).
+    DroveOff {
+        animal: EntityId,
+        species: Species,
+        prey: EntityId,
+        defenders: Vec<EntityId>,
+        wounded: bool,
+        x: f32,
+        y: f32,
+    },
+    /// Hungry people of one place set out to take food from a hostile neighbour (M5f).
+    Raided {
+        from: u32,
+        target: u32,
+        from_name: String,
+        target_name: String,
+        raiders: Vec<EntityId>,
+        store: EntityId,
+    },
+    /// Raids back and forth have become a war (M5f).
+    WarBegan {
+        a: u32,
+        b: u32,
+        a_name: String,
+        b_name: String,
+        raids: u32,
+    },
+    /// A year without raids between two places at war (M5f).
+    PeaceMade {
+        a: u32,
+        b: u32,
+        a_name: String,
+        b_name: String,
+    },
     /// One good is now taken mostly to pass on: commodity money (M5e).
     MoneyEmerged {
         good: crate::entity::ResourceKind,
@@ -380,6 +429,11 @@ impl EventKind {
             EventKind::MoneyEmerged { .. } => "money_emerged",
             EventKind::FactionLeft { .. } => "faction_left",
             EventKind::StanceChanged { .. } => "stance_changed",
+            EventKind::Fought { .. } => "fought",
+            EventKind::DroveOff { .. } => "drove_off",
+            EventKind::Raided { .. } => "raided",
+            EventKind::WarBegan { .. } => "war_began",
+            EventKind::PeaceMade { .. } => "peace_made",
         }
     }
 }

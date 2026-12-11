@@ -33,6 +33,8 @@ pub struct WorldConfig {
     /// People call out warnings and pass on what they know (M5c). Off only for comparison
     /// runs.
     pub speech: bool,
+    /// People run to drive off a wolf going for someone (M5f). Off only for comparison runs.
+    pub defence: bool,
 }
 
 /// Thresholds for leadership (spec 14.1). Leadership is never scripted: these only say how
@@ -93,6 +95,7 @@ impl Default for WorldConfig {
             intervention_mode: crate::agent::InterventionMode::Observer,
             governance: GovernanceConfig::default(),
             speech: true,
+            defence: true,
         }
     }
 }

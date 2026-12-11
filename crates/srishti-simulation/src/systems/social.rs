@@ -345,6 +345,75 @@ pub fn digest_events(
                     });
                 }
             }
+            EventKind::Fought {
+                a,
+                b,
+                killed,
+                witnesses,
+                ..
+            } => {
+                for (me, other) in [(a, b), (b, a)] {
+                    ponder.want(*me, Trigger::Quarrel, t);
+                    with!(*me, |m, _, _| remember(
+                        m,
+                        item(t, MemoryKind::Fought, Some(*other), None, 0.7)
+                    ));
+                }
+                if let Some(dead) = killed {
+                    for w in witnesses {
+                        with!(*w, |m, _, _| remember(
+                            m,
+                            item(t, MemoryKind::SawKilling, Some(*dead), None, 0.9)
+                        ));
+                    }
+                    let killer = if dead == a { *b } else { *a };
+                    chronicle.notable.insert(killer);
+                }
+                // The first killing in the world, and any killing of someone notable.
+                chronicle_it = killed.is_some_and(|d| {
+                    chronicle.notable.contains(&d)
+                        || !chronicle.entries.iter().any(|c| {
+                            matches!(
+                                &c.kind,
+                                EventKind::Fought {
+                                    killed: Some(_),
+                                    ..
+                                }
+                            )
+                        })
+                });
+            }
+            EventKind::DroveOff {
+                prey, defenders, ..
+            } => {
+                for d in defenders {
+                    with!(*d, |m, _, _| remember(
+                        m,
+                        item(t, MemoryKind::DroveOff, Some(*prey), None, 0.6)
+                    ));
+                }
+                with!(*prey, |m, _, _| remember(
+                    m,
+                    item(
+                        t,
+                        MemoryKind::DroveOff,
+                        defenders.first().copied(),
+                        None,
+                        0.8
+                    )
+                ));
+                chronicle_it = !chronicle
+                    .entries
+                    .iter()
+                    .any(|c| matches!(&c.kind, EventKind::DroveOff { .. }));
+            }
+            EventKind::Raided { from, target, .. } => {
+                // The first raid of one place on another.
+                chronicle_it = !chronicle.entries.iter().any(|c| {
+                    matches!(&c.kind, EventKind::Raided { from: f, target: g, .. } if f == from && g == target)
+                });
+            }
+            EventKind::WarBegan { .. } | EventKind::PeaceMade { .. } => chronicle_it = true,
             EventKind::RoleRecognised { entity, role, .. } => {
                 chronicle_it = !chronicle.entries.iter().any(
                     |c| matches!(&c.kind, EventKind::RoleRecognised { role: r, .. } if r == role),

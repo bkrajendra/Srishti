@@ -23,7 +23,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** to **M5e** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a** to **M5f** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -56,7 +56,9 @@ Milestones **M0a** to **M5e** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M5f part 1, factions and relations between places.** Residents who trust each other form factions. When two factions are at odds, and the place is crowded or the rift is deep, the smaller one leaves with its children for a spot with water and food and builds anew. Settlements keep a standing with each other (hostile, wary, neutral, friendly, allied) from their people's trust, trade and marriages, and the roster shows it.
 
-Next: M5f part 2 (conflict, injuries, raids and organised defence). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M5f part 2, conflict and defence.** Quarrels between people with bad blood, a thief caught by the household and raiders met at a store can come to blows; blows injure and sometimes kill, and those who see a killing, and the dead person's family, trust the killer far less. When a wolf goes for someone, adults nearby run at it and drive it off. A settlement troubled by wolves can build a palisade that wolves will not cross. A hungry place with a hostile neighbour sends its boldest to raid that neighbour's store; raids back and forth become a war, and a quiet year makes peace. Every fight, killing, raid and war is a history event with its cause.
+
+Next: M5g (institutions and governance variants). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 

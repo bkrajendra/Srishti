@@ -107,7 +107,7 @@ function standing(s: SettlementSummary, all: SettlementSummary[]): string {
   for (const r of s.relations ?? []) {
     if (r.stance === "neutral") continue;
     const other = all.find((o) => o.id === r.other)?.name ?? "another place";
-    parts.push(`${r.stance} with ${other}`);
+    parts.push(r.at_war ? `at war with ${other}` : `${r.stance} with ${other}`);
   }
   return parts.length ? `; ${parts.join(", ")}` : "";
 }

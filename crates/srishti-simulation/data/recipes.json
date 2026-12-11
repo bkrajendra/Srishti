@@ -269,5 +269,27 @@
       "at_kiln"
     ],
     "wonder": 0.002
+  },
+  {
+    "id": "palisade",
+    "name": "Palisade",
+    "skill": "building",
+    "idea": "predators",
+    "requires": [
+      "lean_to"
+    ],
+    "inputs": {
+      "wood": 2
+    },
+    "structure": {
+      "materials": {
+        "wood": 20,
+        "fibre": 6
+      },
+      "work_hours": 12,
+      "guard": 12.0
+    },
+    "base_success": 0.5,
+    "conditions": []
   }
 ]

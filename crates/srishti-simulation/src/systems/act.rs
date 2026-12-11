@@ -85,9 +85,11 @@ pub fn humans(
         ResMut<IdAllocator>,
         ResMut<Trade>,
         ResMut<Settlements>,
+        ResMut<WolfAttacks>,
     ),
 ) {
-    let (terrain, recipes, mut discoveries, mut ids, mut economy, mut settlements) = making;
+    let (terrain, recipes, mut discoveries, mut ids, mut economy, mut settlements, mut attacks) =
+        making;
     let book = &recipes.0;
     let tick = clock.tick;
     // Effects on other people, applied after everyone has acted.
@@ -97,6 +99,10 @@ pub fn humans(
     let mut cleared: Vec<EntityId> = Vec::new();
     // (witness, thief): applied after everyone has acted.
     let mut grudges: Vec<(EntityId, EntityId)> = Vec::new();
+    // (one, other, why): fights, settled after everyone has acted (M5f).
+    let mut fights: Vec<(EntityId, EntityId, srishti_domain::FightCause)> = Vec::new();
+    // Settled people who saw a wolf go for someone last tick may think of a palisade.
+    let alarms = std::mem::take(&mut attacks.0);
     // (subject, recognised by, role): someone saw or benefited from the subject's work.
     let mut recognitions: Vec<(EntityId, EntityId, Role)> = Vec::new();
     let mut meat_for: Vec<(EntityId, u32)> = Vec::new();
@@ -169,6 +175,20 @@ pub fn humans(
                 }
             }
             K::Sleep | K::Follow => {}
+            K::Defend => {
+                // Running at a wolf: done once there, or when it is gone (M5f). The wolf
+                // gives up its attack in `animals`.
+                let near = target
+                    .and_then(|t| index.mobile_pos(t))
+                    .map(|w| w.distance(pos) <= DEFEND_REACH);
+                if near != Some(false) {
+                    finish(&mut me.act);
+                    if near == Some(true) {
+                        me.life.0.stats.defended += 1;
+                        bump(&mut me.personality.0.courage, 0.01);
+                    }
+                }
+            }
             K::Eat => {
                 if work_done(&mut me.act) {
                     let mut ate = false;
@@ -392,7 +412,15 @@ pub fn humans(
                     K::Feed => feed(&mut a, &mut b, tick, &mut log),
                     K::Care => care(&mut a, &mut b, tick, &mut log),
                     K::Socialise => {
-                        if socialise(&mut a, &mut b, tick, &mut rng, &mut log, config.0.speech) {
+                        if socialise(
+                            &mut a,
+                            &mut b,
+                            tick,
+                            &mut rng,
+                            &mut log,
+                            config.0.speech,
+                            &mut fights,
+                        ) {
                             let traded =
                                 trade(&mut a, &mut b, tick, &clock, book, &mut economy.0, &mut log);
                             if traded
@@ -637,7 +665,22 @@ pub fn humans(
                     } else {
                         ADULT_CAPACITY
                     };
-                    let mut want = FETCH_UNITS;
+                    // Raiders carry off all they can (M5f).
+                    let raiding = me
+                        .social
+                        .0
+                        .raid
+                        .clone()
+                        .filter(|r| r.store == home_id && tick < r.until_tick);
+                    if raiding.is_some() {
+                        me.social.0.raid = None;
+                    }
+                    let mut want = if raiding.is_some() {
+                        capacity
+                    } else {
+                        FETCH_UNITS
+                    };
+                    let asked = want;
                     for k in [ResourceKind::Meat, ResourceKind::Berries] {
                         let room = capacity.saturating_sub(me.inventory.0.load())
                             / srishti_domain::Inventory::weight(k);
@@ -649,7 +692,7 @@ pub fn humans(
                         }
                     }
                     st.stock.retain(|_, n| *n > 0);
-                    let took = FETCH_UNITS - want;
+                    let took = asked - want;
                     if took > 0 {
                         *st.taken.entry(me.id.0).or_default() += took;
                     }
@@ -676,6 +719,33 @@ pub fn humans(
                                 noticed_by,
                             },
                         );
+                    }
+                    // Raiders are met by the raided place's people near the store (M5f).
+                    if let Some(raid) = raiding.filter(|_| took > 0) {
+                        let guards = settlements
+                            .0
+                            .iter()
+                            .find(|s| s.id == raid.settlement)
+                            .map(|s| s.residents.clone())
+                            .unwrap_or_default();
+                        for g in guards {
+                            if index
+                                .human(g)
+                                .is_some_and(|h| h.pos.distance(raid.pos) <= RAID_GUARD)
+                            {
+                                fights.push((g, me.id.0, srishti_domain::FightCause::Raid));
+                            }
+                        }
+                        let mine = settlements
+                            .0
+                            .iter_mut()
+                            .find(|s| s.active() && s.residents.contains(&me.id.0));
+                        if let Some(s) = mine
+                            && let Some(r) =
+                                s.relations.iter_mut().find(|r| r.other == raid.settlement)
+                        {
+                            r.loot += took;
+                        }
                     }
                 }
             }
@@ -1175,6 +1245,13 @@ pub fn humans(
                 -THEFT_TRUST - extra,
             );
             bump(&mut p.emotions.0.anger, 0.3);
+            // A bold or angry one confronts the thief (M5f).
+            let pe = p.personality.0;
+            if clock.age_years(p.human.birth_tick) >= ADULT_AGE
+                && pe.aggression + 0.5 * p.emotions.0.anger >= CONFRONT
+            {
+                fights.push((witness, thief, srishti_domain::FightCause::Theft));
+            }
         }
     }
     for (thief, seen_by) in broken {
@@ -1187,12 +1264,167 @@ pub fn humans(
             },
         );
     }
+    settle_fights(
+        fights,
+        &clock,
+        &index,
+        &mut people,
+        &mut killed,
+        &mut rng,
+        &mut log,
+        &mut commands,
+    );
+    // Settled people who saw a wolf go for someone may think of a palisade (M5f).
+    for at in alarms {
+        for h in index.humans_within(at, HUMAN_PERCEPTION) {
+            if let Ok(mut p) = people.get_mut(h.entity)
+                && p.social.0.home.is_some()
+            {
+                let curiosity = p.personality.0.curiosity;
+                craft::notice(
+                    &mut p.mind,
+                    book,
+                    "predators",
+                    PALISADE_IDEA_CHANCE * f64::from(0.5 + curiosity),
+                    tick,
+                    &mut rng.0,
+                );
+            }
+        }
+    }
     // Watching someone succeed plants the idea, with part of the method.
     watched.sort_by(|a, b| a.1.cmp(&b.1));
     for (e, rid) in watched {
         if let (Some(recipe), Ok(mut p)) = (book.get(&rid), people.get_mut(e)) {
             craft::observe(&mut p.mind, recipe, tick, &mut rng.0);
         }
+    }
+}
+
+/// Fights (M5f): each strikes once; a blow lands half the time and hurts by strength, rarely
+/// gravely. Both like and trust each other less. A killing is seen by those near, who trust
+/// the killer far less; so do the dead person's family.
+#[allow(clippy::too_many_arguments)]
+fn settle_fights(
+    fights: Vec<(EntityId, EntityId, srishti_domain::FightCause)>,
+    clock: &Clock,
+    index: &Index,
+    people: &mut Query<Person, Without<Dead>>,
+    killed: &mut BTreeSet<EntityId>,
+    rng: &mut SimRng,
+    log: &mut EventLog,
+    commands: &mut Commands,
+) {
+    let tick = clock.tick;
+    let mut seen: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
+    for (x, y, cause) in fights {
+        // One fight per pair per tick; nobody fights after they are dead.
+        if x == y
+            || !seen.insert((x.min(y), x.max(y)))
+            || killed.contains(&x)
+            || killed.contains(&y)
+        {
+            continue;
+        }
+        let (Some(&ex), Some(&ey)) = (index.by_id.get(&x), index.by_id.get(&y)) else {
+            continue;
+        };
+        let Ok([mut a, mut b]) = people.get_many_mut([ex, ey]) else {
+            continue;
+        };
+        // Children do not come to blows.
+        if clock.age_years(a.human.birth_tick) < ADULT_AGE
+            || clock.age_years(b.human.birth_tick) < ADULT_AGE
+        {
+            continue;
+        }
+        let mut hurt = Vec::new();
+        for (striker, struck) in [(&a, &b), (&b, &a)] {
+            if rng.0.random_bool(BLOW_CHANCE) {
+                let grave = rng.0.random_bool(GRAVE_BLOW_CHANCE);
+                let base = if grave { GRAVE_BLOW_HURT } else { BLOW_HURT };
+                hurt.push((struck.id.0, base * (0.5 + striker.genome.0.strength)));
+            }
+        }
+        let mut dead = None;
+        for (who, by) in &hurt {
+            let p = if *who == a.id.0 { &mut a } else { &mut b };
+            p.vitals.0.health -= by;
+            if p.vitals.0.health <= 0.0 {
+                if dead.is_none() {
+                    p.vitals.0.health = 0.0;
+                    dead = Some((*who, p.entity));
+                } else {
+                    // Two cannot both fall to the same exchange.
+                    p.vitals.0.health = 0.01;
+                }
+            }
+        }
+        for (me, other) in [(&mut a, y), (&mut b, x)] {
+            tie(
+                &mut me.relations,
+                other,
+                tick,
+                -FIGHT_AFFINITY,
+                -FIGHT_TRUST,
+            );
+            bump(&mut me.emotions.0.anger, 0.2);
+            bump(&mut me.emotions.0.fear, 0.1);
+            me.life.0.stats.fights += 1;
+        }
+        let at = a.pos.0;
+        let mut witnesses = Vec::new();
+        let mut family = Vec::new();
+        if let Some((victim, entity)) = dead {
+            killed.insert(victim);
+            commands.entity(entity).insert(Dead(DeathCause::Violence));
+            let (killer, v) = if victim == x {
+                (&mut b, &a)
+            } else {
+                (&mut a, &b)
+            };
+            let r = &v.relations.0;
+            family.extend(r.partner);
+            family.extend(r.mother);
+            family.extend(r.father);
+            family.extend(r.children.iter().copied());
+            killer.social.0.reputation = (killer.social.0.reputation - 0.2).max(0.0);
+            bump(&mut killer.emotions.0.fear, 0.3);
+            let killer_id = killer.id.0;
+            witnesses = index
+                .humans_within(at, WITNESS_RANGE)
+                .map(|h| h.id)
+                .filter(|h| *h != x && *h != y)
+                .collect();
+            for w in witnesses.iter().chain(&family) {
+                if let Some(&e) = index.by_id.get(w)
+                    && let Ok(mut p) = people.get_mut(e)
+                {
+                    tie(
+                        &mut p.relations,
+                        killer_id,
+                        tick,
+                        -KILLING_AFFINITY,
+                        -KILLING_TRUST,
+                    );
+                    bump(&mut p.emotions.0.fear, 0.3);
+                    bump(&mut p.emotions.0.anger, 0.3);
+                }
+            }
+        }
+        log.record(
+            tick,
+            EventKind::Fought {
+                a: x,
+                b: y,
+                cause,
+                hurt: hurt.iter().map(|h| h.0).collect(),
+                killed: dead.map(|d| d.0),
+                witnesses,
+                x: at.x,
+                y: at.y,
+            },
+        );
     }
 }
 
@@ -1263,6 +1495,7 @@ fn socialise<'w, 's>(
     rng: &mut SimRng,
     log: &mut EventLog,
     speech: bool,
+    fights: &mut Vec<(EntityId, EntityId, srishti_domain::FightCause)>,
 ) -> bool {
     let (pa, pb) = (a.personality.0, b.personality.0);
     let tension =
@@ -1283,6 +1516,20 @@ fn socialise<'w, 's>(
             if let Some(t) = me.relations.0.ties.get_mut(&other) {
                 t.quarrels += 1;
             }
+        }
+        // A quarrel can go too far, the more so between people with bad blood (M5f).
+        let trust_of = |p: &PersonItem, o: EntityId| p.relations.0.ties.get(&o).map(|t| t.trust);
+        let grudge = trust_of(a, idb).is_some_and(|t| t < GRUDGE_TRUST)
+            || trust_of(b, ida).is_some_and(|t| t < GRUDGE_TRUST);
+        let chance =
+            FIGHT_CHANCE * (tension - FIGHT_TENSION).max(0.0) * if grudge { 2.0 } else { 1.0 };
+        if chance > 0.0 && rng.0.random_bool(f64::from(chance.min(0.9))) {
+            let cause = if grudge {
+                srishti_domain::FightCause::Grudge
+            } else {
+                srishti_domain::FightCause::Quarrel
+            };
+            fights.push((ida, idb, cause));
         }
     } else {
         // Time together is when skills are passed on, in both directions.
@@ -1676,25 +1923,38 @@ pub struct Beast {
     needs: &'static mut Needs,
     vitals: &'static mut Vitals,
     act: &'static mut Activity,
-    loco: &'static Loco,
+    loco: &'static mut Loco,
 }
 
 /// Animal work: grazing, drinking and predation.
 #[allow(clippy::too_many_arguments)]
 pub fn animals(
     clock: Res<Clock>,
+    config: Res<Config>,
     index: Res<Index>,
+    recipes: Res<Recipes>,
+    mut attacks: ResMut<WolfAttacks>,
     mut rng: ResMut<SimRng>,
     mut log: ResMut<EventLog>,
     mut commands: Commands,
     mut beasts: Query<Beast, (Without<Dead>, Without<Human>)>,
-    mut people: Query<(&mut Vitals, &mut Emotions), (With<Human>, Without<Animal>, Without<Dead>)>,
+    mut people: Query<
+        (&Id, &Pos, &Activity, &mut Vitals, &mut Emotions),
+        (With<Human>, Without<Animal>, Without<Dead>),
+    >,
     mut resources: Query<(&Id, &mut ResourceNode)>,
 ) {
     let tick = clock.tick;
     let mut killed: BTreeSet<EntityId> = BTreeSet::new();
     // Large kills feed the whole pack nearby.
     let mut feasts: Vec<(EntityId, srishti_domain::Position)> = Vec::new();
+    let walled = super::palisades(&index, &recipes.0);
+    // People running at a wolf: (who, where, which wolf) (M5f).
+    let charging: Vec<(EntityId, srishti_domain::Position, EntityId)> = people
+        .iter()
+        .filter(|(_, _, a, ..)| a.0.kind == K::Defend)
+        .filter_map(|(id, pos, a, ..)| a.0.target.map(|t| (id.0, pos.0, t)))
+        .collect();
     for e in sorted(beasts.iter().map(|b| (b.entity, b.id))) {
         let Ok(mut me) = beasts.get_mut(e) else {
             continue;
@@ -1763,6 +2023,82 @@ pub fn animals(
                     finish(&mut me.act);
                     continue;
                 };
+                // A person behind a palisade, or with others close by who run at the wolf, is
+                // let be (M5f).
+                if index.human(prey_id).is_some() {
+                    let behind_wall = walled.iter().any(|(g, r)| g.distance(prey_pos) <= *r);
+                    let defenders: Vec<EntityId> = if config.0.defence {
+                        let mut d: Vec<EntityId> = index
+                            .humans
+                            .iter()
+                            .filter(|h| h.id != prey_id)
+                            .filter(|h| {
+                                h.pos.distance(pos) <= DEFEND_REACH
+                                    || h.pos.distance(prey_pos) <= DEFEND_REACH
+                            })
+                            .map(|h| h.id)
+                            .chain(
+                                charging
+                                    .iter()
+                                    .filter(|(_, at, w)| {
+                                        *w == me.id.0 && at.distance(pos) <= CHARGE_REACH
+                                    })
+                                    .map(|c| c.0),
+                            )
+                            .collect();
+                        d.sort_unstable();
+                        d.dedup();
+                        d
+                    } else {
+                        Vec::new()
+                    };
+                    if behind_wall || !defenders.is_empty() {
+                        attacks.0.push(prey_pos);
+                        let mut wounded = false;
+                        for _ in &defenders {
+                            if rng.0.random_bool(DEFEND_WOUND) {
+                                wounded = true;
+                                me.vitals.0.health -= DEFEND_WOUND_HURT;
+                            }
+                        }
+                        if !defenders.is_empty() {
+                            log.record(
+                                tick,
+                                EventKind::DroveOff {
+                                    animal: me.id.0,
+                                    species: me.animal.species,
+                                    prey: prey_id,
+                                    defenders,
+                                    wounded,
+                                    x: pos.x,
+                                    y: pos.y,
+                                },
+                            );
+                        }
+                        if me.vitals.0.health <= 0.0 {
+                            me.vitals.0.health = 0.0;
+                            killed.insert(me.id.0);
+                            commands.entity(e).insert(Dead(DeathCause::Injury));
+                            continue;
+                        }
+                        let (dx, dy) = (pos.x - prey_pos.x, pos.y - prey_pos.y);
+                        let len = (dx * dx + dy * dy).sqrt().max(0.1);
+                        me.act.0 = srishti_domain::Activity {
+                            kind: K::Flee,
+                            target: None,
+                            since_tick: tick,
+                            timer: 0,
+                            reason: "driven off".into(),
+                            recipe: None,
+                        };
+                        me.loco.0.target = Some(srishti_domain::Position::new(
+                            pos.x + dx / len * 12.0,
+                            pos.y + dy / len * 12.0,
+                        ));
+                        me.loco.0.path.clear();
+                        continue;
+                    }
+                }
                 if prey_pos.distance(pos) > REACH || !work_done(&mut me.act) {
                     continue;
                 }
@@ -1770,10 +2106,11 @@ pub fn animals(
                 let mut fed = 0.0;
                 if let Some(h) = index.human(prey_id).copied() {
                     // People fight back: a wolf that attacks risks injury and retreats.
-                    let Ok((mut vitals, mut emotions)) = people.get_mut(h.entity) else {
+                    let Ok((_, _, _, mut vitals, mut emotions)) = people.get_mut(h.entity) else {
                         continue;
                     };
                     bump(&mut emotions.0.fear, 0.5);
+                    attacks.0.push(prey_pos);
                     if rng.0.random_bool(0.4) {
                         me.vitals.0.health -= 0.35;
                         if me.vitals.0.health <= 0.0 {
@@ -1819,7 +2156,7 @@ pub fn animals(
                     reason: if fed > 0.0 {
                         "fed".into()
                     } else {
-                        "the prey escaped".into()
+                        WOLF_RESTS.into()
                     },
                     recipe: None,
                 };

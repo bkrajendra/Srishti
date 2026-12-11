@@ -134,7 +134,8 @@ export type GoalKind =
 export type GoalSource = "routine" | "deliberated";
 export type MemoryKind =
   | "child_born" | "bereaved" | "partnered" | "discovered" | "was_taught" | "taught"
-  | "built" | "quarrel" | "injured" | "hunted_well" | "was_helped" | "robbed" | "gathered";
+  | "built" | "quarrel" | "injured" | "hunted_well" | "was_helped" | "robbed" | "gathered"
+  | "fought" | "saw_killing" | "drove_off";
 
 export interface MemoryItem {
   tick: number;
@@ -186,9 +187,12 @@ export interface SocialState {
   hosting?: Gathering;
   /** Where they are heading to start a new place with their faction (M5f). */
   bound_for?: Position;
+  /** A raid they have joined (M5f). */
+  raid?: { settlement: number; store: EntityId; pos: Position; until_tick: number };
 }
 
 export type Cause = "drought" | "sickness" | "death" | "predator";
+export type FightCause = "quarrel" | "grudge" | "theft" | "raid";
 export type Norm = "share_with_kin" | "leave_others_stores";
 export type RitualKind = "mourning" | "rite";
 
@@ -234,7 +238,7 @@ export type ActivityKind =
   | "idle" | "wander" | "drink" | "forage" | "eat" | "sleep" | "flee"
   | "socialise" | "hunt" | "feed" | "court" | "follow" | "graze"
   | "gather" | "craft" | "build" | "store" | "fetch" | "tend" | "harvest" | "tame" | "salvage"
-  | "ritual" | "care";
+  | "ritual" | "care" | "defend";
 
 export interface Activity {
   kind: ActivityKind;
@@ -250,7 +254,7 @@ export interface Life {
   generation: number;
   pregnancy?: { father: EntityId; due_tick: number };
   last_birth_tick?: number;
-  stats: { meals: number; gathered: number; hunts: number; kills: number; warnings?: number; told?: number; trades?: number; food_by_trade?: number };
+  stats: { meals: number; gathered: number; hunts: number; kills: number; warnings?: number; told?: number; trades?: number; food_by_trade?: number; fights?: number; defended?: number };
 }
 
 export interface HumanState {
@@ -451,7 +455,7 @@ export interface ModelsResponse {
 
 export type InterventionMode = "observer" | "nature" | "deity";
 
-export type DeathCause = "old_age" | "starvation" | "dehydration" | "illness" | "predation" | "hunted" | "injury";
+export type DeathCause = "old_age" | "starvation" | "dehydration" | "illness" | "predation" | "hunted" | "injury" | "violence";
 
 export interface Population {
   stages: Record<string, number>;
@@ -498,7 +502,7 @@ export interface SettlementSummary {
   /** Sizes of its factions, largest first (M5f). */
   factions?: number[];
   /** How it stands with each other settlement (M5f). */
-  relations?: { other: number; stance: Stance }[];
+  relations?: { other: number; stance: Stance; raids?: number; at_war?: boolean }[];
 }
 
 export type Stance = "hostile" | "wary" | "neutral" | "friendly" | "allied";
@@ -598,6 +602,11 @@ export type EventKind =
   | { kind: "money_emerged"; good: ResourceKind }
   | { kind: "faction_left"; settlement: number; name: string; members: EntityId[]; head: EntityId; x: number; y: number; reason: string }
   | { kind: "stance_changed"; a: number; b: number; a_name: string; b_name: string; stance: Stance }
+  | { kind: "fought"; a: EntityId; b: EntityId; cause: FightCause; hurt?: EntityId[]; killed?: EntityId; witnesses?: EntityId[]; x: number; y: number }
+  | { kind: "drove_off"; animal: EntityId; species: string; prey: EntityId; defenders: EntityId[]; wounded: boolean; x: number; y: number }
+  | { kind: "raided"; from: number; target: number; from_name: string; target_name: string; raiders: EntityId[]; store: EntityId }
+  | { kind: "war_began"; a: number; b: number; a_name: string; b_name: string; raids: number }
+  | { kind: "peace_made"; a: number; b: number; a_name: string; b_name: string }
   | { kind: "animals_arrived"; species: Species; count: number; x: number; y: number }
   | { kind: "settlement_founded"; settlement: number; name: string; x: number; y: number; residents: number; structures: number }
   | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string }

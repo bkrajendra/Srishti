@@ -220,6 +220,11 @@ pub struct SettlementSummary {
 pub struct StanceSummary {
     pub other: u32,
     pub stance: srishti_domain::Stance,
+    /// Raids sent against the other, ever, and whether the two are at war (M5f).
+    #[serde(default)]
+    pub raids: u32,
+    #[serde(default)]
+    pub at_war: bool,
 }
 
 /// Compact mobile-entity state for frames.

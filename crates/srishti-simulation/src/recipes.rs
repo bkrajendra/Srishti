@@ -29,6 +29,9 @@ pub struct StructureSpec {
     /// A home's own food store, for the household that sleeps there (M5b).
     #[serde(default)]
     pub pantry: u32,
+    /// A palisade: wolves do not go for anyone within this many tiles of it (M5f).
+    #[serde(default)]
+    pub guard: f32,
 }
 
 impl StructureSpec {

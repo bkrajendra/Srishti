@@ -230,4 +230,17 @@ describe("words (M5c part 2)", () => {
     const st: HistoryEvent = { seq: 2, tick: 2, kind: "stance_changed", a: 1, b: 2, a_name: "Kanpur", b_name: "Talgaon", stance: "allied" };
     expect(narrate(st, who)).toBe("Kanpur and Talgaon are now close allies");
   });
+
+  it("tells of fights, wolves driven off, raids and war (M5f)", () => {
+    const killed: HistoryEvent = { seq: 1, tick: 1, kind: "fought", a: 0, b: 1, cause: "grudge", hurt: [1], killed: 1, x: 0, y: 0 };
+    expect(narrate(killed, who)).toBe("Asha and Devan came to blows (bad blood between them), and Devan died of it");
+    const hurt: HistoryEvent = { seq: 2, tick: 2, kind: "fought", a: 2, b: 0, cause: "raid", hurt: [0], x: 0, y: 0 };
+    expect(narrate(hurt, who)).toBe("Mira and Asha came to blows (defending the store against raiders); Asha hurt");
+    const drove: HistoryEvent = { seq: 3, tick: 3, kind: "drove_off", animal: 9, species: "wolf", prey: 2, defenders: [0, 1], wounded: true, x: 0, y: 0 };
+    expect(narrate(drove, who)).toBe("Asha and Devan drove off a wolf going for Mira, wounding it");
+    const raid: HistoryEvent = { seq: 4, tick: 4, kind: "raided", from: 2, target: 1, from_name: "Talgaon", target_name: "Kanpur", raiders: [0, 1], store: 7 };
+    expect(narrate(raid, who)).toBe("2 from Talgaon set out to take food from Kanpur");
+    const war: HistoryEvent = { seq: 5, tick: 5, kind: "war_began", a: 1, b: 2, a_name: "Kanpur", b_name: "Talgaon", raids: 3 };
+    expect(narrate(war, who)).toBe("Kanpur and Talgaon are at war after 3 raids in a year");
+  });
 });

@@ -515,6 +515,7 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
     // (b3) Fields: pick the ripe ones, weed the rest, and plant one where people live.
     farm(c, site.is_some(), out);
     herd(c, site.is_some(), out);
+    palisade(c, site.is_some(), out);
 
     // (c) Keep a stone tool to hand once the craft is known.
     if c.inv.count(ResourceKind::StoneTool) == 0
@@ -796,6 +797,42 @@ fn herd(c: &Ctx, busy_site: bool, out: &mut Vec<(f32, Plan)>) {
         .to(spot)
         .recipe(&r.id);
     out.push(((0.2 + 0.3 * p.patience) * l, plan));
+}
+
+/// A palisade (M5f): once someone has thought of one, and wolves are about, a settlement
+/// with no wall yet builds one around its middle.
+fn palisade(c: &Ctx, busy_site: bool, out: &mut Vec<(f32, Plan)>) {
+    let Some(r) = c.book.get("palisade") else {
+        return;
+    };
+    if busy_site || c.knows(&r.id).is_none() || c.band < crate::rules::PALISADE_BAND {
+        return;
+    }
+    let wolves = c.index.animals.iter().any(|a| {
+        a.kind == srishti_domain::Species::Wolf
+            && a.pos.distance(c.anchor) <= crate::rules::PALISADE_WOLF_RANGE
+    });
+    let walled = c
+        .index
+        .structures
+        .iter()
+        .any(|s| s.kind == r.id && s.pos.distance(c.anchor) <= crate::rules::PALISADE_SPACING);
+    if !wolves || walled {
+        return;
+    }
+    // Its middle near the settlement's, on a spot clear of other buildings.
+    let n = c
+        .index
+        .structures
+        .iter()
+        .filter(|s| s.pos.distance(c.anchor) <= 20.0)
+        .count() as f32;
+    let (a, rad) = (n * 2.4 + 0.6, 3.0 + n * 0.2);
+    let spot = Position::new(c.anchor.x + a.cos() * rad, c.anchor.y + a.sin() * rad);
+    let plan = Plan::new(K::Build, "starting a palisade against the wolves")
+        .to(spot)
+        .recipe(&r.id);
+    out.push(((0.2 + 0.3 * c.personality.patience) * c.leisure, plan));
 }
 
 /// Pots (M5b): someone who can fire pots makes one for a store near home that has room for

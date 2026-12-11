@@ -207,7 +207,7 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
             ["Home", h.social?.home !== undefined ? `${controller.describe(h.social.home)}${homeIn(h.social.home, status)}` : "sleeps wherever night falls"],
             ...leads(id, status),
             ["Carrying", items.length ? items.join(", ") : "nothing"],
-            ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts${s.warnings ? `, ${s.warnings} warnings called` : ""}${s.told ? `, ${s.told} places passed on` : ""}${s.trades ? `, ${s.trades} trades (${s.food_by_trade ?? 0} food got by trading)` : ""}`],
+            ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts${s.warnings ? `, ${s.warnings} warnings called` : ""}${s.told ? `, ${s.told} places passed on` : ""}${s.trades ? `, ${s.trades} trades (${s.food_by_trade ?? 0} food got by trading)` : ""}${s.fights ? `, ${s.fights} fights` : ""}${s.defended ? `, ${s.defended} wolves faced` : ""}`],
             ["Knows of", knowsOf(h.social?.lore, who)],
             ["Says", someWords(h.social?.lexicon)],
             ...(() => {
@@ -221,6 +221,7 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
               const n = holdsTo(h.social?.norms);
               if (n) rows.push(["Holds that", n]);
               if (h.social?.bound_for) rows.push(["Heading to", "a new place with their faction"]);
+              if (h.social?.raid) rows.push(["Raiding", "another place's store"]);
               const g = h.social?.hosting;
               if (g && status.tick < g.until_tick) {
                 const what = g.kind === "mourning" ? `a mourning${g.for_whom !== undefined ? ` for ${who(g.for_whom)}` : ""}` : `a rite for ${g.belief ?? "the unseen"}`;

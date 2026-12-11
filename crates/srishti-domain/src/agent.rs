@@ -261,6 +261,8 @@ pub enum ActivityKind {
     Ritual,
     /// Sitting with someone who is ill (M5d).
     Care,
+    /// Running at a wolf that is going for someone, to drive it off (M5f).
+    Defend,
 }
 
 /// What the agent is doing now and why. `reason` is a short, human-readable explanation.
@@ -303,6 +305,11 @@ pub struct LifeStats {
     pub trades: u32,
     #[serde(default)]
     pub food_by_trade: u32,
+    /// Fights they were in, and wolves they helped drive off (M5f).
+    #[serde(default)]
+    pub fights: u32,
+    #[serde(default)]
+    pub defended: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -377,6 +384,8 @@ pub enum DeathCause {
     Predation,
     Hunted,
     Injury,
+    /// Killed by another person (M5f).
+    Violence,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

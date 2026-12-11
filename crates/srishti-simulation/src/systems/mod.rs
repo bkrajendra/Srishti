@@ -108,6 +108,22 @@ impl Plan {
     }
 }
 
+/// Finished palisades and how far each keeps wolves off (M5f).
+pub fn palisades(
+    index: &crate::components::Index,
+    book: &crate::recipes::Book,
+) -> Vec<(Position, f32)> {
+    index
+        .structures
+        .iter()
+        .filter(|s| s.complete)
+        .filter_map(|s| {
+            let guard = book.get(&s.kind)?.structure.as_ref()?.guard;
+            (guard > 0.0).then_some((s.pos, guard))
+        })
+        .collect()
+}
+
 /// End the current activity so the agent decides again next tick.
 pub fn finish(act: &mut Activity) {
     act.0.kind = ActivityKind::Idle;
@@ -131,6 +147,7 @@ pub fn chases(kind: ActivityKind) -> bool {
             | ActivityKind::Care
             | ActivityKind::Follow
             | ActivityKind::Tame
+            | ActivityKind::Defend
     )
 }
 

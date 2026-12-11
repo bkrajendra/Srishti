@@ -1100,6 +1100,8 @@ fn a_pen_keeps_tame_animals_that_breed_there() {
             if let Some(a) = &e.animal
                 && a.tame.is_some_and(|t| t.pen == Some(pen))
                 && a.activity.kind == srishti_domain::ActivityKind::Idle
+                // One that has just run from a wolf wandering in goes back next.
+                && a.activity.reason != "startled"
             {
                 assert!(e.position.distance(spot) <= 3.5, "{} strayed", e.id);
             }
@@ -2397,4 +2399,377 @@ fn a_leader_whose_people_stop_trusting_them_loses_office() {
         });
     }
     assert_eq!(ended.as_deref(), Some("lost support"));
+}
+
+/// A wolf at its hungriest among six adults standing ten tiles from it and from each other,
+/// each alone as far as a wolf is concerned. Returns bites in the first three hours and
+/// how many times the wolf was driven off (M5f).
+fn wolf_trial(seed: u64, defence: bool, palisade: Option<bool>) -> Option<(u32, u32)> {
+    let cfg = WorldConfig {
+        speech: false,
+        defence,
+        ..valley(seed, 1440)
+    };
+    let mut sim = Simulation::create("w", cfg).unwrap();
+    sim.step(720);
+    let mut snap = sim.snapshot().unwrap();
+    let (wolf, at) = snap.entities.iter().find_map(|e| match e.body {
+        srishti_domain::Body::Animal {
+            species: Species::Wolf,
+            ..
+        } => Some((e.id, e.position)),
+        _ => None,
+    })?;
+    let now = snap.tick as i64;
+    let people: Vec<EntityId> = snap
+        .entities
+        .iter()
+        .filter(|e| {
+            e.human.is_some()
+                && matches!(e.body, srishti_domain::Body::Human { birth_tick, .. }
+                    if (now - birth_tick) as f32 / (1440.0 * 365.0) >= crate::rules::ADULT_AGE)
+        })
+        .map(|e| e.id)
+        .take(6)
+        .collect();
+    // With `palisade` set, they stand six tiles round a spot fourteen tiles from the wolf,
+    // walled (Some(true)) or not (Some(false)); otherwise ten tiles round the wolf.
+    let (centre, radius) = match palisade {
+        None => (at, 10.0),
+        Some(_) => {
+            let c = (0..36)
+                .map(|d| {
+                    let a = (d as f32 * 10.0).to_radians();
+                    Position::new(at.x + a.cos() * 14.0, at.y + a.sin() * 14.0)
+                })
+                .find(|c| {
+                    (0..12).all(|k| {
+                        let a = (k as f32 * 30.0).to_radians();
+                        snap.terrain
+                            .walkable(c.x + a.cos() * 6.0, c.y + a.sin() * 6.0)
+                    })
+                })?;
+            (c, 6.0)
+        }
+    };
+    let mut placed: Vec<Position> = Vec::new();
+    for d in 0..360 {
+        let a = (d as f32).to_radians();
+        let p = Position::new(centre.x + a.cos() * radius, centre.y + a.sin() * radius);
+        if placed.len() < people.len()
+            && snap.terrain.walkable(p.x, p.y)
+            && placed.iter().all(|q| q.distance(p) > radius * 0.6)
+        {
+            placed.push(p);
+        }
+    }
+    if people.len() < 6 || placed.len() < people.len() {
+        return None;
+    }
+    snap.entities.retain(|e| match &e.body {
+        srishti_domain::Body::Human { .. } => people.contains(&e.id),
+        srishti_domain::Body::Animal { .. } => e.id == wolf,
+        _ => true,
+    });
+    for e in &mut snap.entities {
+        if let Some(i) = people.iter().position(|p| *p == e.id) {
+            e.position = placed[i];
+            let h = e.human.as_mut().unwrap();
+            h.vitals.health = 1.0;
+            h.needs = Default::default();
+            h.activity = Default::default();
+            // No quarrels to blur the count: every bite is the wolf's.
+            h.personality.aggression = 0.0;
+            h.emotions.anger = 0.0;
+        }
+        if e.id == wolf {
+            let a = e.animal.as_mut().unwrap();
+            a.needs.hunger = 0.99;
+            a.needs.thirst = 0.0;
+            a.needs.fatigue = 0.0;
+            a.activity = Default::default();
+        }
+    }
+    if palisade == Some(true) {
+        let id = EntityId(snap.next_entity_id);
+        snap.next_entity_id += 1;
+        snap.entities.push(built(id, centre, "palisade"));
+    }
+    snap.entities.sort_by_key(|e| e.id);
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut health: Vec<f32> = vec![1.0; people.len()];
+    let (mut bites, mut drove) = (0, 0);
+    for _ in 0..day(&sim) / 8 {
+        sim.step(1);
+        drove += sim
+            .drain_events()
+            .iter()
+            .filter(|e| matches!(e.kind, EventKind::DroveOff { .. }))
+            .count() as u32;
+        for (i, p) in people.iter().enumerate() {
+            let now = sim
+                .entity(*p)
+                .and_then(|e| e.human)
+                .map_or(0.0, |h| h.vitals.health);
+            // Round a palisade's spot, only bites within its reach count.
+            let inside = palisade.is_none()
+                || sim
+                    .entity(*p)
+                    .is_some_and(|e| e.position.distance(centre) <= 12.0);
+            if health[i] - now >= 0.2 && inside {
+                bites += 1;
+            }
+            health[i] = now;
+        }
+    }
+    Some((bites, drove))
+}
+
+#[test]
+fn people_run_to_drive_off_a_wolf_going_for_one_of_them() {
+    let (mut with, mut without, mut drove, mut runs) = (0, 0, 0, 0);
+    for seed in 1..=40 {
+        if let (Some(a), Some(b)) = (wolf_trial(seed, true, None), wolf_trial(seed, false, None)) {
+            with += a.0;
+            drove += a.1;
+            without += b.0;
+            assert_eq!(b.1, 0, "nobody is driven off without defence");
+            runs += 1;
+        }
+    }
+    assert!(runs >= 15, "only {runs} seeds with a wolf");
+    assert!(drove > 0, "no wolf was driven off over {runs} seeds");
+    assert!(
+        with * 2 < without,
+        "bites with defence {with}, without {without} over {runs} seeds"
+    );
+}
+
+#[test]
+fn a_wolf_does_not_go_for_anyone_behind_a_palisade() {
+    let (mut walled, mut open, mut runs) = (0, 0, 0);
+    for seed in 1..=40 {
+        if let (Some(a), Some(b)) = (
+            wolf_trial(seed, false, Some(true)),
+            wolf_trial(seed, false, Some(false)),
+        ) {
+            walled += a.0;
+            open += b.0;
+            runs += 1;
+        }
+    }
+    assert!(runs >= 15, "only {runs} seeds with a wolf");
+    assert!(open > 0, "the open trials had no bites to compare with");
+    assert_eq!(walled, 0, "bites behind a palisade over {runs} seeds");
+}
+
+#[test]
+fn bad_blood_comes_to_blows_and_leaves_both_trusting_less() {
+    let mut sim = Simulation::create("w", valley(42, 96)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let now = snap.tick as i64;
+    let pair: Vec<(EntityId, Position)> = snap
+        .entities
+        .iter()
+        .filter(|e| {
+            matches!(e.body, srishti_domain::Body::Human { birth_tick, .. }
+                if (now - birth_tick) as f32 / (96.0 * 365.0) >= crate::rules::ADULT_AGE)
+        })
+        .map(|e| (e.id, e.position))
+        .take(2)
+        .collect();
+    let (a, b) = (pair[0].0, pair[1].0);
+    snap.entities.retain(|e| {
+        e.id == a || e.id == b || !matches!(e.body, srishti_domain::Body::Human { .. })
+    });
+    let tick = snap.tick;
+    for e in &mut snap.entities {
+        let other = if e.id == a { b } else { a };
+        if let Some(h) = e.human.as_mut() {
+            e.position = pair[0].1;
+            h.personality.aggression = 1.0;
+            h.personality.sociability = 1.0;
+            h.emotions.anger = 1.0;
+            h.needs.social = 1.0;
+            let t = h
+                .relations
+                .ties
+                .entry(other)
+                .or_insert_with(|| srishti_domain::Tie::new(tick));
+            t.trust = 0.05;
+            t.affinity = -0.3;
+            t.interactions = 10;
+        }
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut fights = Vec::new();
+    let trust = |sim: &mut Simulation| {
+        sim.entity(a)
+            .and_then(|e| e.human)
+            .and_then(|h| h.relations.ties.get(&b).map(|t| t.trust))
+    };
+    let mut before = None;
+    for _ in 0..40 * day(&sim) {
+        let t = trust(&mut sim);
+        sim.step(1);
+        fights.extend(sim.drain_events().into_iter().filter_map(|e| match e.kind {
+            EventKind::Fought { cause, .. } => Some(cause),
+            _ => None,
+        }));
+        if !fights.is_empty() {
+            before = t;
+            break;
+        }
+    }
+    assert!(!fights.is_empty(), "no fight in forty days");
+    assert!(
+        fights.iter().all(|f| matches!(
+            f,
+            srishti_domain::FightCause::Grudge | srishti_domain::FightCause::Quarrel
+        )),
+        "{fights:?}"
+    );
+    // Both are alive unless the fight killed one; the survivor trusts the other less.
+    if let (Some(before), Some(after)) = (before, trust(&mut sim)) {
+        assert!(after < before, "trust {before} -> {after}");
+        let h = sim.entity(a).and_then(|e| e.human).unwrap();
+        assert!(h.life.stats.fights > 0);
+        assert!(
+            h.memory
+                .iter()
+                .any(|m| m.kind == srishti_domain::MemoryKind::Fought && m.about == Some(b))
+        );
+    }
+}
+
+#[test]
+fn a_hungry_place_raids_a_hostile_neighbour_whose_people_stand_against_it() {
+    let (mut sim, place, adults) = settled(3).expect("a settlement within 400 days");
+    let mut snap = sim.snapshot().unwrap();
+    let old = snap
+        .settlements
+        .iter()
+        .find(|s| s.id == place)
+        .unwrap()
+        .clone();
+    // Half the adults go to a new cluster of homes 40 tiles away.
+    let (_, raiders) = adults.split_at(adults.len() / 2);
+    let raiders: Vec<EntityId> = raiders.to_vec();
+    let spot = (0..720)
+        .map(|d| {
+            let a = (d as f32 * 0.5).to_radians();
+            Position::new(old.center.x + a.cos() * 40.0, old.center.y + a.sin() * 40.0)
+        })
+        .find(|p| {
+            (0..3).all(|i| {
+                let q = Position::new(p.x + i as f32 * 3.0, p.y);
+                snap.terrain.walkable(q.x, q.y)
+            })
+        })
+        .expect("room for a second place");
+    let mut homes = Vec::new();
+    for i in 0..3 {
+        let id = EntityId(snap.next_entity_id);
+        snap.next_entity_id += 1;
+        snap.entities.push(built(
+            id,
+            Position::new(spot.x + i as f32 * 3.0, spot.y),
+            "lean_to",
+        ));
+        homes.push(id);
+    }
+    // The old place's fullest store is full; the new place has nothing.
+    let store = old
+        .structures
+        .iter()
+        .copied()
+        .find(|s| {
+            snap.entities.iter().any(|e| {
+                e.id == *s
+                    && matches!(&e.body, srishti_domain::Body::Structure(st) if st.store_capacity > 0)
+            })
+        })
+        .expect("a store in the old place");
+    for e in &mut snap.entities {
+        if let srishti_domain::Body::Structure(st) = &mut e.body {
+            if e.id == store {
+                st.store_capacity = st.store_capacity.max(30);
+                st.stock.insert(ResourceKind::Berries, 30);
+            }
+            if homes.contains(&e.id) {
+                st.stock.clear();
+            }
+        }
+        if let Some(i) = raiders.iter().position(|r| *r == e.id) {
+            let h = e.human.as_mut().unwrap();
+            let home = homes[i % homes.len()];
+            h.social.home = Some(home);
+            h.personality.aggression = 0.9;
+            h.inventory = Default::default();
+            e.position = Position::new(spot.x + (i % 3) as f32 * 3.0, spot.y + 1.0);
+        }
+    }
+    let mut new = old.clone();
+    new.id = snap.settlements.iter().map(|s| s.id).max().unwrap() + 1;
+    new.name = "Newplace".into();
+    new.center = spot;
+    new.structures = homes.clone();
+    new.residents = raiders.clone();
+    new.office = None;
+    new.factions.clear();
+    let hostile = |other: u32| srishti_domain::Relation {
+        other,
+        trust: 0.05,
+        trades: 0,
+        marriages: 0,
+        stance: srishti_domain::Stance::Hostile,
+        raids: 0,
+        raid_ticks: Vec::new(),
+        loot: 0,
+        at_war: false,
+    };
+    new.relations = vec![hostile(place)];
+    for s in &mut snap.settlements {
+        if s.id == place {
+            s.residents.retain(|r| !raiders.contains(r));
+            s.relations = vec![hostile(new.id)];
+        }
+    }
+    let new_id = new.id;
+    snap.settlements.push(new);
+    set_trust(&mut snap, &adults, &raiders, 0.8, 0.05);
+    snap.entities.sort_by_key(|e| e.id);
+    let mut sim = Simulation::restore(snap).unwrap();
+    let (mut raid, mut fights) = (None, 0);
+    for _ in 0..6 {
+        sim.step(day(&sim));
+        for e in sim.drain_events() {
+            match e.kind {
+                EventKind::Raided {
+                    from,
+                    target,
+                    raiders: r,
+                    store: s,
+                    ..
+                } if raid.is_none() => raid = Some((from, target, r, s)),
+                EventKind::Fought {
+                    cause: srishti_domain::FightCause::Raid,
+                    ..
+                } => fights += 1,
+                _ => {}
+            }
+        }
+    }
+    let (from, target, party, s) = raid.expect("the hungry place raided");
+    assert_eq!((from, target, s), (new_id, place, store));
+    assert!(party.len() >= 2 && party.iter().all(|p| raiders.contains(p)));
+    let rel = sim
+        .settlements()
+        .iter()
+        .find(|s| s.id == new_id)
+        .and_then(|s| s.relations.iter().find(|r| r.other == place).cloned())
+        .unwrap();
+    assert!(rel.raids >= 1);
+    assert!(rel.loot > 0, "the raiders carried nothing off");
+    assert!(fights > 0, "nobody stood against the raiders");
 }

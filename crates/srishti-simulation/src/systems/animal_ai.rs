@@ -14,6 +14,7 @@ pub fn decide(
     terrain: Res<Terrain>,
     nav: Res<Nav>,
     index: Res<Index>,
+    recipes: Res<Recipes>,
     mut rng: ResMut<SimRng>,
     mut q: Query<
         (
@@ -33,6 +34,7 @@ pub fn decide(
     let tick = clock.tick;
     let limit = u64::from(clock.minutes(super::human_ai::MAX_ACTIVITY_MINUTES));
     let day = clock.is_daylight();
+    let walled = super::palisades(&index, &recipes.0);
     for e in sorted(q.iter().map(|r| (r.0, r.1))) {
         let Ok((_, me, pos, animal, needs, mother, tame, mut act, mut loco)) = q.get_mut(e) else {
             continue;
@@ -91,7 +93,10 @@ pub fn decide(
                 continue;
             }
         } else if act.0.kind == K::Idle && act.0.timer > 0 {
-            if n.thirst < 0.6 && n.hunger < 0.6 {
+            // A wolf that has just missed or been driven off rests before trying again,
+            // however hungry (M5f; before, it pounced again at once).
+            let resting = s.is_predator() && act.0.reason == WOLF_RESTS;
+            if (n.thirst < 0.6 && n.hunger < 0.6) || (resting && n.thirst < 0.85) {
                 continue;
             }
         } else if !is_free(&act) && tick < act.0.since_tick + limit {
@@ -117,6 +122,7 @@ pub fn decide(
                             index
                                 .nearest_human(pos, 12.0, |h| {
                                     index.humans_within(h.pos, 4.0).count() == 1
+                                        && !walled.iter().any(|(g, r)| g.distance(h.pos) <= *r)
                                 })
                                 .map(|h| (h.id, h.pos))
                         })

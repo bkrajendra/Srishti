@@ -303,6 +303,7 @@ impl Simulation {
         world.insert_resource(Ponder::default());
         world.insert_resource(Settlements(extras.settlements));
         world.insert_resource(Trade(extras.economy));
+        world.insert_resource(WolfAttacks::default());
         for record in entities {
             spawn_record(&mut world, record)?;
         }

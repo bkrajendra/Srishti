@@ -32,6 +32,7 @@ fn main() {
         let (mut formed, mut rites, mut mournings, mut came, mut cared, mut breaches) =
             (0u32, 0u32, 0u32, 0usize, 0u32, 0u32);
         let mut swaps = 0u32;
+        let (mut fights, mut killings, mut drove, mut raids) = (0u32, 0u32, 0u32, 0u32);
         let mut goods: std::collections::BTreeMap<String, u32> = Default::default();
         for e in &events {
             match &e.kind {
@@ -66,6 +67,18 @@ fn main() {
                     ..
                 } => made.push(format!("{a_name}-{b_name} {stance:?}")),
                 EventKind::NormBroken { .. } => breaches += 1,
+                EventKind::Fought { killed, .. } => {
+                    fights += 1;
+                    killings += u32::from(killed.is_some());
+                }
+                EventKind::DroveOff { .. } => drove += 1,
+                EventKind::Raided { .. } => raids += 1,
+                EventKind::WarBegan { a_name, b_name, .. } => {
+                    made.push(format!("war {a_name}-{b_name}"))
+                }
+                EventKind::PeaceMade { a_name, b_name, .. } => {
+                    made.push(format!("peace {a_name}-{b_name}"))
+                }
                 EventKind::StructureRuined { .. } => ruined += 1,
                 EventKind::RuinCleared { .. } => cleared += 1,
                 EventKind::Stole { noticed_by, .. } => {
@@ -158,7 +171,7 @@ fn main() {
             c.animals
         );
         println!(
-            "          knowledge {:?} taught {taught} | buildings {:?} sites {} store {} harvested {harvested} slaughtered {slaughtered} | ruins {} ruined {ruined} cleared {cleared} thefts {thefts} seen {seen} | roles {:?}",
+            "          knowledge {:?} taught {taught} | buildings {:?} sites {} store {} harvested {harvested} slaughtered {slaughtered} | ruins {} ruined {ruined} cleared {cleared} thefts {thefts} seen {seen} | fights {fights} killings {killings} wolves driven off {drove} raids {raids} | roles {:?}",
             c.knowledge, c.structures, c.sites, c.stored_food, c.ruins, c.roles
         );
         {
@@ -299,8 +312,15 @@ fn main() {
                     s.relations
                         .iter()
                         .map(|r| format!(
-                            "{}:{:?} {:.2} t{} m{}",
-                            r.other, r.stance, r.trust, r.trades, r.marriages
+                            "{}:{:?} {:.2} t{} m{} raids {} loot {}{}",
+                            r.other,
+                            r.stance,
+                            r.trust,
+                            r.trades,
+                            r.marriages,
+                            r.raids,
+                            r.loot,
+                            if r.at_war { " WAR" } else { "" }
                         ))
                         .collect::<Vec<_>>()
                 )

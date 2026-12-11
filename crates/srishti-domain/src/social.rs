@@ -38,6 +38,35 @@ pub enum MemoryKind {
     Robbed,
     /// They took part in a mourning or a rite (M5d).
     Gathered,
+    /// They came to blows with someone (M5f).
+    Fought,
+    /// They saw someone killed (M5f).
+    SawKilling,
+    /// They helped drive off a wolf, or were saved from one (M5f).
+    DroveOff,
+}
+
+/// Why two people came to blows (M5f).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FightCause {
+    /// A quarrel that went too far.
+    Quarrel,
+    /// Bad blood: one no longer trusts the other at all.
+    Grudge,
+    /// Caught taking food from a home.
+    Theft,
+    /// Defending a store against raiders from another place.
+    Raid,
+}
+
+/// A raid someone has joined: take food from another place's store (M5f).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Raid {
+    pub settlement: u32,
+    pub store: crate::entity::EntityId,
+    pub pos: crate::entity::Position,
+    pub until_tick: u64,
 }
 
 /// Medium-term aim that biases routine choices (spec 7.5).
@@ -163,6 +192,9 @@ pub struct SocialState {
     /// Where they are heading to start a new place with their faction (M5f).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bound_for: Option<crate::entity::Position>,
+    /// A raid they have joined (M5f).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raid: Option<Raid>,
     /// How readily they think each good can be passed on to someone else, 0..1 (M5e).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub saleability: BTreeMap<crate::entity::ResourceKind, f32>,

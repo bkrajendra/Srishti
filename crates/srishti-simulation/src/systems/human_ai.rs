@@ -70,8 +70,24 @@ pub fn decide(
     settlements: Res<Settlements>,
     mut rng: ResMut<SimRng>,
     mut q: Query<Me, Without<Dead>>,
+    beasts: Query<(&Id, &Pos, &Animal, &Activity), (Without<Dead>, Without<Human>)>,
 ) {
     let tick = clock.tick;
+    // Wolves going for a person: (wolf, where it is, its prey) (M5f).
+    let mut attacks: Vec<(EntityId, Position, EntityId)> = if config.0.defence {
+        beasts
+            .iter()
+            .filter(|(_, _, a, act)| a.species.is_predator() && act.0.kind == K::Hunt)
+            .filter_map(|(id, pos, _, act)| {
+                let prey = act.0.target.filter(|t| index.human(*t).is_some())?;
+                Some((id.0, pos.0, prey))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    attacks.sort_unstable_by_key(|a| a.0);
+    let walls = super::palisades(&index, &recipes.0);
     let warn_ttl = u64::from(clock.minutes(DANGER_TTL_MINUTES));
     let mut peers: Vec<Peer> = q
         .iter()
@@ -154,6 +170,13 @@ pub fn decide(
             || warning
                 .is_some_and(|w| w.heard_from.is_some() && w.pos.distance(pos) <= WARNED_FLEE))
             && act.kind != K::Flee;
+        // Someone nearby being gone for by a wolf: an adult stops what they are doing (M5f).
+        let alarm = age >= ADULT_AGE
+            && act.kind != K::Defend
+            && attacks.iter().any(|(_, _, prey)| {
+                *prey != id && peer(*prey).is_some_and(|v| v.pos.distance(pos) <= DEFEND_SIGHT)
+            });
+        let danger = danger || alarm;
         if act.kind == K::Sleep {
             let wake = n.thirst > 0.85
                 || n.hunger > 0.9
@@ -206,8 +229,10 @@ pub fn decide(
             }
         };
 
-        // Safety.
-        if n.safety > 0.3
+        // Safety. Inside a palisade there is no need to run (M5f).
+        let walled = walls.iter().any(|(g, r)| g.distance(pos) <= *r);
+        if !walled
+            && n.safety > 0.3
             && let Some(wolf) =
                 index.nearest_animal(pos, HUMAN_PERCEPTION, |a| a.kind.is_predator())
         {
@@ -248,7 +273,8 @@ pub fn decide(
                     &mut rng,
                 );
             }
-        } else if let Some(w) = warning
+        } else if !walled
+            && let Some(w) = warning
             && w.heard_from.is_some()
             && w.pos.distance(pos) <= WARNED_FLEE
         {
@@ -289,6 +315,40 @@ pub fn decide(
                     &mut rng,
                 );
             }
+        }
+
+        // Someone a wolf is going for: an adult close by may run at it to drive it off, all
+        // the more for their own family (M5f).
+        if age >= ADULT_AGE {
+            for (wolf, wpos, prey) in &attacks {
+                let Some(victim) = peer(*prey).filter(|v| v.id != id) else {
+                    continue;
+                };
+                if victim.pos.distance(pos) > DEFEND_SIGHT || !nav.0.reachable(pos, *wpos) {
+                    continue;
+                }
+                let family = rel.partner == Some(*prey)
+                    || rel.children.contains(prey)
+                    || rel.mother == Some(*prey)
+                    || rel.father == Some(*prey);
+                let score = 0.5 + 0.8 * p.courage + if family { 0.4 } else { 0.0 };
+                consider(
+                    score,
+                    Plan::new(K::Defend, "running to drive off a wolf").at(*wolf, *wpos),
+                    &mut rng,
+                );
+            }
+        }
+        // A raid they joined: go and take food from the other place's store (M5f).
+        if let Some(raid) = me.social.0.raid.as_ref().filter(|r| tick < r.until_tick)
+            && age >= ADULT_AGE
+            && nav.0.reachable(pos, raid.pos)
+        {
+            consider(
+                RAID_PULL * leisure.max(0.6),
+                Plan::new(K::Fetch, "raiding another place's store").at(raid.store, raid.pos),
+                &mut rng,
+            );
         }
 
         // Water. With none in sight, search for it.
@@ -587,11 +647,14 @@ pub fn decide(
                 .find(|s| s.id == h && s.shelters() && s.pos.distance(pos) <= 40.0)
                 .filter(|s| nav.0.reachable(pos, s.pos))
         });
+        // Someone moving to a new place does not go back to sleep in the old one (M5f).
+        let bound = me.social.0.bound_for;
         let shelter = home
             .or_else(|| {
                 index.structure_near(pos, 15.0, |s| s.shelters() && nav.0.reachable(pos, s.pos))
             })
-            .map(|s| s.pos);
+            .map(|s| s.pos)
+            .filter(|s| bound.is_none_or(|b| s.distance(b) <= NEW_PLACE_RADIUS));
         if !clock.is_daylight() && n.fatigue > 0.25 {
             let plan = match shelter {
                 Some(s) if s.distance(pos) > 1.5 => {
@@ -856,7 +919,10 @@ pub fn decide(
                 personality: p,
                 capacity,
                 leisure,
-                anchor: centre,
+                // Those starting a new place build there.
+                anchor: bound
+                    .filter(|b| b.distance(pos) <= NEW_PLACE_RADIUS)
+                    .unwrap_or(centre),
                 band: index.humans_within(pos, 35.0).count().max(1),
                 goal,
             };

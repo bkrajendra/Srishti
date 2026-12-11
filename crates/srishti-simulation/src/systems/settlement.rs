@@ -124,7 +124,12 @@ pub fn stocktake(
                     .filter(|r| r.1.distance(pos.0) <= ROOF)
                     .min_by(|a, b| a.1.distance(pos.0).total_cmp(&b.1.distance(pos.0)))
             })
-            .flatten();
+            .flatten()
+            // Someone on their way to a new place does not settle back in the old one (M5f).
+            .filter(|r| {
+                s.bound_for
+                    .is_none_or(|b| r.1.distance(b) <= crate::rules::NEW_PLACE_RADIUS)
+            });
         match under {
             Some(r) if s.home.is_none_or(|h| h == r.0) => {
                 s.home = Some(r.0);

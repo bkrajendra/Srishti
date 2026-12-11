@@ -379,6 +379,9 @@ pub const SPLIT_MAX_DISTANCE: f32 = 80.0;
 pub const SPLIT_MIN_BUSHES: usize = 3;
 /// Close enough to the new place to stop heading there; pull towards it on the way.
 pub const ARRIVED: f32 = 8.0;
+/// On the way, and once there until they have a home, they sleep and build only within this
+/// many tiles of the new place.
+pub const NEW_PLACE_RADIUS: f32 = 20.0;
 pub const MOVING_PULL: f32 = 0.6;
 /// Stances between settlements, from residents' mean trust in each other's people.
 pub const HOSTILE_TRUST: f32 = 0.2;
@@ -392,3 +395,61 @@ pub const ALLY_MARRIAGE_WEIGHT: u32 = 5;
 pub const STANCE_MARGIN: f32 = 0.05;
 /// Share of the gap to today's trust that a settlement's view of another closes each day.
 pub const RELATION_SMOOTHING: f32 = 0.1;
+
+// Fights, raids, war and defence (M5f part 2).
+/// A quarrel turns to blows with this chance times how far tension exceeds FIGHT_TENSION;
+/// twice as likely between people who no longer trust each other (below GRUDGE_TRUST).
+pub const FIGHT_CHANCE: f32 = 0.3;
+pub const FIGHT_TENSION: f32 = 0.5;
+pub const GRUDGE_TRUST: f32 = 0.1;
+/// A blow lands with this chance and hurts this much, scaled by the striker's strength;
+/// rarely it is a grave one.
+pub const BLOW_CHANCE: f64 = 0.5;
+pub const BLOW_HURT: f32 = 0.2;
+pub const GRAVE_BLOW_CHANCE: f64 = 0.04;
+pub const GRAVE_BLOW_HURT: f32 = 0.7;
+/// What a fight does to how the two feel about each other.
+pub const FIGHT_AFFINITY: f32 = 0.25;
+pub const FIGHT_TRUST: f32 = 0.2;
+/// Someone of the household who catches a thief confronts them when aggression plus half
+/// their anger reaches this.
+pub const CONFRONT: f32 = 0.6;
+/// Those within this range of a killing see it; they trust the killer this much less.
+pub const WITNESS_RANGE: f32 = 12.0;
+pub const KILLING_TRUST: f32 = 0.5;
+pub const KILLING_AFFINITY: f32 = 0.4;
+/// An adult this close to someone a wolf is going for may run to drive it off; a wolf with a
+/// person other than its prey this close gives up the attack.
+pub const DEFEND_SIGHT: f32 = 15.0;
+/// Why a wolf rests after a failed pounce; it does not try again until the rest is over.
+pub const WOLF_RESTS: &str = "the prey escaped";
+pub const DEFEND_REACH: f32 = 3.0;
+/// Someone running at a wolf makes it give up from this far.
+pub const CHARGE_REACH: f32 = 6.0;
+/// Chance per defender that a wolf driven off is wounded.
+pub const DEFEND_WOUND: f64 = 0.3;
+pub const DEFEND_WOUND_HURT: f32 = 0.35;
+/// Raids: a place whose stores hold less than RAID_SCARCITY food per resident sends up to
+/// RAID_PARTY of its boldest adults (aggression at least RAID_AGGRESSION) against a hostile
+/// neighbour with at least RAID_MIN_LOOT in a store, at most once per RAID_COOLDOWN_DAYS.
+pub const RAID_SCARCITY: f32 = 1.0;
+pub const RAID_PARTY: usize = 4;
+pub const RAID_AGGRESSION: f32 = 0.45;
+pub const RAID_MIN_LOOT: u32 = 6;
+pub const RAID_COOLDOWN_DAYS: u64 = 10;
+pub const RAID_DAYS: u64 = 2;
+pub const RAID_PULL: f32 = 0.95;
+/// Adults of the raided place this close to the store stand against the raiders.
+pub const RAID_GUARD: f32 = 12.0;
+/// A raid costs the raided this much trust in the raiders' place.
+pub const RAID_TRUST: f32 = 0.08;
+/// This many raids between two places in a year is war; a year without one is peace.
+pub const WAR_RAIDS: usize = 3;
+pub const WAR_QUIET_DAYS: u64 = 365;
+/// Ideas for a palisade come to a settled person who sees a wolf attack.
+pub const PALISADE_IDEA_CHANCE: f64 = 0.3;
+/// A settlement of at least this many builds a palisade when wolves come within
+/// PALISADE_WOLF_RANGE, unless one stands within PALISADE_SPACING of its middle.
+pub const PALISADE_BAND: usize = 6;
+pub const PALISADE_WOLF_RANGE: f32 = 40.0;
+pub const PALISADE_SPACING: f32 = 30.0;

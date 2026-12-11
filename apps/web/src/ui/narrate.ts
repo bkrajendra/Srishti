@@ -1,4 +1,4 @@
-import type { Belief, Cause, DeathCause, ResourceKind, Stance, GoalKind, HistoryEvent, Lore, MemoryItem, Norm, Role, Trigger } from "../net/protocol";
+import type { Belief, Cause, DeathCause, FightCause, ResourceKind, Stance, GoalKind, HistoryEvent, Lore, MemoryItem, Norm, Role, Trigger } from "../net/protocol";
 
 export const ROLE_NAMES: Record<Role, string> = {
   gatherer: "gatherer",
@@ -100,6 +100,12 @@ export function recall(m: MemoryItem, who: (id: number) => string): string {
       return `${a} taking food from their home`;
     case "gathered":
       return m.detail ? `a rite for ${m.detail}` : `mourning ${a}`;
+    case "fought":
+      return `coming to blows with ${a}`;
+    case "saw_killing":
+      return `seeing ${a} killed`;
+    case "drove_off":
+      return `driving off a wolf with ${a}`;
   }
 }
 
@@ -112,6 +118,7 @@ const RECIPES: Record<string, string> = {
   store_pit: "a storage pit",
   field: "a planted field",
   pen: "an animal pen",
+  palisade: "a palisade",
   cord: "cord",
   stone_axe: "a stone axe",
   digging_stick: "a digging stick",
@@ -132,6 +139,14 @@ const CAUSE: Record<DeathCause, string> = {
   predation: "killed by a wolf",
   hunted: "hunted",
   injury: "of injuries",
+  violence: "killed by another person",
+};
+
+const FIGHT_CAUSES: Record<FightCause, string> = {
+  quarrel: "a quarrel went too far",
+  grudge: "bad blood between them",
+  theft: "caught taking food",
+  raid: "defending the store against raiders",
 };
 
 /** One-line, human-readable description of a history event. `who` names an entity id. */
@@ -232,6 +247,20 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return `${who(e.head)} and ${e.members.length - 1} others left ${e.name} to start a new place: ${e.reason}`;
     case "stance_changed":
       return `${e.a_name} and ${e.b_name} ${STANCE_NAMES[e.stance]}`;
+    case "fought": {
+      const how = e.killed !== undefined
+        ? `, and ${who(e.killed)} died of it`
+        : (e.hurt?.length ?? 0) > 0 ? `; ${e.hurt!.map(who).join(" and ")} hurt` : "";
+      return `${who(e.a)} and ${who(e.b)} came to blows (${FIGHT_CAUSES[e.cause]})${how}`;
+    }
+    case "drove_off":
+      return `${e.defenders.map(who).join(" and ")} drove off a ${e.species} going for ${who(e.prey)}${e.wounded ? ", wounding it" : ""}`;
+    case "raided":
+      return `${e.raiders.length} from ${e.from_name} set out to take food from ${e.target_name}`;
+    case "war_began":
+      return `${e.a_name} and ${e.b_name} are at war after ${e.raids} raids in a year`;
+    case "peace_made":
+      return `A year without raids: ${e.a_name} and ${e.b_name} are at peace`;
     case "cared":
       return `${who(e.carer)} sat with ${who(e.patient)} through a sickness`;
     case "ruin_cleared":

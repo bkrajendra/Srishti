@@ -76,6 +76,18 @@ pub struct Relation {
     #[serde(default)]
     pub marriages: u32,
     pub stance: Stance,
+    /// Raids this place has sent against the other, ever, and when the recent ones were
+    /// (M5f).
+    #[serde(default)]
+    pub raids: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub raid_ticks: Vec<u64>,
+    /// Food its raiders have carried off from the other.
+    #[serde(default)]
+    pub loot: u32,
+    /// The two are at war: raids back and forth until a year passes without one.
+    #[serde(default)]
+    pub at_war: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

@@ -706,6 +706,8 @@ impl SimLoop {
                             .map(|r| srishti_protocol::StanceSummary {
                                 other: r.other,
                                 stance: r.stance,
+                                raids: r.raids,
+                                at_war: r.at_war,
                             })
                             .collect(),
                     })
