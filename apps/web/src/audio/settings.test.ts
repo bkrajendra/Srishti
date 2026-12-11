@@ -55,3 +55,29 @@ describe("playlist", () => {
     expect(parsePlaylist({ tracks: "x" }, "/")).toEqual([]);
   });
 });
+
+describe("alert settings", () => {
+  it("falls back field by field", async () => {
+    const { loadAlerts, DEFAULT_ALERTS } = await import("./settings");
+    const mem = (v: string) => ({ getItem: () => v, setItem: () => undefined });
+    expect(loadAlerts(mem("nonsense"))).toEqual(DEFAULT_ALERTS);
+    expect(loadAlerts(mem(JSON.stringify({ sounds: false, maxToasts: 7 })))).toEqual({ sounds: false, maxToasts: 3 });
+    expect(loadAlerts(mem(JSON.stringify({ maxToasts: 5 })))).toEqual({ sounds: true, maxToasts: 5 });
+  });
+});
+
+describe("SoundGate", () => {
+  it("applies cooldown, overlap and budget", async () => {
+    const { SoundGate } = await import("./settings");
+    const g = new SoundGate(4, 30_000);
+    const o = (priority: number, cooldownMs = 0) => ({ priority, cooldownMs, lengthMs: 1000 });
+    expect(g.admit("chronicle", 0, o(5, 6000))).toBe(true);
+    expect(g.admit("achievement", 500, o(5))).toBe(false); // overlaps, not more important
+    expect(g.admit("milestone", 600, o(1))).toBe(true); // cuts in
+    expect(g.admit("chronicle", 3000, o(5, 6000))).toBe(false); // cooldown
+    expect(g.admit("a", 7000, o(4))).toBe(true);
+    expect(g.admit("b", 9000, o(4))).toBe(true);
+    expect(g.admit("c", 11000, o(4))).toBe(false); // 4 in 30 s
+    expect(g.admit("d", 12000, o(1))).toBe(true); // milestones always get through
+  });
+});

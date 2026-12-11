@@ -1,7 +1,12 @@
-import type { EntityId, ServerMessage } from "../net/protocol";
+import { alertSounds } from "../audio/alerts";
+import type { EntityId, ServerMessage, WorldStatus } from "../net/protocol";
 import { WorldStream, streamUrl } from "../net/stream";
 import { useUi } from "../state/store";
+import { classifyEvent, clockAlerts, type Alert } from "../ui/alerts";
 import { isNotable, narrate } from "../ui/narrate";
+
+/** Toasts closer together than this are dropped (they stay in the Events feed), so fast worlds don't flicker. */
+const MIN_TOAST_GAP_MS = 600;
 import type { WorldScene } from "./scene";
 
 /**
@@ -23,6 +28,9 @@ export class WorldController {
   /** Mobile entities in the scene, to notice births and deaths between snapshots. */
   private movers = new Set<EntityId>();
   private resyncAt = 0;
+  /** Last status seen, to notice dawn, nightfall and a new season. Reset by each snapshot. */
+  private clock: WorldStatus | null = null;
+  private lastToastAt = 0;
 
   start(): void {
     this.stream.start();
@@ -63,6 +71,17 @@ export class WorldController {
     return this.names.get(id) ?? `#${id}`;
   }
 
+  /** Puts a notice on screen and plays its sound, keeping toasts from flooding at high speed. */
+  private announce(a: Alert): void {
+    const now = performance.now();
+    if (!a.banner) {
+      if (now - this.lastToastAt < MIN_TOAST_GAP_MS) return;
+      this.lastToastAt = now;
+    }
+    useUi.getState().pushAlert(a);
+    alertSounds.play(a.kind);
+  }
+
   private route(m: ServerMessage): void {
     const ui = useUi.getState();
     switch (m.type) {
@@ -83,6 +102,7 @@ export class WorldController {
         this.movers = new Set(m.entities.filter((e) => e.locomotion).map((e) => e.id));
         ui.setHumans(humans);
         ui.setStatus(m.status);
+        this.clock = m.status;
         this.scene?.applySnapshot(m);
         break;
       }
@@ -94,6 +114,8 @@ export class WorldController {
         this.scene?.applyFrame(m);
         break;
       case "status":
+        for (const a of clockAlerts(this.clock, m.status)) this.announce(a);
+        this.clock = m.status;
         ui.setStatus(m.status);
         this.scene?.applyStatus(m.status);
         break;
@@ -102,7 +124,12 @@ export class WorldController {
         if (e.kind === "born" && e.name) this.names.set(e.entity, e.name);
         // Buildings are static and not in frames: fetch a snapshot to show new or finished ones.
         if (e.kind === "structure_started" || e.kind === "structure_completed") this.requestResync();
-        if (isNotable(e)) ui.pushEvent(e, narrate(e, (id) => this.describe(id)));
+        if (isNotable(e)) {
+          const text = narrate(e, (id) => this.describe(id));
+          ui.pushEvent(e, text);
+          const alert = classifyEvent(e, text);
+          if (alert) this.announce(alert);
+        }
         break;
       }
       case "error":

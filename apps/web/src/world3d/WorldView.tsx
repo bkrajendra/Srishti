@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { fetchEntity } from "../net/api";
 import { useUi } from "../state/store";
 import { controller } from "./controller";
 import { WorldScene } from "./scene";
@@ -44,7 +46,18 @@ export function WorldView() {
     };
   }, []);
 
+  // Same query as the Inspector, so the health ring adds no extra requests.
+  const { data } = useQuery({
+    queryKey: ["entity", selected],
+    queryFn: () => fetchEntity(selected as number),
+    enabled: selected !== null,
+    refetchInterval: 1000,
+    retry: false,
+  });
+  const health = data && data.id === selected ? (data.human?.vitals.health ?? data.animal?.vitals.health ?? null) : null;
+
   useEffect(() => sceneRef.current?.setSelected(selected), [selected]);
+  useEffect(() => sceneRef.current?.setSelectedHealth(health), [health, selected]);
   useEffect(() => sceneRef.current?.setFollow(follow), [follow]);
 
   return <canvas ref={canvasRef} className="block h-full w-full" aria-label="Live 3D view of the world" />;
