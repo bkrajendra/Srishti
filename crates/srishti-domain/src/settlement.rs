@@ -51,6 +51,14 @@ pub struct Settlement {
     /// Tick a group last left to found a new place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_split_tick: Option<u64>,
+    /// How it is governed now, and everyone who has held its office, in order (M5g).
+    #[serde(default)]
+    pub form: GovernanceForm,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub past_leaders: Vec<EntityId>,
+    /// Elections in a row won by kin of the leader before.
+    #[serde(default)]
+    pub kin_streak: u32,
 }
 
 /// Residents bound by mutual trust (M5f): a connected group in which each tie is trusted both
@@ -120,6 +128,31 @@ pub struct Office {
     pub priority: Option<crate::social::GoalKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority_tick: Option<u64>,
+    /// Others who share the office when the place chose a council (M5g).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub council: Vec<EntityId>,
+    /// Who takes over if the leader dies (M5g): their own kin first, else whom they trust most.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heir: Option<EntityId>,
+    /// Passed down in the family and held for life (M5g).
+    #[serde(default)]
+    pub hereditary: bool,
+}
+
+/// How a settlement is governed (M5g). Never scripted: it follows from how votes and
+/// successions went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GovernanceForm {
+    /// Nobody holds office.
+    #[default]
+    None,
+    /// One leader, chosen by vote for a term.
+    Chief,
+    /// A few chosen together, when no one carried the vote.
+    Council,
+    /// A leader's family keeps the office, for life: a chief who rules as a king or queen.
+    Hereditary,
 }
 
 /// Votes one candidate received.

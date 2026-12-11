@@ -192,6 +192,7 @@ export interface SocialState {
 }
 
 export type Cause = "drought" | "sickness" | "death" | "predator";
+export type GovernanceForm = "none" | "chief" | "council" | "hereditary";
 export type FightCause = "quarrel" | "grudge" | "theft" | "raid";
 export type Norm = "share_with_kin" | "leave_others_stores";
 export type RitualKind = "mourning" | "rite";
@@ -503,6 +504,10 @@ export interface SettlementSummary {
   factions?: number[];
   /** How it stands with each other settlement (M5f). */
   relations?: { other: number; stance: Stance; raids?: number; at_war?: boolean }[];
+  /** How it is governed, who shares the office and who would follow the leader (M5g). */
+  form?: GovernanceForm;
+  council?: EntityId[];
+  heir?: EntityId;
 }
 
 export type Stance = "hostile" | "wary" | "neutral" | "friendly" | "allied";
@@ -605,6 +610,8 @@ export type EventKind =
   | { kind: "fought"; a: EntityId; b: EntityId; cause: FightCause; hurt?: EntityId[]; killed?: EntityId; witnesses?: EntityId[]; x: number; y: number }
   | { kind: "drove_off"; animal: EntityId; species: string; prey: EntityId; defenders: EntityId[]; wounded: boolean; x: number; y: number }
   | { kind: "raided"; from: number; target: number; from_name: string; target_name: string; raiders: EntityId[]; store: EntityId }
+  | { kind: "succeeded"; settlement: number; name: string; from: EntityId; to: EntityId; reason: string }
+  | { kind: "governance_changed"; settlement: number; name: string; form: GovernanceForm; reason: string }
   | { kind: "war_began"; a: number; b: number; a_name: string; b_name: string; raids: number }
   | { kind: "peace_made"; a: number; b: number; a_name: string; b_name: string }
   | { kind: "animals_arrived"; species: Species; count: number; x: number; y: number }

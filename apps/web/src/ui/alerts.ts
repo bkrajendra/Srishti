@@ -46,6 +46,8 @@ export function subjectOf(e: HistoryEvent): EntityId | undefined {
       return e.thief;
     case "fought":
       return e.killed ?? e.a;
+    case "succeeded":
+      return e.to;
     case "drove_off":
       return e.prey;
     case "raided":
@@ -76,6 +78,8 @@ function milestoneTitle(e: HistoryEvent): string | undefined {
       return e.stance === "allied" ? "An alliance" : undefined;
     case "war_began":
       return "War";
+    case "governance_changed":
+      return e.form === "hereditary" ? "A ruling family" : e.form === "council" ? "A council" : undefined;
     case "peace_made":
       return "Peace";
     default:

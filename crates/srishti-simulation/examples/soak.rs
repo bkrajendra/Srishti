@@ -73,6 +73,10 @@ fn main() {
                 }
                 EventKind::DroveOff { .. } => drove += 1,
                 EventKind::Raided { .. } => raids += 1,
+                EventKind::Succeeded { name, .. } => made.push(format!("{name}: heir took over")),
+                EventKind::GovernanceChanged { name, form, .. } => {
+                    made.push(format!("{name} form {form:?}"))
+                }
                 EventKind::WarBegan { a_name, b_name, .. } => {
                     made.push(format!("war {a_name}-{b_name}"))
                 }
@@ -294,10 +298,11 @@ fn main() {
             .filter(|s| s.active())
             .map(|s| {
                 format!(
-                    "{} {}p {}b pressure {:.2} {}",
+                    "{} {}p {}b {:?} pressure {:.2} {}",
                     s.name,
                     s.residents.len(),
                     s.structures.len(),
+                    s.form,
                     s.pressure,
                     s.office.as_ref().map_or("no leader".into(), |o| format!(
                         "led by {} (acceptance {:.2}, {:?})",

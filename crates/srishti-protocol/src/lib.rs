@@ -214,6 +214,13 @@ pub struct SettlementSummary {
     /// How it stands with each other settlement (M5f).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub relations: Vec<StanceSummary>,
+    /// How it is governed, who shares the office, who would follow the leader (M5g).
+    #[serde(default)]
+    pub form: srishti_domain::GovernanceForm,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub council: Vec<srishti_domain::EntityId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heir: Option<srishti_domain::EntityId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

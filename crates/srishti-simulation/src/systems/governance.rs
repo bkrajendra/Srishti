@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy_ecs::prelude::*;
 use srishti_domain::{
-    EntityId, EventKind, GovernanceConfig, MemoryKind, Office, Position, Settlement,
-    SettlementBrief, StructureState, Tally,
+    EntityId, EventKind, GovernanceConfig, GovernanceForm, MemoryKind, Office, Position,
+    Settlement, SettlementBrief, StructureState, Tally,
 };
 
 use crate::components::*;
@@ -29,6 +29,14 @@ const SITE_MARGIN: f32 = 8.0;
 const AWAY_GRACE_DAYS: u16 = 10;
 /// Residents younger than this are not counted as able to learn a craft.
 const LEARNING_AGE: f32 = 10.0;
+/// With at least COUNCIL_VOTERS voting, when no candidate wins half the votes and another
+/// has a quarter or more, those with a quarter or more share the office as a council (M5g).
+const COUNCIL_VOTERS: u32 = 4;
+const COUNCIL_SHARE: f32 = 0.5;
+const COUNCIL_SEAT: f32 = 0.25;
+/// Elections in a row won by kin of the leader before, after which the office stays in the
+/// family for life (M5g).
+const HEREDITARY_STREAK: u32 = 2;
 
 /// What a settlement's governance needs to know about one living person.
 pub struct PersonView {
@@ -39,6 +47,8 @@ pub struct PersonView {
     pub knows: BTreeSet<String>,
     /// (trust, affinity) towards others.
     pub ties: BTreeMap<EntityId, (f32, f32)>,
+    /// Parents, partner and children.
+    pub kin: BTreeSet<EntityId>,
 }
 
 impl PersonView {
@@ -81,6 +91,14 @@ impl PersonView {
                 .iter()
                 .map(|(o, t)| (*o, (t.trust, t.affinity)))
                 .collect(),
+            kin: {
+                let r = &relations.0;
+                [r.mother, r.father, r.partner]
+                    .into_iter()
+                    .flatten()
+                    .chain(r.children.iter().copied())
+                    .collect()
+            },
         }
     }
 
@@ -298,14 +316,61 @@ pub fn govern(
                 (u32::from(o.low_days) > g.acceptance_grace_days).then_some("lost support")
             };
             if let Some(reason) = reason {
-                s.office = None;
+                let old = s.office.take().expect("office");
                 s.last_change_tick = Some(tick);
                 ended(&mut log, tick, s, leader, reason);
+                if reason == "lost support" && old.hereditary {
+                    s.kin_streak = 0;
+                }
+                // A leader who dies is followed by their heir, if the heir lives here.
+                let heir = old.heir.filter(|h| {
+                    reason == "died"
+                        && s.residents.contains(h)
+                        && views.get(h).is_some_and(|p| p.age >= ADULT_AGE)
+                });
+                if let Some(h) = heir {
+                    s.office = Some(Office {
+                        leader: h,
+                        since_tick: tick,
+                        term_ends_tick: old.term_ends_tick,
+                        acceptance: (acceptance(s, h, &views) * 1000.0).round() / 1000.0,
+                        low_days: 0,
+                        away_days: 0,
+                        priority: old.priority,
+                        priority_tick: old.priority_tick,
+                        council: old.council.iter().copied().filter(|c| *c != h).collect(),
+                        heir: None,
+                        hereditary: old.hereditary,
+                    });
+                    s.past_leaders.push(h);
+                    log.record(
+                        tick,
+                        EventKind::Succeeded {
+                            settlement: s.id,
+                            name: s.name.clone(),
+                            from: leader,
+                            to: h,
+                            reason: if old.hereditary {
+                                "the office passes in the family".into()
+                            } else {
+                                "the heir the leader named serves out the term".into()
+                            },
+                        },
+                    );
+                    continue;
+                }
                 // A finished term goes straight back to the vote.
                 if reason == "term ended" {
                     propose(&mut log, tick, day, g, s, &views, "the term ended");
                 }
             }
+        }
+
+        // Council members who died or left drop out; the leader names an heir.
+        if let Some(o) = s.office.as_mut() {
+            o.council
+                .retain(|c| views.contains_key(c) && s.residents.contains(c));
+            o.heir = heir(o, &s.residents, &views);
         }
 
         // The vote.
@@ -314,16 +379,45 @@ pub fn govern(
             s.last_change_tick = Some(tick);
             if let Some((leader, voters, tally)) = elect(s, &views) {
                 s.elections += 1;
-                s.office = Some(Office {
+                let previous = s.past_leaders.last().copied();
+                let kin_of_last = previous.is_some_and(|p| {
+                    p != leader && views.get(&leader).is_some_and(|v| v.kin.contains(&p))
+                });
+                s.kin_streak = if kin_of_last { s.kin_streak + 1 } else { 0 };
+                let (form, council, why) = choose_form(leader, voters, &tally, s.kin_streak);
+                let hereditary = form == GovernanceForm::Hereditary;
+                s.past_leaders.push(leader);
+                let mut office = Office {
                     leader,
                     since_tick: tick,
-                    term_ends_tick: tick + u64::from(g.term_days) * day,
+                    term_ends_tick: if hereditary {
+                        u64::MAX
+                    } else {
+                        tick + u64::from(g.term_days) * day
+                    },
                     acceptance: (acceptance(s, leader, &views) * 1000.0).round() / 1000.0,
                     low_days: 0,
                     away_days: 0,
                     priority: None,
                     priority_tick: None,
-                });
+                    council,
+                    heir: None,
+                    hereditary,
+                };
+                office.heir = heir(&office, &s.residents, &views);
+                s.office = Some(office);
+                if form != s.form {
+                    s.form = form;
+                    log.record(
+                        tick,
+                        EventKind::GovernanceChanged {
+                            settlement: s.id,
+                            name: s.name.clone(),
+                            form,
+                            reason: why.into(),
+                        },
+                    );
+                }
                 log.record(
                     tick,
                     EventKind::LeaderElected {
@@ -351,6 +445,78 @@ pub fn govern(
             propose(&mut log, tick, day, g, s, &views, &why);
         }
     }
+}
+
+/// The form an election makes (M5g): the office stays in the family once voters have kept
+/// choosing the last leader's kin; with no clear winner, the leading candidates share it.
+pub fn choose_form(
+    leader: EntityId,
+    voters: u32,
+    tally: &[Tally],
+    kin_streak: u32,
+) -> (GovernanceForm, Vec<EntityId>, &'static str) {
+    if kin_streak >= HEREDITARY_STREAK {
+        return (
+            GovernanceForm::Hereditary,
+            Vec::new(),
+            "people kept choosing the last leader's family",
+        );
+    }
+    let share = |v: u32| v as f32 / voters.max(1) as f32;
+    let top = tally
+        .iter()
+        .find(|t| t.candidate == leader)
+        .map_or(0, |t| t.votes);
+    let seats: Vec<EntityId> = tally
+        .iter()
+        .filter(|t| t.candidate != leader && share(t.votes) >= COUNCIL_SEAT)
+        .map(|t| t.candidate)
+        .collect();
+    if voters >= COUNCIL_VOTERS && share(top) < COUNCIL_SHARE && !seats.is_empty() {
+        return (
+            GovernanceForm::Council,
+            seats,
+            "no one carried the vote, so the leading candidates share the office",
+        );
+    }
+    (
+        GovernanceForm::Chief,
+        Vec::new(),
+        "one candidate carried the vote",
+    )
+}
+
+/// Whom a leader would have follow them: kin living here first (the eldest, in a family
+/// office), else the adult resident they trust most.
+fn heir(
+    o: &Office,
+    residents: &[EntityId],
+    views: &BTreeMap<EntityId, PersonView>,
+) -> Option<EntityId> {
+    let me = views.get(&o.leader)?;
+    let adults: Vec<(EntityId, &PersonView)> = residents
+        .iter()
+        .filter(|r| **r != o.leader)
+        .filter_map(|r| views.get(r).map(|p| (*r, p)))
+        .filter(|(_, p)| p.age >= ADULT_AGE)
+        .collect();
+    let kin: Vec<&(EntityId, &PersonView)> =
+        adults.iter().filter(|(r, _)| me.kin.contains(r)).collect();
+    if o.hereditary
+        && let Some(k) = kin
+            .iter()
+            .max_by(|a, b| a.1.age.total_cmp(&b.1.age).then(b.0.cmp(&a.0)))
+    {
+        return Some(k.0);
+    }
+    let pool: Vec<&(EntityId, &PersonView)> = if kin.is_empty() {
+        adults.iter().collect()
+    } else {
+        kin
+    };
+    pool.iter()
+        .max_by(|a, b| me.trust(a.0).total_cmp(&me.trust(b.0)).then(b.0.cmp(&a.0)))
+        .map(|p| p.0)
 }
 
 /// What weighs most on the place, in a proposer's words.

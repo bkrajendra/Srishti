@@ -369,6 +369,21 @@ pub enum EventKind {
         a_name: String,
         b_name: String,
     },
+    /// The office passed to the leader's heir without a vote (M5g).
+    Succeeded {
+        settlement: u32,
+        name: String,
+        from: EntityId,
+        to: EntityId,
+        reason: String,
+    },
+    /// How a settlement is governed changed (M5g).
+    GovernanceChanged {
+        settlement: u32,
+        name: String,
+        form: crate::settlement::GovernanceForm,
+        reason: String,
+    },
     /// One good is now taken mostly to pass on: commodity money (M5e).
     MoneyEmerged {
         good: crate::entity::ResourceKind,
@@ -430,6 +445,8 @@ impl EventKind {
             EventKind::FactionLeft { .. } => "faction_left",
             EventKind::StanceChanged { .. } => "stance_changed",
             EventKind::Fought { .. } => "fought",
+            EventKind::Succeeded { .. } => "succeeded",
+            EventKind::GovernanceChanged { .. } => "governance_changed",
             EventKind::DroveOff { .. } => "drove_off",
             EventKind::Raided { .. } => "raided",
             EventKind::WarBegan { .. } => "war_began",

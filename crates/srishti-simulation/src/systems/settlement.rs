@@ -330,6 +330,9 @@ pub fn stocktake(
             factions: Vec::new(),
             relations: Vec::new(),
             last_split_tick: None,
+            form: Default::default(),
+            past_leaders: Vec::new(),
+            kin_streak: 0,
         });
     }
 

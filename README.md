@@ -58,7 +58,9 @@ Milestones **M0a** to **M5f** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M5f part 2, conflict and defence.** Quarrels between people with bad blood, a thief caught by the household and raiders met at a store can come to blows; blows injure and sometimes kill, and those who see a killing, and the dead person's family, trust the killer far less. When a wolf goes for someone, adults nearby run at it and drive it off. A settlement troubled by wolves can build a palisade that wolves will not cross. A hungry place with a hostile neighbour sends its boldest to raid that neighbour's store; raids back and forth become a war, and a quiet year makes peace. Every fight, killing, raid and war is a history event with its cause.
 
-Next: M5g (institutions and governance variants). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M5g part 1, forms of government and succession.** A clear vote makes a chief; a split vote makes a council; every leader names an heir who takes over if they die; and a place that keeps choosing the last leader's family ends up with a ruling family for life, which still falls if people stop trusting it. Each change of form and each succession is recorded.
+
+Next: M5g part 2 (customary law and hearings, public works, schools, federations). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 

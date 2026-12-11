@@ -1,4 +1,4 @@
-import type { Belief, Cause, DeathCause, FightCause, ResourceKind, Stance, GoalKind, HistoryEvent, Lore, MemoryItem, Norm, Role, Trigger } from "../net/protocol";
+import type { Belief, Cause, DeathCause, FightCause, GovernanceForm, ResourceKind, Stance, GoalKind, HistoryEvent, Lore, MemoryItem, Norm, Role, Trigger } from "../net/protocol";
 
 export const ROLE_NAMES: Record<Role, string> = {
   gatherer: "gatherer",
@@ -142,6 +142,13 @@ const CAUSE: Record<DeathCause, string> = {
   violence: "killed by another person",
 };
 
+const FORM_NAMES: Record<GovernanceForm, string> = {
+  none: "has no one in office",
+  chief: "is led by one chosen leader",
+  council: "is led by a council",
+  hereditary: "is now ruled by one family, for life",
+};
+
 const FIGHT_CAUSES: Record<FightCause, string> = {
   quarrel: "a quarrel went too far",
   grudge: "bad blood between them",
@@ -257,6 +264,10 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return `${e.defenders.map(who).join(" and ")} drove off a ${e.species} going for ${who(e.prey)}${e.wounded ? ", wounding it" : ""}`;
     case "raided":
       return `${e.raiders.length} from ${e.from_name} set out to take food from ${e.target_name}`;
+    case "succeeded":
+      return `${who(e.to)} took over from ${who(e.from)} in ${e.name}: ${e.reason}`;
+    case "governance_changed":
+      return `${e.name} ${FORM_NAMES[e.form]}: ${e.reason}`;
     case "war_began":
       return `${e.a_name} and ${e.b_name} are at war after ${e.raids} raids in a year`;
     case "peace_made":

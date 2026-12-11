@@ -213,6 +213,18 @@ Thresholds live in the world config under `governance`; defaults in brackets.
 - **Office.** A record on the settlement, not a power. Acceptance is the adults' mean trust in the leader, recomputed daily. The office ends when acceptance stays under `acceptance_floor` (0.3) for more than `acceptance_grace_days` (10), the leader dies, lives elsewhere for 10 days, the place is abandoned, or the term (`term_days`, 730) ends; a finished term goes straight to a new proposal and vote, and the incumbent may win again.
 - **Priority.** A new leader deliberates (trigger `lead`, ahead of every other reason, not held back by the cooldown). Their model sees the settlement's residents, beds, stored food, quarrels, unfinished buildings and how many could still learn a skill, and picks one of `provide_family` (fill the stores), `build_shelter`, `teach_others` or `master_craft`. The simulation checks they still lead and the choice is a priority, then records `priority_chosen`. Residents whose trust in the leader is at least `follow_trust` (0.45), and the leader, get a small bonus (two thirds of a personal goal's) towards matching work, including storing food for `provide_family`. Without deliberation there is no priority; the office still stands.
 
+## Forms of government and succession (M5g part 1)
+
+Code in `systems/governance.rs` (`choose_form`, `heir`); recorded on the settlement (`form`, `past_leaders`, `kin_streak`) and the office (`council`, `heir`, `hereditary`). No form is scripted; each follows from how a vote or a death went.
+
+- **Chief**: one candidate carries the vote, as in M4b.
+- **Council**: with 4 or more voters, when the winner has under half the votes and another candidate has a quarter or more, everyone with a quarter or more shares the office. The winner convenes it; acceptance is still trust in the winner. Council members who die or move away drop out.
+- **Heir**: every day the leader names who would follow them: kin living there (parents, partner, children) first, else the adult resident they trust most; in a family office, the eldest adult kin. When a leader dies and the heir lives there, the heir takes over at once for the rest of the term (`Succeeded`); otherwise the office ends and the usual proposal and vote follow.
+- **Family office**: an election won by kin of the leader before adds to a streak; the second in a row makes the office hereditary and lifelong (`GovernanceChanged` to `hereditary`): no term end, and the eldest adult kin succeeds. This is where a chief becomes a king or queen. Authority is still only acceptance: if people stop trusting the ruler, the office lapses as any other and the streak resets.
+- **Recorded**: `GovernanceChanged` whenever an election brings a different form; every holder of the office is kept in order in `past_leaders`. Visible in `GET /v1/world/settlements` and the roster.
+
+Tests: `split_votes_make_a_council_and_kin_chosen_twice_make_a_family_office`, `when_a_leader_dies_the_heir_they_named_takes_over` (a family office survives its holder's death).
+
 ## Deliberation (M3b)
 
 - **Who thinks.** A person of 14 or more is put on a waiting list when chosen to lead (M4b), when someone close dies, when they succeed at a recipe for the first time, after a quarrel, or when their goal runs its course. The most urgent reason is kept (leading, death, discovery, quarrel, then stock-taking). Nobody deliberates twice within the cooldown (3 simulated days by default).

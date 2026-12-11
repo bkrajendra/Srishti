@@ -699,6 +699,13 @@ impl SimLoop {
                         acceptance: s.office.as_ref().map(|o| o.acceptance),
                         priority: s.office.as_ref().and_then(|o| o.priority),
                         election_tick: s.election_tick,
+                        form: s.form,
+                        council: s
+                            .office
+                            .as_ref()
+                            .map(|o| o.council.clone())
+                            .unwrap_or_default(),
+                        heir: s.office.as_ref().and_then(|o| o.heir),
                         factions: s.factions.iter().map(|f| f.members.len() as u32).collect(),
                         relations: s
                             .relations

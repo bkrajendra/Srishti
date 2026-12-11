@@ -94,7 +94,13 @@ function WorldKnowledge({ pop }: { pop: NonNullable<ReturnType<typeof useUi.getS
 function governance(s: SettlementSummary, ticksPerDay: number): string {
   if (s.leader !== undefined) {
     const focus = s.priority ? `, focus: ${PRIORITY_NAMES[s.priority]}` : "";
-    return `; led by ${controller.describe(s.leader)}, trusted ${Math.round((s.acceptance ?? 0) * 100)}%${focus}`;
+    const by = s.form === "hereditary"
+      ? `ruled for life by ${controller.describe(s.leader)}`
+      : (s.council?.length ?? 0) > 0
+        ? `led by a council of ${[s.leader, ...s.council!].map((c) => controller.describe(c)).join(", ")}`
+        : `led by ${controller.describe(s.leader)}`;
+    const heir = s.heir !== undefined ? `, heir ${controller.describe(s.heir)}` : "";
+    return `; ${by}, trusted ${Math.round((s.acceptance ?? 0) * 100)}%${focus}${heir}`;
   }
   if (s.election_tick !== undefined) return `; choosing a leader on day ${Math.floor(s.election_tick / ticksPerDay)}`;
   return "";

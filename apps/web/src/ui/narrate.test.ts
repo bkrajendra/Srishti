@@ -243,4 +243,11 @@ describe("words (M5c part 2)", () => {
     const war: HistoryEvent = { seq: 5, tick: 5, kind: "war_began", a: 1, b: 2, a_name: "Kanpur", b_name: "Talgaon", raids: 3 };
     expect(narrate(war, who)).toBe("Kanpur and Talgaon are at war after 3 raids in a year");
   });
+
+  it("tells of successions and forms of government (M5g)", () => {
+    const succ: HistoryEvent = { seq: 1, tick: 1, kind: "succeeded", settlement: 1, name: "Kanpur", from: 0, to: 1, reason: "the office passes in the family" };
+    expect(narrate(succ, who)).toBe("Devan took over from Asha in Kanpur: the office passes in the family");
+    const form: HistoryEvent = { seq: 2, tick: 2, kind: "governance_changed", settlement: 1, name: "Kanpur", form: "council", reason: "no one carried the vote" };
+    expect(narrate(form, who)).toBe("Kanpur is led by a council: no one carried the vote");
+  });
 });

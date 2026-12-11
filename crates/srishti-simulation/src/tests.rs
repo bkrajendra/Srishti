@@ -658,6 +658,7 @@ fn votes_follow_trust_and_ties_go_to_reputation() {
             .iter()
             .map(|(o, t)| (EntityId(*o), (*t, 0.0)))
             .collect(),
+        kin: BTreeSet::new(),
     };
     let place = |residents: &[u64]| srishti_domain::Settlement {
         id: 1,
@@ -679,6 +680,9 @@ fn votes_follow_trust_and_ties_go_to_reputation() {
         factions: vec![],
         relations: vec![],
         last_split_tick: None,
+        form: Default::default(),
+        past_leaders: Vec::new(),
+        kin_streak: 0,
     };
     // 1 and 2 stand; 3, 4 and 5 trust 2 far more than 1.
     let mut people = BTreeMap::new();
@@ -2382,6 +2386,9 @@ fn a_leader_whose_people_stop_trusting_them_loses_office() {
         away_days: 0,
         priority: None,
         priority_tick: None,
+        council: Vec::new(),
+        heir: None,
+        hereditary: false,
     });
     // Trust in the leader has worn away (as quarrels, theft and broken norms do).
     set_trust(&mut snap, &adults, &[leader], 0.6, 0.05);
@@ -2772,4 +2779,87 @@ fn a_hungry_place_raids_a_hostile_neighbour_whose_people_stand_against_it() {
     assert!(rel.raids >= 1);
     assert!(rel.loot > 0, "the raiders carried nothing off");
     assert!(fights > 0, "nobody stood against the raiders");
+}
+
+#[test]
+fn split_votes_make_a_council_and_kin_chosen_twice_make_a_family_office() {
+    use crate::systems::governance::choose_form;
+    use srishti_domain::{GovernanceForm, Tally};
+    let t = |c: u64, v: u32| Tally {
+        candidate: EntityId(c),
+        votes: v,
+    };
+    let clear = [t(1, 6), t(2, 2), t(3, 1)];
+    assert_eq!(
+        choose_form(EntityId(1), 9, &clear, 0).0,
+        GovernanceForm::Chief
+    );
+    let split = [t(1, 4), t(2, 3), t(3, 2)];
+    let (form, council, _) = choose_form(EntityId(1), 9, &split, 0);
+    assert_eq!(form, GovernanceForm::Council);
+    assert_eq!(council, vec![EntityId(2)]);
+    // Too few voters for a council.
+    assert_eq!(
+        choose_form(EntityId(1), 3, &[t(1, 1), t(2, 1), t(3, 1)], 0).0,
+        GovernanceForm::Chief
+    );
+    assert_eq!(
+        choose_form(EntityId(1), 9, &split, 2).0,
+        GovernanceForm::Hereditary
+    );
+}
+
+#[test]
+fn when_a_leader_dies_the_heir_they_named_takes_over() {
+    let (mut sim, place, adults) = settled(3).expect("a settlement within 400 days");
+    let mut snap = sim.snapshot().unwrap();
+    let leader = adults[0];
+    let tick = snap.tick;
+    let s = snap.settlements.iter_mut().find(|s| s.id == place).unwrap();
+    s.office = Some(srishti_domain::Office {
+        leader,
+        since_tick: tick,
+        term_ends_tick: tick + 3650 * 96,
+        acceptance: 0.8,
+        low_days: 0,
+        away_days: 0,
+        priority: None,
+        priority_tick: None,
+        council: Vec::new(),
+        heir: None,
+        hereditary: true,
+    });
+    s.form = srishti_domain::GovernanceForm::Hereditary;
+    set_trust(&mut snap, &adults, &[leader], 0.8, 0.8);
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.step(2 * day(&sim));
+    let heir = sim
+        .settlements()
+        .iter()
+        .find(|s| s.id == place)
+        .and_then(|s| s.office.as_ref())
+        .and_then(|o| o.heir)
+        .expect("the leader named an heir");
+    assert_ne!(heir, leader);
+    // The leader dies.
+    let mut snap = sim.snapshot().unwrap();
+    snap.entities.retain(|e| e.id != leader);
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.drain_events();
+    let mut passed = None;
+    for _ in 0..2 {
+        sim.step(day(&sim));
+        passed = passed.or_else(|| {
+            sim.drain_events().into_iter().find_map(|e| match e.kind {
+                EventKind::Succeeded { from, to, .. } => Some((from, to)),
+                _ => None,
+            })
+        });
+    }
+    assert_eq!(passed, Some((leader, heir)));
+    let s = sim.settlements().iter().find(|s| s.id == place).unwrap();
+    let o = s.office.as_ref().expect("the office goes on");
+    assert_eq!(o.leader, heir);
+    assert!(o.hereditary, "a family office stays in the family");
+    assert_eq!(s.past_leaders.last(), Some(&heir));
 }
