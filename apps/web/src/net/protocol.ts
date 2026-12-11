@@ -455,6 +455,8 @@ export interface MoverDto {
   y: number;
   tx?: number;
   ty?: number;
+  /** A human's current activity; absent for animals and from older hosts. */
+  a?: ActivityKind;
 }
 
 export type EventKind =

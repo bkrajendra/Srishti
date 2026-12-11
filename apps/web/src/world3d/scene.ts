@@ -20,10 +20,20 @@ import { CreateTube } from "@babylonjs/core/Meshes/Builders/tubeBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Scene } from "@babylonjs/core/scene";
-import type { EntityId, EntityRecord, MoverDto, ServerMessage, TerrainGrid, WorldStatus } from "../net/protocol";
+import type { ActivityKind, EntityId, EntityRecord, MoverDto, ServerMessage, TerrainGrid, WorldStatus } from "../net/protocol";
 import { HUMAN_COLOUR, RESOURCE_COLOURS, SELECTION_COLOUR, SETTLEMENT_COLOUR, SPECIES_COLOURS, STRUCTURE_COLOURS } from "./palette";
 import { FrameClock, MAX_SLIDE_TILES } from "./interp";
 import { HeightField, tileColour } from "./terrain";
+import {
+  ageScale,
+  chooseClip,
+  HUMAN_SCALE,
+  loadHumanModel,
+  vatLocal,
+  vatOffsetFor,
+  type ClipName,
+  type HumanModel,
+} from "./humans";
 
 type Rgb = [number, number, number];
 
@@ -32,8 +42,14 @@ class InstanceGroup {
   ids: EntityId[] = [];
   index = new Map<EntityId, number>();
   matrices = new Float32Array(0);
+  /** Extra per-instance attributes (name -> floats per instance), such as VAT settings. */
+  readonly attrs = new Map<string, Float32Array>();
+  private readonly dirty = new Set<string>();
 
-  constructor(readonly mesh: Mesh) {
+  constructor(
+    readonly mesh: Mesh,
+    private readonly strides: Record<string, number> = {},
+  ) {
     mesh.thinInstanceEnablePicking = true;
     mesh.isPickable = true;
     mesh.alwaysSelectAsActiveMesh = true;
@@ -44,6 +60,11 @@ class InstanceGroup {
     this.index = new Map(ids.map((id, i) => [id, i]));
     this.matrices = new Float32Array(ids.length * 16);
     this.mesh.thinInstanceSetBuffer("matrix", this.matrices, 16, false);
+    for (const [name, stride] of Object.entries(this.strides)) {
+      const buf = new Float32Array(ids.length * stride);
+      this.attrs.set(name, buf);
+      this.mesh.thinInstanceSetBuffer(name, buf, stride, false);
+    }
     this.mesh.setEnabled(ids.length > 0);
   }
 
@@ -51,10 +72,35 @@ class InstanceGroup {
     m.copyToArray(this.matrices, i * 16);
   }
 
+  setAttr(name: string, i: number, values: ArrayLike<number>): void {
+    const buf = this.attrs.get(name);
+    if (!buf) return;
+    buf.set(values, i * values.length);
+    this.dirty.add(name);
+  }
+
   flush(): void {
-    if (this.ids.length) this.mesh.thinInstanceBufferUpdated("matrix");
+    if (!this.ids.length) return;
+    this.mesh.thinInstanceBufferUpdated("matrix");
+    for (const name of this.dirty) this.mesh.thinInstanceBufferUpdated(name);
+    this.dirty.clear();
   }
 }
+
+/** Animation state of one person drawn with the human model. */
+interface HumanAnim {
+  activity?: ActivityKind;
+  injured: boolean;
+  tired: boolean;
+  clip: ClipName | null;
+  rate: number;
+  offset: number;
+  /** True while the chosen clip is a locomotion clip. */
+  moving: boolean;
+}
+
+/** Instance attributes of the human model: VAT settings and a colour multiplier. */
+const VAT_ATTR = "bakedVertexAnimationSettingsInstanced";
 
 interface MoverState {
   group: InstanceGroup;
@@ -63,6 +109,7 @@ interface MoverState {
   to: Vector3;
   yaw: number;
   scale: number;
+  human?: HumanAnim;
 }
 
 interface ResourceState {
@@ -101,6 +148,11 @@ export class WorldScene {
   private daylight = 1;
   private targetDaylight = 1;
   private readonly tmp = new Matrix();
+  /** The rigged human model once loaded; humans are capsules until then or if it fails. */
+  private humanModel: HumanModel | null = null;
+  private lastEntities: EntityRecord[] = [];
+  private worldTick = 0;
+  private ticksPerDay = 1440;
   private readonly resizeObserver: ResizeObserver;
 
   constructor(
@@ -132,6 +184,9 @@ export class WorldScene {
     this.ring.setEnabled(false);
 
     this.createGroups();
+    loadHumanModel(this.scene)
+      .then((model) => this.useHumanModel(model))
+      .catch((err: unknown) => console.warn("[srishti] human model unavailable, keeping simple figures:", err));
 
     this.scene.onPointerObservable.add((info) => {
       if (info.type !== PointerEventTypes.POINTERTAP) return;
@@ -229,9 +284,58 @@ export class WorldScene {
     add("site", site, STRUCTURE_COLOURS.site!);
   }
 
+  /** Swap the capsule for the rigged model and redraw the people already shown. */
+  private useHumanModel(model: HumanModel): void {
+    if (this.scene.isDisposed) return;
+    this.humanModel = model;
+    const old = this.groups.get("human");
+    const group = new InstanceGroup(model.mesh, { [VAT_ATTR]: 4, color: 4 });
+    this.groups.set("human", group);
+    old?.mesh.dispose(false, true);
+    if (this.lastEntities.length) {
+      this.populate(this.lastEntities);
+      this.lastTick = this.worldTick;
+    } else group.reset([]);
+  }
+
+  /** Seconds on the VAT clock. Kept small so float32 phase maths stays exact in the shader. */
+  private vatTime(): number {
+    return 1000 + ((performance.now() / 1000) % 3600);
+  }
+
+  /** Pick and apply a clip for one person; keeps the pose when only the speed changes. */
+  private animateHuman(s: MoverState, speedUnits: number): void {
+    const h = s.human;
+    const model = this.humanModel;
+    if (!h || !model) return;
+    const id = s.group.ids[s.slot]!;
+    const choice = chooseClip({ activity: h.activity, speed: speedUnits / (HUMAN_SCALE * s.scale), injured: h.injured, tired: h.tired, id });
+    const rate = Math.round(choice.rate * 10) / 10;
+    if (choice.clip === h.clip && Math.abs(rate - h.rate) < 0.15) return;
+    const range = model.clips[choice.clip];
+    const t = this.vatTime();
+    const fps = model.fps * rate;
+    let offset: number;
+    if (choice.clip === h.clip) {
+      offset = vatOffsetFor(range, fps, t, vatLocal(range, model.fps * h.rate, h.offset, t));
+    } else {
+      // Desynchronise identical clips across people so a crowd does not move in lockstep.
+      const n = range.end - range.start;
+      offset = vatOffsetFor(range, fps, t, ((id * 7919) % 1000) / 1000 * n);
+    }
+    h.clip = choice.clip;
+    h.rate = rate;
+    h.offset = offset;
+    h.moving = choice.clip === "walk" || choice.clip === "run" || choice.clip === "walk_carry" || choice.clip === "injured";
+    s.group.setAttr(VAT_ATTR, s.slot, [range.start, range.end, offset, fps]);
+  }
+
   /** Replace everything with an authoritative snapshot. */
   applySnapshot(msg: Extract<ServerMessage, { type: "snapshot" }>): void {
     const firstLoad = this.heights === null || this.heights.w !== msg.terrain.width || this.heights.h !== msg.terrain.height;
+    this.worldTick = msg.status.tick;
+    this.ticksPerDay = msg.status.ticks_per_day || 1440;
+    this.lastEntities = msg.entities;
     this.buildTerrain(msg.terrain);
     this.populate(msg.entities);
     this.lastTick = msg.status.tick;
@@ -249,7 +353,9 @@ export class WorldScene {
       this.lastTick = msg.tick;
       // Where each mover is drawn right now; its next slide starts there.
       const reached = this.clock.frame(performance.now());
+      this.worldTick = msg.tick;
       for (const m of msg.movers) this.moveTo(m, reached);
+      if (this.humanModel) this.groups.get("human")?.flush();
     }
     if (msg.resources) {
       for (const [id, q] of msg.resources) {
@@ -455,7 +561,25 @@ export class WorldScene {
         } else {
           const target = e.locomotion?.target;
           const to = target ? this.ground(target.x, target.y) : pos;
-          this.movers.set(e.id, { group, slot, from: pos, to: pos.clone(), yaw: Math.atan2(to.x - pos.x, to.z - pos.z), scale: 1 });
+          const mover: MoverState = { group, slot, from: pos, to: pos.clone(), yaw: Math.atan2(to.x - pos.x, to.z - pos.z), scale: 1 };
+          if (e.body.type === "human" && this.humanModel && group.mesh === this.humanModel.mesh) {
+            const years = Math.max(0, (this.worldTick - e.body.birth_tick) / this.ticksPerDay / 365);
+            const strength = e.human?.genome.strength ?? 0.5;
+            // Stronger people are a little larger; age scales children down.
+            mover.scale = ageScale(years) * (0.94 + 0.12 * strength);
+            mover.human = {
+              activity: e.human?.activity.kind,
+              injured: (e.human?.vitals.health ?? 1) < 0.4,
+              tired: (e.human?.needs.fatigue ?? 0) > 0.8,
+              clip: null,
+              rate: 1,
+              offset: 0,
+              moving: false,
+            };
+            group.setAttr("color", slot, humanTint(e.id));
+            this.movers.set(e.id, mover);
+            this.animateHuman(mover, 0);
+          } else this.movers.set(e.id, mover);
         }
       });
       group.flush();
@@ -478,6 +602,10 @@ export class WorldScene {
     const dx = s.to.x - s.from.x;
     const dz = s.to.z - s.from.z;
     if (dx * dx + dz * dz > 1e-4) s.yaw = Math.atan2(dx, dz);
+    if (s.human) {
+      if (m.a) s.human.activity = m.a;
+      this.animateHuman(s, Math.hypot(dx, dz) / (this.clock.interval() / 1000));
+    }
   }
 
   private writeResource(r: ResourceState): void {
@@ -495,12 +623,18 @@ export class WorldScene {
   private animate(): void {
     const a = this.alpha();
     const q = new Quaternion();
-    const one = new Vector3(1, 1, 1);
+    const size = new Vector3(1, 1, 1);
     const touched = new Set<InstanceGroup>();
+    if (this.humanModel) this.humanModel.manager.time = this.vatTime();
     for (const s of this.movers.values()) {
       const p = Vector3.Lerp(s.from, s.to, a);
       Quaternion.RotationYawPitchRollToRef(s.yaw, 0, 0, q);
-      Matrix.ComposeToRef(one, q, p, this.tmp);
+      if (s.human) {
+        size.setAll(HUMAN_SCALE * s.scale);
+        // The slide has ended and no new position came (paused, or standing): stop walking.
+        if (a >= 1 && s.human.moving) this.animateHuman(s, 0);
+      } else size.setAll(1);
+      Matrix.ComposeToRef(size, q, p, this.tmp);
       s.group.set(s.slot, this.tmp);
       touched.add(s.group);
     }
@@ -521,4 +655,12 @@ export class WorldScene {
     this.sun.intensity = 0.15 + 0.75 * d;
     this.scene.clearColor.set(0.1 + 0.45 * d, 0.13 + 0.57 * d, 0.22 + 0.63 * d, 1);
   }
+}
+
+/** A stable per-person colour multiplier: varies skin and cloth tone a little, never hue-shifts far. */
+export function humanTint(id: number): [number, number, number, number] {
+  const h = Math.imul(id ^ 0x9e3779b9, 2654435761) >>> 0;
+  const tone = 0.8 + ((h & 0xff) / 255) * 0.35;
+  const warm = (((h >>> 8) & 0xff) / 255 - 0.5) * 0.08;
+  return [tone * (1 + warm), tone, tone * (1 - warm), 1];
 }

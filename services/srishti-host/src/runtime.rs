@@ -614,6 +614,7 @@ impl SimLoop {
                     y: e.position.y,
                     tx: l.target.map(|t| t.x),
                     ty: l.target.map(|t| t.y),
+                    a: e.human.as_ref().map(|h| h.activity.kind),
                 });
             } else if let srishti_domain::Body::Resource { quantity, .. } = e.body {
                 resources.push((e.id, (quantity * 10.0).round() / 10.0));

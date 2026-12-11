@@ -206,6 +206,9 @@ pub struct MoverDto {
     pub tx: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ty: Option<f32>,
+    /// What a human is doing now, so observers can pick an animation between snapshots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a: Option<srishti_domain::ActivityKind>,
 }
 
 /// Messages from the host to observers.
