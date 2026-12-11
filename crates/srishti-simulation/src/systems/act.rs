@@ -83,9 +83,10 @@ pub fn humans(
         Res<Recipes>,
         ResMut<Discoveries>,
         ResMut<IdAllocator>,
+        ResMut<Trade>,
     ),
 ) {
-    let (terrain, recipes, mut discoveries, mut ids) = making;
+    let (terrain, recipes, mut discoveries, mut ids, mut economy) = making;
     let book = &recipes.0;
     let tick = clock.tick;
     // Effects on other people, applied after everyone has acted.
@@ -390,7 +391,9 @@ pub fn humans(
                     K::Feed => feed(&mut a, &mut b, tick, &mut log),
                     K::Care => care(&mut a, &mut b, tick, &mut log),
                     K::Socialise => {
-                        socialise(&mut a, &mut b, tick, &mut rng, &mut log, config.0.speech)
+                        if socialise(&mut a, &mut b, tick, &mut rng, &mut log, config.0.speech) {
+                            trade(&mut a, &mut b, tick, &clock, book, &mut economy.0, &mut log);
+                        }
                     }
                     _ => {
                         if court(
@@ -617,6 +620,7 @@ pub fn humans(
                         let n = me.inventory.0.take(k, (have - own).min(room));
                         if n > 0 {
                             *st.stock.entry(k).or_default() += n;
+                            *st.given.entry(me.id.0).or_default() += n;
                             me.social.0.evidence.add(Role::Gatherer, 0.5);
                         }
                     }
@@ -639,6 +643,9 @@ pub fn humans(
                     }
                     st.stock.retain(|_, n| *n > 0);
                     let took = FETCH_UNITS - want;
+                    if took > 0 {
+                        *st.taken.entry(me.id.0).or_default() += took;
+                    }
                     if foreign && took > 0 {
                         // Taken from another household. Those of it close enough see who.
                         let noticed_by: Vec<EntityId> = household
@@ -701,6 +708,8 @@ pub fn humans(
                         store_capacity: spec.store + spec.pantry,
                         crop: None,
                         pen_capacity: spec.pen,
+                        given: Default::default(),
+                        taken: Default::default(),
                     };
                     commands.spawn((Id(id), Pos(pos), Structure(state)));
                     log.record(
@@ -1238,6 +1247,8 @@ fn feed(giver: &mut PersonItem, child: &mut PersonItem, tick: u64, log: &mut Eve
     tie(&mut giver.relations, child.id.0, tick, 0.03, 0.0);
 }
 
+/// Time together: a quarrel, or teaching, words, news and beliefs. Returns true when it
+/// went well.
 fn socialise<'w, 's>(
     a: &mut PersonItem<'w, 's>,
     b: &mut PersonItem<'w, 's>,
@@ -1245,7 +1256,7 @@ fn socialise<'w, 's>(
     rng: &mut SimRng,
     log: &mut EventLog,
     speech: bool,
-) {
+) -> bool {
     let (pa, pb) = (a.personality.0, b.personality.0);
     let tension =
         (pa.aggression + pb.aggression) / 2.0 * (1.0 + a.emotions.0.anger + b.emotions.0.anger);
@@ -1367,6 +1378,120 @@ fn socialise<'w, 's>(
             me.needs.0.social = (me.needs.0.social - 0.6).max(0.0);
         }
     }
+    !conflict
+}
+
+/// Materials the recipes someone knows call for.
+fn materials_used(mind: &Mind, book: &crate::recipes::Book) -> BTreeSet<ResourceKind> {
+    let mut out = BTreeSet::new();
+    for id in mind.0.keys() {
+        if let Some(r) = book.get(id) {
+            out.extend(r.inputs.keys().copied());
+            if let Some(s) = &r.structure {
+                out.extend(s.materials.keys().copied());
+            }
+        }
+    }
+    out
+}
+
+/// Barter (M5e): people who are not close kin swap goods when both come out ahead by their
+/// own lights. Kin share instead. Exactly what is agreed changes hands.
+fn trade<'w, 's>(
+    a: &mut PersonItem<'w, 's>,
+    b: &mut PersonItem<'w, 's>,
+    tick: u64,
+    clock: &Clock,
+    book: &crate::recipes::Book,
+    economy: &mut srishti_domain::Economy,
+    log: &mut EventLog,
+) {
+    let (ida, idb) = (a.id.0, b.id.0);
+    let r = &a.relations.0;
+    if r.partner == Some(idb)
+        || r.mother == Some(idb)
+        || r.father == Some(idb)
+        || r.children.contains(&idb)
+    {
+        return;
+    }
+    let trust = |p: &PersonItem, o: EntityId| p.relations.0.ties.get(&o).map_or(0.3, |t| t.trust);
+    if trust(a, idb) < TRADE_TRUST || trust(b, ida) < TRADE_TRUST {
+        return;
+    }
+    let (ua, ub) = (materials_used(&a.mind, book), materials_used(&b.mind, book));
+    let (ca, cb) = (capacity_of(clock, a.human), capacity_of(clock, b.human));
+    let deal = {
+        let sa = crate::economy::Side {
+            inv: &a.inventory.0,
+            uses: &ua,
+            saleability: &a.social.0.saleability,
+            capacity: ca,
+        };
+        let sb = crate::economy::Side {
+            inv: &b.inventory.0,
+            uses: &ub,
+            saleability: &b.social.0.saleability,
+            capacity: cb,
+        };
+        crate::economy::best_deal(&sa, &sb, MIN_TRADE_GAIN)
+    };
+    let Some(d) = deal else { return };
+    let out_a = a.inventory.0.take(d.gives, d.gives_n);
+    let out_b = b.inventory.0.take(d.gets, d.gets_n);
+    let in_a = a.inventory.0.add(d.gets, out_b, ca);
+    let in_b = b.inventory.0.add(d.gives, out_a, cb);
+    debug_assert_eq!(
+        (out_a, out_b, in_a, in_b),
+        (d.gives_n, d.gets_n, d.gets_n, d.gives_n)
+    );
+    for (p, got, n) in [(&mut *a, d.gets, d.gets_n), (&mut *b, d.gives, d.gives_n)] {
+        p.life.0.stats.trades += 1;
+        if got.is_food() {
+            p.life.0.stats.food_by_trade += n;
+        }
+        for k in [d.gives, d.gets] {
+            let s = p.social.0.saleability.entry(k).or_insert(0.0);
+            *s = (*s + SALEABILITY_STEP).min(1.0);
+        }
+    }
+    tie(&mut a.relations, idb, tick, 0.0, 0.01);
+    tie(&mut b.relations, ida, tick, 0.0, 0.01);
+    economy.exchanges += 1;
+    *economy.traded.entry(d.gives).or_default() += u64::from(d.gives_n);
+    *economy.traded.entry(d.gets).or_default() += u64::from(d.gets_n);
+    // Rates: food given for a good, in berries' worth.
+    let worth =
+        |k: ResourceKind, n: u32| (food_value(k) / food_value(ResourceKind::Berries)) as u32 * n;
+    let priced = match (d.gives.is_food(), d.gets.is_food()) {
+        (true, false) => Some((d.gets, worth(d.gives, d.gives_n), d.gets_n)),
+        (false, true) => Some((d.gives, worth(d.gets, d.gets_n), d.gives_n)),
+        _ => None,
+    };
+    if let Some((good, food, units)) = priced {
+        let e = economy.season.entry(good).or_default();
+        e.0 += food;
+        e.1 += units;
+        e.2 += 1;
+    }
+    if d.a_for_passing_on {
+        *economy.indirect.entry(d.gets).or_default() += d.gets_n as f32;
+    }
+    if d.b_for_passing_on {
+        *economy.indirect.entry(d.gives).or_default() += d.gives_n as f32;
+    }
+    economy.recent.push((tick, a.pos.0));
+    log.record(
+        tick,
+        EventKind::Exchanged {
+            a: ida,
+            b: idb,
+            gave: d.gives,
+            gave_n: d.gives_n,
+            got: d.gets,
+            got_n: d.gets_n,
+        },
+    );
 }
 
 /// Beliefs and norms travel in talk (M5d): the speaker's strongest belief, scaled by how
@@ -1428,6 +1553,19 @@ fn give_tool<'w, 's>(
     if giver.inventory.0.count(ResourceKind::StoneTool) < 2
         || taker.inventory.0.count(ResourceKind::StoneTool) > 0
     {
+        return false;
+    }
+    // A spare is a gift for kin and friends; anyone else is offered a trade (M5e).
+    let r = &giver.relations.0;
+    let other = taker.id.0;
+    let close = r.partner == Some(other)
+        || r.mother == Some(other)
+        || r.father == Some(other)
+        || r.children.contains(&other)
+        || r.ties
+            .get(&other)
+            .is_some_and(|t| t.affinity >= GIFT_AFFINITY);
+    if !close {
         return false;
     }
     giver.inventory.0.take(ResourceKind::StoneTool, 1);

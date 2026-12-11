@@ -23,7 +23,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** to **M5d** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a** to **M5e** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -52,7 +52,9 @@ Milestones **M0a** to **M5d** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M5d, beliefs, rituals and norms.** People explain hardship they keep living through (dry times, sickness, deaths, wolves) with beliefs named in their own words; beliefs grow while the hardship lasts, fade when it ends, and spread in talk and at rites. The bereaved call mournings, strong believers call rites, and those who come grow closer. Norms (share food with kin, leave other homes' stores alone) grow from what people live through and cost a breaker trust with those who hold them. Healers and keepers of rites are recognised from what they do. The inspector shows beliefs, norms and any gathering someone has called.
 
-Next: M5e (exchange and economy). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M5e, exchange.** People who are not close kin swap goods when both come out ahead by their own lights (a spare tool for food, clay for berries); kin share instead. Every swap is recorded with its quantities and nothing is created. Rates of food per good are kept per season, a spot where trade keeps happening is recognised as a market, and a good people take mostly to pass on would be recognised as money (none is seeded). Stores keep a ledger of who put food in and who took it out. `GET /v1/world/economy` has the record.
+
+Next: M5f (many settlements, factions, conflict and defence). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 
@@ -266,6 +268,7 @@ Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`, `POST /v1/cognition/
 | `GET /v1/world/events?after=&limit=` | Persisted history |
 | `GET /v1/world/chronicle` | Community memory: the world's most notable events |
 | `GET /v1/world/settlements` | Every settlement, abandoned ones included: centre, radius, homes, residents, stored food, pressure, leader's office and priority, pending vote |
+| `GET /v1/world/economy` | Trade record: exchange count, units traded per good, food-per-unit rates per good per season, recognised markets, and the money good if one has emerged |
 | `POST /v1/world/pause`, `resume`, `speed`, `step`, `checkpoint` | Clock controls |
 | `POST /v1/world/intervention-mode` `{"mode":"nature"}` | Raise the intervention mode (never lowered; marks the world influenced) |
 | `POST /v1/world/interventions` `{"act":"drought","days":10}` | Nature acts: `drought`, `bounty`, `spawn_resource`, `spawn_animals`; 409 in observer mode |

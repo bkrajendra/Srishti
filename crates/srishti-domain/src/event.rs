@@ -286,6 +286,26 @@ pub enum EventKind {
         carer: EntityId,
         patient: EntityId,
     },
+    /// Two people swapped goods (M5e): `a` gave `gave` and got `got`.
+    Exchanged {
+        a: EntityId,
+        b: EntityId,
+        gave: crate::entity::ResourceKind,
+        gave_n: u32,
+        got: crate::entity::ResourceKind,
+        got_n: u32,
+    },
+    /// So much trade happens in one place that it is known as a market (M5e).
+    MarketRecognised {
+        market: u32,
+        x: f32,
+        y: f32,
+        exchanges: u32,
+    },
+    /// One good is now taken mostly to pass on: commodity money (M5e).
+    MoneyEmerged {
+        good: crate::entity::ResourceKind,
+    },
     /// An observer chose which model thinks for this person (None: the world default).
     ModelAssigned {
         entity: EntityId,
@@ -337,6 +357,9 @@ impl EventKind {
             EventKind::RitualHeld { .. } => "ritual_held",
             EventKind::NormBroken { .. } => "norm_broken",
             EventKind::Cared { .. } => "cared",
+            EventKind::Exchanged { .. } => "exchanged",
+            EventKind::MarketRecognised { .. } => "market_recognised",
+            EventKind::MoneyEmerged { .. } => "money_emerged",
         }
     }
 }

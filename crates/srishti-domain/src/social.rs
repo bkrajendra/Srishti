@@ -160,6 +160,9 @@ pub struct SocialState {
     /// copied from others and changed a little in the copying (M5c part 2).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lexicon: BTreeMap<String, String>,
+    /// How readily they think each good can be passed on to someone else, 0..1 (M5e).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub saleability: BTreeMap<crate::entity::ResourceKind, f32>,
     /// What they believe causes their troubles, by the belief's name (M5d).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub beliefs: BTreeMap<String, Belief>,

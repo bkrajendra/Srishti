@@ -60,6 +60,7 @@ pub enum Command {
     Entity(EntityId, oneshot::Sender<Option<EntityRecord>>),
     Chronicle(oneshot::Sender<Vec<srishti_domain::HistoryEvent>>),
     Settlements(oneshot::Sender<Vec<srishti_domain::Settlement>>),
+    Economy(oneshot::Sender<srishti_domain::Economy>),
     Deliberations(usize, f32, oneshot::Sender<Vec<DeliberationRequest>>),
     Deliberate(Box<DeliberationOutcome>, oneshot::Sender<Verdict>),
     AssignModel(
@@ -189,6 +190,12 @@ impl SimHandle {
     pub async fn settlements(&self) -> Result<Vec<srishti_domain::Settlement>, SendError> {
         let (tx, rx) = oneshot::channel();
         self.send(Command::Settlements(tx))?;
+        rx.await.map_err(|_| SendError::Stopped)
+    }
+
+    pub async fn economy(&self) -> Result<srishti_domain::Economy, SendError> {
+        let (tx, rx) = oneshot::channel();
+        self.send(Command::Economy(tx))?;
         rx.await.map_err(|_| SendError::Stopped)
     }
 
@@ -494,6 +501,12 @@ impl SimLoop {
             Command::Settlements(reply) => {
                 let _ = reply.send(self.sim.settlements().to_vec());
             }
+            Command::Economy(reply) => {
+                let mut e = self.sim.economy().clone();
+                // Working data for finding markets; not part of the public record.
+                e.recent.clear();
+                let _ = reply.send(e);
+            }
             Command::Chronicle(reply) => {
                 let _ = reply.send(self.sim.chronicle().to_vec());
             }
@@ -689,6 +702,14 @@ impl SimLoop {
                     })
                     .collect(),
                 stored_food: census.stored_food,
+                trade: {
+                    let e = self.sim.economy();
+                    srishti_protocol::TradeSummary {
+                        exchanges: e.exchanges,
+                        markets: e.markets.len() as u32,
+                        money: e.money,
+                    }
+                },
             },
             intervention_mode: cfg.intervention_mode,
             influenced: self.sim.influenced(),

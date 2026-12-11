@@ -640,14 +640,45 @@ pub fn decide(
             }
         }
 
-        // Gatherings (M5d). A mourning draws those close to the dead or to the host; a rite
-        // draws those who share its belief, or who like the one calling it.
         let kin = |who: EntityId| {
             rel.partner == Some(who)
                 || rel.mother == Some(who)
                 || rel.father == Some(who)
                 || rel.children.contains(&who)
         };
+        // Trading for food (M5e): someone hungry with goods to spare looks for a
+        // non-relative carrying food, instead of going to gather it.
+        let spare = me.inventory.0.items.iter().any(|(k, n)| {
+            !k.is_food() && *k != ResourceKind::Water && (*n > 1 || !k.is_tool()) && *n > 0
+        });
+        if spare
+            && n.hunger > TRADE_HUNGER
+            && me.inventory.0.food().is_none()
+            && let Some(o) = peers
+                .iter()
+                .filter(|o| {
+                    o.id != id
+                        && o.has_food
+                        && o.age >= ADULT_AGE
+                        && !kin(o.id)
+                        && rel.ties.get(&o.id).is_none_or(|t| t.trust >= TRADE_TRUST)
+                        && o.pos.distance(pos) <= HUMAN_PERCEPTION
+                })
+                .min_by(|a, b| {
+                    a.pos
+                        .distance(pos)
+                        .total_cmp(&b.pos.distance(pos))
+                        .then(a.id.cmp(&b.id))
+                })
+        {
+            let plan = Plan::new(K::Socialise, "goes to trade for food")
+                .at(o.id, o.pos)
+                .work(clock.minutes(20));
+            consider(n.hunger * TRADE_PULL, plan, &mut rng);
+        }
+
+        // Gatherings (M5d). A mourning draws those close to the dead or to the host; a rite
+        // draws those who share its belief, or who like the one calling it.
         for g in &called {
             if age < SPEAKING_AGE || g.pos.distance(pos) > GATHERING_RANGE {
                 continue;

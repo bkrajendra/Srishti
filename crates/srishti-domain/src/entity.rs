@@ -136,8 +136,9 @@ pub enum Body {
         regen_per_day: f32,
         depleted: bool,
     },
-    /// A building site or finished building.
-    Structure(crate::agent::StructureState),
+    /// A building site or finished building. Boxed: with its stock and ledgers it is much
+    /// larger than the other bodies.
+    Structure(Box<crate::agent::StructureState>),
 }
 
 /// Persisted representation of a single entity. Optional parts mirror optional ECS components.

@@ -76,6 +76,7 @@ export function Inspector() {
       ["Materials", materials],
       ["Started by", controller.describe(b.founder)],
       ["Builders", b.builders.map((id) => controller.describe(id)).join(", ")],
+      ...ledger(b),
     );
   } else {
     title = b.kind[0]!.toUpperCase() + b.kind.slice(1);
@@ -206,7 +207,7 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
             ["Home", h.social?.home !== undefined ? `${controller.describe(h.social.home)}${homeIn(h.social.home, status)}` : "sleeps wherever night falls"],
             ...leads(id, status),
             ["Carrying", items.length ? items.join(", ") : "nothing"],
-            ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts${s.warnings ? `, ${s.warnings} warnings called` : ""}${s.told ? `, ${s.told} places passed on` : ""}`],
+            ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts${s.warnings ? `, ${s.warnings} warnings called` : ""}${s.told ? `, ${s.told} places passed on` : ""}${s.trades ? `, ${s.trades} trades (${s.food_by_trade ?? 0} food got by trading)` : ""}`],
             ["Knows of", knowsOf(h.social?.lore, who)],
             ["Says", someWords(h.social?.lexicon)],
             ...(() => {
@@ -306,4 +307,18 @@ function leads(id: EntityId, status: WorldStatus): [string, string][] {
 function homeIn(id: EntityId, status: WorldStatus): string {
   const name = settlementOf(id, status);
   return name ? ` in ${name}` : "";
+}
+
+/** A store's ledger in a line each: who put most in and who took most out (M5e). */
+function ledger(b: { given?: [EntityId, number][]; taken?: [EntityId, number][] }): [string, string][] {
+  const top = (m: [EntityId, number][]) =>
+    [...m]
+      .sort((x, y) => y[1] - x[1])
+      .slice(0, 3)
+      .map(([id, n]) => `${controller.describe(id)} ${n}`)
+      .join(", ");
+  const rows: [string, string][] = [];
+  if (b.given?.length) rows.push(["Put in most", top(b.given)]);
+  if (b.taken?.length) rows.push(["Took out most", top(b.taken)]);
+  return rows;
 }

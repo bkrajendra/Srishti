@@ -9,6 +9,7 @@
 
 pub mod cognition;
 mod components;
+pub mod economy;
 mod genetics;
 pub mod language;
 pub mod nav;
@@ -101,7 +102,8 @@ fn build_schedule() -> Schedule {
                 needs::update_animals,
                 needs::illness,
                 social::daily,
-                belief::daily, // beliefs, gatherings, norms (M5d)
+                belief::daily,   // beliefs, gatherings, norms (M5d)
+                exchange::daily, // trade rates, markets, money (M5e)
                 social::weather_structures,
                 farming::grow_fields,
                 farming::keep_animals,
@@ -141,6 +143,7 @@ struct Extras {
     discoveries: std::collections::BTreeSet<String>,
     chronicle: Vec<HistoryEvent>,
     settlements: Vec<srishti_domain::Settlement>,
+    economy: srishti_domain::Economy,
 }
 
 impl Simulation {
@@ -218,6 +221,7 @@ impl Simulation {
             discoveries: snapshot.discoveries,
             chronicle: snapshot.chronicle,
             settlements: snapshot.settlements,
+            economy: snapshot.economy,
         };
         Self::assemble(
             snapshot.world_id,
@@ -297,6 +301,7 @@ impl Simulation {
         world.insert_resource(Index::default());
         world.insert_resource(Ponder::default());
         world.insert_resource(Settlements(extras.settlements));
+        world.insert_resource(Trade(extras.economy));
         for record in entities {
             spawn_record(&mut world, record)?;
         }
@@ -346,6 +351,11 @@ impl Simulation {
     }
 
     /// Every settlement ever recognised, abandoned ones included, in founding order.
+    /// The trade record (M5e).
+    pub fn economy(&self) -> &srishti_domain::Economy {
+        &self.world.resource::<Trade>().0
+    }
+
     pub fn settlements(&self) -> &[srishti_domain::Settlement] {
         &self.world.resource::<Settlements>().0
     }
@@ -630,6 +640,7 @@ impl Simulation {
             discoveries: self.world.resource::<Discoveries>().0.clone(),
             chronicle: self.world.resource::<Chronicle>().entries.clone(),
             settlements: self.world.resource::<Settlements>().0.clone(),
+            economy: self.world.resource::<Trade>().0.clone(),
         })
     }
 }
@@ -734,7 +745,7 @@ fn spawn_record(world: &mut World, r: EntityRecord) -> Result<(), SimError> {
             });
         }
         Body::Structure(state) => {
-            e.insert(Structure(state));
+            e.insert(Structure(*state));
         }
     }
     if let Some(l) = r.locomotion {
@@ -808,7 +819,7 @@ fn to_record(r: RowItem<'_, '_>) -> Option<EntityRecord> {
             birth_tick: a.birth_tick,
         }
     } else if let Some(st) = r.structure {
-        Body::Structure(st.0.clone())
+        Body::Structure(Box::new(st.0.clone()))
     } else {
         let n = r.resource?;
         Body::Resource {

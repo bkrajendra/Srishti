@@ -47,6 +47,9 @@ export interface StructureState {
   crop?: Crop;
   /** Animals a pen keeps; absent for other buildings. */
   pen_capacity?: number;
+  /** A store's ledger: food each person put in and took out (M5e). */
+  given?: [EntityId, number][];
+  taken?: [EntityId, number][];
 }
 
 export interface Crop {
@@ -245,7 +248,7 @@ export interface Life {
   generation: number;
   pregnancy?: { father: EntityId; due_tick: number };
   last_birth_tick?: number;
-  stats: { meals: number; gathered: number; hunts: number; kills: number; warnings?: number; told?: number };
+  stats: { meals: number; gathered: number; hunts: number; kills: number; warnings?: number; told?: number; trades?: number; food_by_trade?: number };
 }
 
 export interface HumanState {
@@ -468,6 +471,8 @@ export interface Population {
   roles?: Partial<Record<Role, number>>;
   settlements?: SettlementSummary[];
   stored_food?: number;
+  /** Trade so far (M5e). */
+  trade?: { exchanges: number; markets: number; money?: ResourceKind };
 }
 
 export interface SettlementSummary {
@@ -580,6 +585,9 @@ export type EventKind =
   | { kind: "ritual_held"; host: EntityId; ritual: RitualKind; belief?: string; for_whom?: EntityId; attendees: EntityId[] }
   | { kind: "norm_broken"; entity: EntityId; norm: Norm; seen_by: EntityId[] }
   | { kind: "cared"; carer: EntityId; patient: EntityId }
+  | { kind: "exchanged"; a: EntityId; b: EntityId; gave: ResourceKind; gave_n: number; got: ResourceKind; got_n: number }
+  | { kind: "market_recognised"; market: number; x: number; y: number; exchanges: number }
+  | { kind: "money_emerged"; good: ResourceKind }
   | { kind: "animals_arrived"; species: Species; count: number; x: number; y: number }
   | { kind: "settlement_founded"; settlement: number; name: string; x: number; y: number; residents: number; structures: number }
   | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string }

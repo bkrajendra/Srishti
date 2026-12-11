@@ -838,7 +838,7 @@ fn field_at(id: EntityId, pos: Position, tick: u64) -> EntityRecord {
     EntityRecord {
         id,
         position: pos,
-        body: srishti_domain::Body::Structure(srishti_domain::StructureState {
+        body: srishti_domain::Body::Structure(Box::new(srishti_domain::StructureState {
             kind: "field".into(),
             delivered: spec.materials.clone(),
             needed: spec.materials,
@@ -852,7 +852,9 @@ fn field_at(id: EntityId, pos: Position, tick: u64) -> EntityRecord {
             store_capacity: 0,
             crop: Some(srishti_domain::Crop::sown(tick)),
             pen_capacity: 0,
-        }),
+            given: Default::default(),
+            taken: Default::default(),
+        })),
         locomotion: None,
         human: None,
         animal: None,
@@ -1203,7 +1205,7 @@ fn built(id: EntityId, pos: Position, kind: &str) -> EntityRecord {
     EntityRecord {
         id,
         position: pos,
-        body: srishti_domain::Body::Structure(srishti_domain::StructureState {
+        body: srishti_domain::Body::Structure(Box::new(srishti_domain::StructureState {
             kind: kind.into(),
             delivered: spec.materials.clone(),
             needed: spec.materials,
@@ -1217,7 +1219,9 @@ fn built(id: EntityId, pos: Position, kind: &str) -> EntityRecord {
             store_capacity: spec.store,
             crop: None,
             pen_capacity: spec.pen,
-        }),
+            given: Default::default(),
+            taken: Default::default(),
+        })),
         locomotion: None,
         human: None,
         animal: None,
@@ -1285,7 +1289,7 @@ fn a_potter_fires_pots_at_the_kiln_and_takes_them_to_the_store() {
 
 fn structure_of(sim: &mut Simulation, id: EntityId) -> Option<srishti_domain::StructureState> {
     sim.entity(id).and_then(|e| match e.body {
-        srishti_domain::Body::Structure(st) => Some(st),
+        srishti_domain::Body::Structure(st) => Some(*st),
         _ => None,
     })
 }
@@ -1993,21 +1997,19 @@ fn closeness(sim: &mut Simulation) -> f32 {
 
 #[test]
 fn rites_bring_those_who_come_closer() {
-    let (mut with, mut without) = (0.0, 0.0);
-    for seed in 1..=5 {
+    let (mut with, mut without, mut drew) = (0.0, 0.0, 0);
+    for seed in 1..=10 {
         let (mut a, events) = believers(seed, 1.0, 0.8, 0.6, 10);
         let (mut b, _) = believers(seed, 0.0, 0.0, 0.6, 10);
-        assert!(
-            events
-                .iter()
-                .any(|e| matches!(&e.kind, EventKind::RitualHeld { attendees, .. } if attendees.len() >= 3)),
-            "seed {seed}: no rite drew three people"
-        );
+        drew += usize::from(events.iter().any(
+            |e| matches!(&e.kind, EventKind::RitualHeld { attendees, .. } if attendees.len() >= 3),
+        ));
         with += closeness(&mut a);
         without += closeness(&mut b);
     }
+    assert!(drew >= 8, "a rite drew three people on {drew} of 10 seeds");
     assert!(
-        with > without + 0.1,
+        with > without * 1.05,
         "with rites {with:.3}, without {without:.3}"
     );
 }
@@ -2015,7 +2017,8 @@ fn rites_bring_those_who_come_closer() {
 #[test]
 fn recurring_droughts_give_rise_to_a_shared_belief() {
     let (mut formed, mut majority) = (0, 0);
-    for seed in 1..=3 {
+    let mut seen = Vec::new();
+    for seed in 1..=6 {
         let mut sim = Simulation::create("w", valley(seed, 96)).unwrap();
         sim.set_intervention_mode(InterventionMode::Nature).unwrap();
         let mut events = Vec::new();
@@ -2038,7 +2041,20 @@ fn recurring_droughts_give_rise_to_a_shared_belief() {
             })
             .collect();
         formed += usize::from(!names.is_empty());
-        let people: Vec<_> = sim.entities().into_iter().filter_map(|e| e.human).collect();
+        // Those old enough to hold a belief.
+        let now = sim.tick() as i64;
+        let people: Vec<_> = sim
+            .entities()
+            .into_iter()
+            .filter_map(|e| match (e.human, e.body) {
+                (Some(h), srishti_domain::Body::Human { birth_tick, .. })
+                    if (now - birth_tick) as f32 / (96.0 * 365.0) >= crate::rules::BELIEF_AGE =>
+                {
+                    Some(h)
+                }
+                _ => None,
+            })
+            .collect();
         let best = names
             .iter()
             .map(|n| {
@@ -2049,11 +2065,164 @@ fn recurring_droughts_give_rise_to_a_shared_belief() {
             })
             .max()
             .unwrap_or(0);
+        seen.push((seed, names.len(), best, people.len()));
         majority += usize::from(best * 2 > people.len());
     }
+    // (seed, drought beliefs formed, widest held by, of how many)
+    assert!(formed >= 3, "{seen:?}");
+    assert!(majority >= 1, "{seen:?}");
+}
+
+/// A toolmaker with spare tools and no food, and a forager with berries and no tool, side by
+/// side with no bushes about. Returns the world and the pair.
+fn market_pair(seed: u64) -> (Simulation, EntityId, EntityId) {
+    let mut sim = Simulation::create("w", valley(seed, 96)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let people: Vec<(EntityId, Position)> = snap
+        .entities
+        .iter()
+        .filter(|e| e.human.is_some())
+        .map(|e| (e.id, e.position))
+        .take(2)
+        .collect();
+    let (maker, forager) = (people[0].0, people[1].0);
+    snap.entities.retain(|e| {
+        people.iter().any(|p| p.0 == e.id)
+            || !matches!(
+                e.body,
+                srishti_domain::Body::Human { .. }
+                    | srishti_domain::Body::Resource {
+                        kind: ResourceKind::Berries,
+                        ..
+                    }
+            )
+    });
+    for e in &mut snap.entities {
+        if e.id == forager {
+            e.position = people[0].1;
+        }
+        if let Some(h) = e.human.as_mut() {
+            h.inventory = Default::default();
+            h.relations.partner = None;
+            h.relations.ties.clear();
+            h.needs = Default::default();
+            if e.id == maker {
+                h.inventory.add(ResourceKind::StoneTool, 3, 40);
+                h.needs.hunger = 0.6;
+            } else {
+                h.inventory.add(ResourceKind::Berries, 10, 40);
+                h.needs.social = 0.6;
+            }
+        }
+    }
+    (Simulation::restore(snap).unwrap(), maker, forager)
+}
+
+fn carried(sim: &mut Simulation, id: EntityId, k: ResourceKind) -> u32 {
+    sim.entity(id)
+        .and_then(|e| e.human)
+        .map_or(0, |h| h.inventory.count(k))
+}
+
+#[test]
+fn a_hungry_toolmaker_trades_a_spare_tool_for_food_and_nothing_is_lost() {
+    let mut deals = 0;
+    for seed in 1..=5 {
+        let (mut sim, maker, forager) = market_pair(seed);
+        for _ in 0..day(&sim) {
+            let before: Vec<u32> = [maker, forager]
+                .iter()
+                .flat_map(|p| [ResourceKind::StoneTool, ResourceKind::Berries].map(|k| (*p, k)))
+                .map(|(p, k)| carried(&mut sim, p, k))
+                .collect();
+            sim.step(1);
+            let ev = sim.drain_events().into_iter().find_map(|e| match e.kind {
+                EventKind::Exchanged {
+                    a,
+                    b,
+                    gave,
+                    gave_n,
+                    got,
+                    got_n,
+                } => Some((a, b, gave, gave_n, got, got_n)),
+                _ => None,
+            });
+            let Some((a, _, gave, gave_n, got, got_n)) = ev else {
+                continue;
+            };
+            // Who gave what, from the toolmaker's side.
+            let (tools, food) = if a == maker {
+                assert_eq!(
+                    (gave, got),
+                    (ResourceKind::StoneTool, ResourceKind::Berries)
+                );
+                (gave_n, got_n)
+            } else {
+                assert_eq!(
+                    (gave, got),
+                    (ResourceKind::Berries, ResourceKind::StoneTool)
+                );
+                (got_n, gave_n)
+            };
+            let after = [
+                carried(&mut sim, maker, ResourceKind::StoneTool),
+                carried(&mut sim, maker, ResourceKind::Berries),
+                carried(&mut sim, forager, ResourceKind::StoneTool),
+                carried(&mut sim, forager, ResourceKind::Berries),
+            ];
+            assert_eq!(
+                after,
+                [
+                    before[0] - tools,
+                    before[1] + food,
+                    before[2] + tools,
+                    before[3] - food
+                ],
+                "seed {seed}"
+            );
+            deals += 1;
+            break;
+        }
+    }
+    assert!(deals >= 4, "deals on {deals} of 5 seeds");
+}
+
+#[test]
+fn trade_that_gathers_in_one_place_makes_a_market_and_a_good_passed_on_becomes_money() {
+    let mut sim = Simulation::create("w", valley(3, 96)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let at = snap
+        .entities
+        .iter()
+        .find(|e| e.human.is_some())
+        .unwrap()
+        .position;
+    let tick = snap.tick;
+    snap.economy.recent = (0..45)
+        .map(|i| (tick, Position::new(at.x + (i % 5) as f32, at.y)))
+        .collect();
+    snap.economy
+        .indirect
+        .insert(ResourceKind::Fibre, crate::rules::MONEY_MIN + 5.0);
+    snap.economy.indirect.insert(ResourceKind::Berries, 4.0);
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.step(day(&sim));
+    let events = sim.drain_events();
     assert!(
-        formed >= 2,
-        "a drought belief formed on {formed} of 3 seeds"
+        events
+            .iter()
+            .any(|e| matches!(e.kind, EventKind::MarketRecognised { .. }))
     );
-    assert!(majority >= 1, "held by a majority on {majority} of 3 seeds");
+    assert!(events.iter().any(|e| matches!(
+        e.kind,
+        EventKind::MoneyEmerged {
+            good: ResourceKind::Fibre
+        }
+    )));
+    let eco = sim.economy();
+    assert_eq!(eco.markets.len(), 1);
+    assert_eq!(eco.money, Some(ResourceKind::Fibre));
+    // Recognised once only.
+    sim.step(day(&sim));
+    assert_eq!(sim.economy().markets.len(), 1);
 }

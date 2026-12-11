@@ -1,4 +1,4 @@
-import type { Belief, Cause, DeathCause, GoalKind, HistoryEvent, Lore, MemoryItem, Norm, Role, Trigger } from "../net/protocol";
+import type { Belief, Cause, DeathCause, ResourceKind, GoalKind, HistoryEvent, Lore, MemoryItem, Norm, Role, Trigger } from "../net/protocol";
 
 export const ROLE_NAMES: Record<Role, string> = {
   gatherer: "gatherer",
@@ -214,6 +214,12 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
     }
     case "norm_broken":
       return `${who(e.entity)} went against "${NORM_NAMES[e.norm]}", and ${e.seen_by.map(who).join(" and ")} saw it`;
+    case "exchanged":
+      return `${who(e.a)} swapped ${goods(e.gave, e.gave_n)} with ${who(e.b)} for ${goods(e.got, e.got_n)}`;
+    case "market_recognised":
+      return `So much trading happens in one spot that it has become a meeting place (${e.exchanges} swaps in two months)`;
+    case "money_emerged":
+      return `People now take ${goods(e.good, 2).replace(/^2 /, "")} mostly to pass on: it has become money`;
     case "cared":
       return `${who(e.carer)} sat with ${who(e.patient)} through a sickness`;
     case "ruin_cleared":
@@ -248,7 +254,7 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
 export function isNotable(e: HistoryEvent): boolean {
   if (e.kind === "born" || e.kind === "died") return e.name !== undefined;
   if (e.kind === "discovered") return e.first_in_world;
-  if (e.kind === "cared") return false;
+  if (e.kind === "cared" || e.kind === "exchanged") return false;
   if (e.kind === "ritual_held") return e.attendees.length > 0;
   if (e.kind === "quarrelled" || e.kind === "shared" || e.kind === "goal_adopted" || e.kind === "harvested" || e.kind === "slaughtered") return false;
   // A considered choice after a death, a quarrel or a discovery is part of the story.
@@ -299,4 +305,26 @@ export function believes(beliefs: Record<string, Belief> | undefined): string | 
 export function holdsTo(norms: Partial<Record<Norm, number>> | undefined): string | undefined {
   const held = (Object.entries(norms ?? {}) as [Norm, number][]).filter(([, v]) => v >= 0.2);
   return held.length ? held.map(([n]) => NORM_NAMES[n]).join("; ") : undefined;
+}
+
+const GOODS: Partial<Record<ResourceKind, [string, string]>> = {
+  berries: ["berries", "berries"],
+  meat: ["meat", "meat"],
+  wood: ["wood", "wood"],
+  stone: ["stone", "stone"],
+  clay: ["clay", "clay"],
+  fibre: ["fibre", "fibre"],
+  brick: ["brick", "bricks"],
+  stone_tool: ["stone tool", "stone tools"],
+  cord: ["cord", "cords"],
+  stone_axe: ["stone axe", "stone axes"],
+  digging_stick: ["digging stick", "digging sticks"],
+  pot: ["pot", "pots"],
+};
+
+/** "3 berries", "a stone tool", "2 pots". */
+export function goods(kind: ResourceKind, n: number): string {
+  const [one, many] = GOODS[kind] ?? [kind, kind];
+  if (n === 1) return one === many ? `1 ${one}` : `a ${one}`;
+  return `${n} ${many}`;
 }

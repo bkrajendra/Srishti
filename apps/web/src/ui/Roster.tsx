@@ -39,6 +39,13 @@ export function Roster() {
             : "none yet; people need homes and a place to come back to"}
         </p>
       )}
+      {pop?.trade && pop.trade.exchanges > 0 && (
+        <p className="text-xs text-stone-400" data-testid="trade">
+          Trade: {pop.trade.exchanges} swaps
+          {pop.trade.markets > 0 && ` · ${pop.trade.markets} meeting place${pop.trade.markets === 1 ? "" : "s"} for trade`}
+          {pop.trade.money && ` · ${pop.trade.money.replace(/_/g, " ")} used as money`}
+        </p>
+      )}
       <ul className="flex flex-wrap gap-1">
         {humans.map((h) => (
           <li key={h.id}>

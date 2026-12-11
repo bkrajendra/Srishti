@@ -59,6 +59,7 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/v1/world/events", get(events))
         .route("/v1/world/chronicle", get(chronicle))
         .route("/v1/world/settlements", get(settlements))
+        .route("/v1/world/economy", get(economy))
         .route("/v1/world/llm-calls", get(llm_calls))
         .route("/v1/world/llm-calls/{id}", get(llm_call))
         .route("/v1/agents/{id}/llm-calls", get(agent_llm_calls))
@@ -321,6 +322,10 @@ async fn chronicle(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
 
 async fn settlements(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
     Ok(Json(s.sim.settlements().await?))
+}
+
+async fn economy(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
+    Ok(Json(s.sim.economy().await?))
 }
 
 async fn entity(State(s): State<AppState>, Path(id): Path<u64>) -> ApiResult<impl IntoResponse> {

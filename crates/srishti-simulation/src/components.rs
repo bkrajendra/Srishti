@@ -228,6 +228,10 @@ impl Ponder {
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Settlements(pub Vec<d::Settlement>);
 
+/// The world's trade record (M5e).
+#[derive(Resource, Debug, Default, Clone)]
+pub struct Trade(pub d::Economy);
+
 /// Names of every human who ever lived, so new names never repeat.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Names(pub BTreeSet<String>);

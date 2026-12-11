@@ -42,6 +42,9 @@ pub struct WorldSnapshot {
     /// Every settlement ever recognised, abandoned ones included. Schema 5.
     #[serde(default)]
     pub settlements: Vec<crate::settlement::Settlement>,
+    /// Trade record (M5e).
+    #[serde(default)]
+    pub economy: crate::economy::Economy,
 }
 
 /// Temporary environmental modifiers, set by nature interventions.

@@ -180,6 +180,9 @@ async fn control_endpoints_require_token_when_configured() {
     );
     // Reads stay open to observers.
     assert_eq!(http(host.addr, "GET", "/v1/world", None, None).await.0, 200);
+    let (status, eco) = http(host.addr, "GET", "/v1/world/economy", None, None).await;
+    assert_eq!(status, 200);
+    assert_eq!(eco["exchanges"], 0);
     host.stop().await.unwrap();
 }
 

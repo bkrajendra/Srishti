@@ -317,3 +317,45 @@ pub const HOARD_FOOD: u32 = 4;
 pub const HUNGRY_KIN: f32 = 0.75;
 /// Extra trust and liking lost in a thief, times how firmly the witness holds the norm.
 pub const NORM_THEFT_TRUST: f32 = 0.3;
+
+// Exchange (M5e). Values are in berries' worth of food.
+/// Food someone wants on hand; beyond it, food is worth a quarter as much to them.
+pub const TRADE_FOOD_WANT: u32 = 4;
+pub const SURPLUS_FOOD_VALUE: f32 = 0.25;
+/// A first tool or pot, and any spare.
+pub const TOOL_VALUE: f32 = 3.0;
+pub const POT_VALUE: f32 = 1.5;
+pub const SPARE_VALUE: f32 = 0.3;
+/// A material a known recipe uses, up to this many; otherwise.
+pub const MATERIAL_WANT: u32 = 3;
+pub const MATERIAL_VALUE: f32 = 0.6;
+pub const IDLE_MATERIAL_VALUE: f32 = 0.1;
+/// Worth of a fully saleable good, whatever its use.
+pub const SALE_VALUE: f32 = 1.0;
+/// Units of one good offered in one swap, and the least each side must gain.
+pub const MAX_TRADE_UNITS: u32 = 4;
+pub const MIN_TRADE_GAIN: f32 = 0.3;
+/// Below this trust nobody deals.
+pub const TRADE_TRUST: f32 = 0.2;
+/// Saleability learned per exchange seen, and kept per day.
+pub const SALEABILITY_STEP: f32 = 0.05;
+pub const SALEABILITY_KEEP: f32 = 0.98;
+/// Taken-to-pass-on counts kept per day; money once one good has this many and this share.
+pub const INDIRECT_KEEP: f32 = 0.995;
+pub const MONEY_MIN: f32 = 30.0;
+pub const MONEY_SHARE: f32 = 0.5;
+/// A market: this many exchanges within this many tiles over the last this-many days, and
+/// none already within twice the radius.
+pub const MARKET_EXCHANGES: u32 = 40;
+pub const MARKET_RADIUS: f32 = 8.0;
+pub const MARKET_DAYS: u64 = 60;
+pub const RATIO_POINTS: usize = 400;
+/// Days in a season, for closing trade rates.
+pub const DAYS_PER_SEASON: u64 = 91;
+/// Most recent exchange places kept for finding markets.
+pub const MARKET_MEMORY: usize = 2000;
+/// Hunger at which someone with goods to spare goes to trade for food, and how strongly.
+pub const TRADE_HUNGER: f32 = 0.35;
+pub const TRADE_PULL: f32 = 0.7;
+/// Liking at which a spare tool is given rather than traded.
+pub const GIFT_AFFINITY: f32 = 0.3;

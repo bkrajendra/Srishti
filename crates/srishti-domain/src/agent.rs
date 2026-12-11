@@ -298,6 +298,11 @@ pub struct LifeStats {
     /// Places passed on to someone else (M5c).
     #[serde(default)]
     pub told: u32,
+    /// Exchanges made, and food received in them (M5e).
+    #[serde(default)]
+    pub trades: u32,
+    #[serde(default)]
+    pub food_by_trade: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -564,6 +569,33 @@ pub struct StructureState {
     /// Animals a pen holds; zero for everything else.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub pen_capacity: u32,
+    /// A store's ledger: food each person has put in and taken out (M5e). Written as
+    /// `[id, units]` pairs: a structure sits inside an internally tagged enum, where JSON
+    /// object keys cannot be read back as numbers.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "id_pairs")]
+    pub given: BTreeMap<EntityId, u32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "id_pairs")]
+    pub taken: BTreeMap<EntityId, u32>,
+}
+
+mod id_pairs {
+    use std::collections::BTreeMap;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use crate::entity::EntityId;
+
+    pub fn serialize<S: Serializer>(m: &BTreeMap<EntityId, u32>, s: S) -> Result<S::Ok, S::Error> {
+        m.iter().collect::<Vec<_>>().serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<BTreeMap<EntityId, u32>, D::Error> {
+        Ok(Vec::<(EntityId, u32)>::deserialize(d)?
+            .into_iter()
+            .collect())
+    }
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -615,5 +647,37 @@ impl StructureState {
 
     pub fn materials_complete(&self) -> bool {
         self.needed.keys().all(|k| self.missing(*k) == 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_store_ledger_survives_json_inside_a_body() {
+        let mut st = StructureState {
+            kind: "store_pit".into(),
+            needed: BTreeMap::new(),
+            delivered: BTreeMap::new(),
+            progress: 1.0,
+            condition: 1.0,
+            capacity: 0,
+            complete: true,
+            founder: EntityId(1),
+            builders: vec![],
+            stock: BTreeMap::new(),
+            store_capacity: 10,
+            crop: None,
+            pen_capacity: 0,
+            given: BTreeMap::new(),
+            taken: BTreeMap::new(),
+        };
+        st.given.insert(EntityId(216), 4);
+        st.taken.insert(EntityId(7), 2);
+        let body = crate::entity::Body::Structure(Box::new(st));
+        let json = serde_json::to_string(&body).unwrap();
+        let back: crate::entity::Body = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, body);
     }
 }

@@ -170,6 +170,17 @@ pub struct Population {
     /// Food held in shared stores.
     #[serde(default)]
     pub stored_food: u32,
+    /// Trade so far (M5e). Full record: `GET /v1/world/economy`.
+    #[serde(default)]
+    pub trade: TradeSummary,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct TradeSummary {
+    pub exchanges: u64,
+    pub markets: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub money: Option<srishti_domain::ResourceKind>,
 }
 
 /// An active settlement, for status. Full records: `GET /v1/world/settlements`.

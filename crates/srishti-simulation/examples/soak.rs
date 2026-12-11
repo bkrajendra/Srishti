@@ -31,6 +31,8 @@ fn main() {
         let (mut ruined, mut cleared, mut thefts, mut seen) = (0u32, 0u32, 0u32, 0u32);
         let (mut formed, mut rites, mut mournings, mut came, mut cared, mut breaches) =
             (0u32, 0u32, 0u32, 0usize, 0u32, 0u32);
+        let mut swaps = 0u32;
+        let mut goods: std::collections::BTreeMap<String, u32> = Default::default();
         for e in &events {
             match &e.kind {
                 EventKind::BeliefFormed { .. } => formed += 1,
@@ -44,6 +46,13 @@ fn main() {
                     came += attendees.len();
                 }
                 EventKind::Cared { .. } => cared += 1,
+                EventKind::Exchanged { gave, got, .. } => {
+                    swaps += 1;
+                    *goods.entry(format!("{gave:?}")).or_insert(0) += 1;
+                    *goods.entry(format!("{got:?}")).or_insert(0) += 1;
+                }
+                EventKind::MarketRecognised { .. } => made.push("market recognised".into()),
+                EventKind::MoneyEmerged { good } => made.push(format!("money: {good:?}")),
                 EventKind::NormBroken { .. } => breaches += 1,
                 EventKind::StructureRuined { .. } => ruined += 1,
                 EventKind::RuinCleared { .. } => cleared += 1,
@@ -219,6 +228,39 @@ fn main() {
                 "          beliefs: formed {formed}, rites {rites}, mournings {mournings}, came {came}, cared {cared}, breaches {breaches} | held {held:?} | norms share {:.2} stores {:.2}",
                 norm(srishti_domain::Norm::ShareWithKin),
                 norm(srishti_domain::Norm::LeaveOthersStores)
+            );
+        }
+        {
+            let hs: Vec<_> = sim.entities().into_iter().filter_map(|e| e.human).collect();
+            let spec: Vec<_> = hs
+                .iter()
+                .filter(|h| h.social.roles.contains(&srishti_domain::Role::Craftsperson))
+                .map(|h| &**h)
+                .collect();
+            let share = |v: &[&srishti_domain::HumanState]| {
+                let by: u32 = v.iter().map(|h| h.life.stats.food_by_trade).sum();
+                let ate: u32 = v.iter().map(|h| h.life.stats.meals).sum();
+                by as f32 / ate.max(1) as f32
+            };
+            let all: Vec<_> = hs.iter().map(|h| &**h).collect();
+            let eco = sim.economy();
+            println!(
+                "          trade: {swaps} swaps {goods:?} | food by trade: craftspeople {:.2} ({}), everyone {:.2} | markets {} money {:?} indirect {:?} | last rates {:?}",
+                share(&spec),
+                spec.len(),
+                share(&all),
+                eco.markets.len(),
+                eco.money,
+                eco.indirect
+                    .iter()
+                    .map(|(k, v)| format!("{k:?} {v:.0}"))
+                    .collect::<Vec<_>>(),
+                eco.ratios
+                    .iter()
+                    .rev()
+                    .take(3)
+                    .map(|r| format!("{:?} {:.1}", r.good, r.food_per_unit))
+                    .collect::<Vec<_>>()
             );
         }
         let places: Vec<String> = sim

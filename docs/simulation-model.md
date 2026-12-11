@@ -24,6 +24,7 @@ Single-threaded `bevy_ecs` schedule, chained in this order (spec section 16.4). 
 | 3 | `index::build_index` | perception | Sorted spatial index of living entities, built from the state at the start of the tick so everyone sees the same world, and a restored world sees exactly what an uninterrupted one would (moved here in M5b; it used to run after biology, which left the first tick after a restore with an empty index) |
 | 4 | `needs::update_humans`, `update_animals`, `illness`, then daily social, weather, fields, animals, stocktake and governance | biology | Needs rise per simulated day, health damage and healing, infants nurse near their mother, emotions drift, meat spoils, old age |
 | 4a | `belief::daily` | beliefs, gatherings, norms (M5d) | Closes gatherings that have run their time; once a day per person (staggered), beliefs form, grow or fade, mournings and rites are called, and hoarding beside hungry kin is noticed |
+| 4a' | `exchange::daily` | trade (M5e) | Once a day: saleability fades, a season's food-for-good rates close, a spot where trade keeps happening is recognised as a market, and a good taken mostly to pass on is recognised as money |
 | 4b | `speech::perceive` | sight, warnings and words (M5c) | Each person notes berry patches in sight (every 30 min, staggered), forgets ones seen bare, coins words for new things, children pick up words from a parent nearby, and anyone calls out a wolf in sight to everyone within 25 tiles |
 | 5 | `human_ai::decide`, `animal_ai::decide` | decisions | Humans: utility scores from needs and personality plus small noise, with hysteresis; survival outranks leisure. Animals: ordered instincts |
 | 6 | `movement::move_entities` | movement | Speed in tiles per simulated minute, sub-steps of 0.5 tile, never into water. When the straight line is blocked, A* (`nav.rs`) plans waypoints; unreachable goals end the activity. Chasers track moving targets |
@@ -153,6 +154,22 @@ Code in `systems/belief.rs`, with talk in `act::socialise`, gatherings and care 
 - **Deliberation**: the context lists up to 3 beliefs with strength. A belief at 0.5 or more opens the goal `honour_belief`, which favours going to and calling rites. The scripted mind picks it for a strong believer (0.7 or more) who is caring or fearful.
 
 Tests: `a_belief_about_sickness_spreads_through_a_sick_band`, `rites_bring_those_who_come_closer`, `recurring_droughts_give_rise_to_a_shared_belief`, `a_thief_loses_more_with_those_who_hold_the_norm`, and the theft test now checks the owner learns the norm.
+
+## Exchange (M5e)
+
+Code in `economy.rs` (values and the best swap, pure), `act::trade`, `systems/exchange.rs`; constants in `rules.rs`. Goods are only ever moved, never made: the swap takes exactly what was agreed from each side and adds it to the other, after checking both can carry it.
+
+- **When**: after a conversation that went well, two people who are not close kin (partner, parent, child) and trust each other at 0.2 or more look for a swap. Kin share instead. A spare stone tool is now a gift only for kin and friends (affinity 0.3 or more); anyone else is offered a trade.
+- **Worth** (in berries' worth of food, per unit, given what they already hold): food 1 (meat 2) until they hold 4 food, then a quarter of that; a first tool 3, a first pot 1.5, spares 0.3; a material a recipe they know uses 0.6 up to 3 held, otherwise 0.1. A good's worth is at least its saleability (0 to 1) x 1.
+- **The swap**: every pair of goods and 1 to 4 units of each; both must gain at least 0.3; the swap with the largest gain for the two together is made. Each exchange is an `Exchanged` event with both goods and quantities.
+- **Going to trade**: someone hungrier than 0.35 who carries no food but has goods to spare goes to the nearest adult non-relative with food (score 0.7 x hunger).
+- **Saleability**: each exchange raises both people's saleability of both goods by 0.05; it fades by 2 % a day. A good taken where its use is worth less than half of what it was taken for counts as taken to pass on. Those counts fade by 0.5 % a day; once one good has 30 and half of all of them, it is money (`MoneyEmerged`, once).
+- **Rates**: for each good traded for food, the food given per unit is totalled over each 91-day season into `economy.ratios`.
+- **Markets**: when 40 exchanges in the last 60 days happened within 8 tiles of one spot, and no market is within 16 tiles, a market is recognised (`MarketRecognised`).
+- **Stores**: each store keeps a ledger of food each person put in (`given`) and took out (`taken`).
+- **API**: `GET /v1/world/economy`; world status carries exchanges, markets and money.
+
+Tests: `a_hungry_toolmaker_trades_a_spare_tool_for_food_and_nothing_is_lost` (inventories before and after the exchange tick match the event exactly), `trade_that_gathers_in_one_place_makes_a_market_and_a_good_passed_on_becomes_money`, the three `economy::tests`, and a JSON round trip of a store ledger.
 
 ## Property (M5b)
 

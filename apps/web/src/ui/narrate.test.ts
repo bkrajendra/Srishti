@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryEvent, Lore } from "../net/protocol";
-import { believes, holdsTo, isNotable, knowsOf, narrate, recall, recipeName, someWords, warnedBy } from "./narrate";
+import { believes, goods, holdsTo, isNotable, knowsOf, narrate, recall, recipeName, someWords, warnedBy } from "./narrate";
 
 const who = (id: number) => ["Asha", "Devan", "Mira"][id] ?? `#${id}`;
 
@@ -211,5 +211,16 @@ describe("words (M5c part 2)", () => {
     ).toBe("Mora, who sends the wolves (strong); Tesu, who sends sickness (faint)");
     expect(holdsTo({ share_with_kin: 0.5, leave_others_stores: 0.1 })).toBe("food is shared with one's own");
     expect(holdsTo({})).toBeUndefined();
+  });
+
+  it("tells of trade (M5e)", () => {
+    const swap: HistoryEvent = { seq: 1, tick: 1, kind: "exchanged", a: 0, b: 1, gave: "stone_tool", gave_n: 1, got: "berries", got_n: 4 };
+    expect(narrate(swap, who)).toBe("Asha swapped a stone tool with Devan for 4 berries");
+    expect(isNotable(swap)).toBe(false);
+    const money: HistoryEvent = { seq: 2, tick: 2, kind: "money_emerged", good: "pot" };
+    expect(narrate(money, who)).toBe("People now take pots mostly to pass on: it has become money");
+    expect(isNotable(money)).toBe(true);
+    expect(goods("brick", 1)).toBe("a brick");
+    expect(goods("clay", 1)).toBe("1 clay");
   });
 });
