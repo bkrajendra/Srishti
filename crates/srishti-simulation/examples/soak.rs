@@ -126,6 +126,33 @@ fn main() {
             "          knowledge {:?} taught {taught} | buildings {:?} sites {} store {} harvested {harvested} slaughtered {slaughtered} | ruins {} ruined {ruined} cleared {cleared} thefts {thefts} seen {seen} | roles {:?}",
             c.knowledge, c.structures, c.sites, c.stored_food, c.ruins, c.roles
         );
+        {
+            let hs: Vec<_> = sim.entities().into_iter().filter_map(|e| e.human).collect();
+            let n = hs.len().max(1) as f32;
+            let warnings: u32 = hs.iter().map(|h| h.life.stats.warnings).sum();
+            let told: u32 = hs.iter().map(|h| h.life.stats.told).sum();
+            let lore: usize = hs.iter().map(|h| h.social.lore.len()).sum();
+            let heard: usize = hs
+                .iter()
+                .map(|h| {
+                    h.social
+                        .lore
+                        .iter()
+                        .filter(|l| l.heard_from.is_some())
+                        .count()
+                })
+                .sum();
+            let hops = hs
+                .iter()
+                .flat_map(|h| h.social.lore.iter().map(|l| l.hops))
+                .max()
+                .unwrap_or(0);
+            println!(
+                "          speech: warnings {warnings} told {told} (living, lifetime) | lore per person {:.1}, heard {:.1}, max hops {hops}",
+                lore as f32 / n,
+                heard as f32 / n
+            );
+        }
         let places: Vec<String> = sim
             .settlements()
             .iter()

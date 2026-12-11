@@ -143,4 +143,38 @@ pub struct SocialState {
     /// The latest deliberation, accepted or not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thought: Option<crate::cognition::Thought>,
+    /// Places and dangers this person knows of, seen or heard (M5c).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lore: Vec<Lore>,
+}
+
+/// What a piece of lore is about (M5c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Topic {
+    /// Berries to pick.
+    Food,
+    /// A predator about.
+    Danger,
+}
+
+/// Something known about a place: seen with one's own eyes or heard from someone (M5c). Heard
+/// lore can be stale or wrong; it is dropped once seen to be so.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Lore {
+    pub topic: Topic,
+    pub pos: crate::entity::Position,
+    /// The thing itself (a berry bush, a wolf), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<EntityId>,
+    /// When it was last seen to be so, by whoever saw it.
+    pub seen_tick: u64,
+    /// Who told this person; `None` when they saw it themselves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard_from: Option<EntityId>,
+    /// How many tellings away from someone who saw it (0 = seen).
+    #[serde(default)]
+    pub hops: u8,
+    /// 0..=1: how much it is believed.
+    pub confidence: f32,
 }

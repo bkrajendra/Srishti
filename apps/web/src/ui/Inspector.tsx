@@ -6,7 +6,7 @@ import { controller } from "../world3d/controller";
 import { ageYears, lifeStage, pct } from "./format";
 import { Mind } from "./Mind";
 import { LlmCalls } from "./LlmCalls";
-import { GOAL_NAMES, PRIORITY_NAMES, ROLE_NAMES, recall, recipeName } from "./narrate";
+import { GOAL_NAMES, PRIORITY_NAMES, ROLE_NAMES, knowsOf, recall, recipeName, warnedBy } from "./narrate";
 
 /** Details for the selected entity, fetched on demand from the host. */
 export function Inspector() {
@@ -206,7 +206,12 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
             ["Home", h.social?.home !== undefined ? `${controller.describe(h.social.home)}${homeIn(h.social.home, status)}` : "sleeps wherever night falls"],
             ...leads(id, status),
             ["Carrying", items.length ? items.join(", ") : "nothing"],
-            ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts`],
+            ["Life so far", `${s.meals} meals, ${s.gathered} gathered, ${s.kills}/${s.hunts} hunts${s.warnings ? `, ${s.warnings} warnings called` : ""}${s.told ? `, ${s.told} places passed on` : ""}`],
+            ["Knows of", knowsOf(h.social?.lore, who)],
+            ...(() => {
+              const w = warnedBy(h.social?.lore, status.tick, status.ticks_per_day / 24, who);
+              return w ? ([["Alert", w]] as [string, string][]) : [];
+            })(),
           ]}
         />
       </div>

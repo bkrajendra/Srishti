@@ -1537,3 +1537,239 @@ fn taking_from_another_home_is_remembered_by_those_who_see_it() {
             .any(|m| m.kind == srishti_domain::MemoryKind::Robbed && m.about == Some(thief))
     );
 }
+
+/// Six people alone in a ring around a starving wolf with nothing else to eat, at midday.
+/// Returns how often the wolf bites someone in a day, or None if the seed has no wolf.
+fn wolf_ring(seed: u64, speech: bool) -> Option<u32> {
+    let cfg = WorldConfig {
+        speech,
+        ..valley(seed, 1440)
+    };
+    let mut sim = Simulation::create("w", cfg).unwrap();
+    sim.step(720);
+    let mut snap = sim.snapshot().unwrap();
+    let (wolf, at) = snap.entities.iter().find_map(|e| match e.body {
+        srishti_domain::Body::Animal {
+            species: Species::Wolf,
+            ..
+        } => Some((e.id, e.position)),
+        _ => None,
+    })?;
+    let people: Vec<EntityId> = snap
+        .entities
+        .iter()
+        .filter(|e| e.human.is_some())
+        .map(|e| e.id)
+        .take(6)
+        .collect();
+    let spots: Vec<Position> = (0..360)
+        .map(|d| {
+            let a = (d as f32).to_radians();
+            Position::new(at.x + a.cos() * 18.0, at.y + a.sin() * 18.0)
+        })
+        .filter(|p| snap.terrain.walkable(p.x, p.y))
+        .collect();
+    let mut placed: Vec<Position> = Vec::new();
+    for p in spots {
+        if placed.len() < people.len() && placed.iter().all(|q| q.distance(p) > 6.0) {
+            placed.push(p);
+        }
+    }
+    if placed.len() < people.len() {
+        return None;
+    }
+    snap.entities.retain(|e| match &e.body {
+        srishti_domain::Body::Human { .. } => people.contains(&e.id),
+        srishti_domain::Body::Animal { .. } => e.id == wolf,
+        _ => true,
+    });
+    for e in &mut snap.entities {
+        if let Some(i) = people.iter().position(|p| *p == e.id) {
+            e.position = placed[i];
+            let h = e.human.as_mut().unwrap();
+            h.vitals.health = 1.0;
+            h.needs = Default::default();
+            h.activity = Default::default();
+            h.social.lore.clear();
+        }
+        if e.id == wolf {
+            let a = e.animal.as_mut().unwrap();
+            a.needs.hunger = 0.99;
+            a.needs.thirst = 0.0;
+            a.needs.fatigue = 0.0;
+            a.activity = Default::default();
+        }
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    // Count the wolf's bites: health falling by a fifth or more in one tick.
+    let mut health: Vec<f32> = vec![1.0; people.len()];
+    let mut bites = 0;
+    // The first three hours: the wolf's approach.
+    for _ in 0..day(&sim) / 8 {
+        sim.step(1);
+        for (i, p) in people.iter().enumerate() {
+            let now = sim
+                .entity(*p)
+                .and_then(|e| e.human)
+                .map_or(0.0, |h| h.vitals.health);
+            if health[i] - now >= 0.2 {
+                bites += 1;
+            }
+            health[i] = now;
+        }
+    }
+    Some(bites)
+}
+
+#[test]
+fn a_warning_call_spares_people_from_a_hungry_wolf() {
+    let (mut with, mut without, mut runs) = (0, 0, 0);
+    for seed in 1..=30 {
+        if let (Some(a), Some(b)) = (wolf_ring(seed, true), wolf_ring(seed, false)) {
+            with += a;
+            without += b;
+            runs += 1;
+        }
+    }
+    assert!(runs >= 4, "only {runs} seeds with a wolf");
+    assert!(
+        with * 10 < without * 7,
+        "bites with warnings {with}, without {without} over {runs} seeds"
+    );
+}
+
+#[test]
+fn news_of_a_far_berry_bush_spreads_through_the_band_in_hops() {
+    let mut sim = Simulation::create("w", valley(42, 96)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let band: Vec<(EntityId, Position)> = snap
+        .entities
+        .iter()
+        .filter(|e| e.human.is_some())
+        .map(|e| (e.id, e.position))
+        .collect();
+    let k = band.len() as f32;
+    let centre = Position::new(
+        band.iter().map(|b| b.1.x).sum::<f32>() / k,
+        band.iter().map(|b| b.1.y).sum::<f32>() / k,
+    );
+    // The farthest bush in the valley: nobody will see it while the test runs.
+    let (bush, at) = snap
+        .entities
+        .iter()
+        .filter_map(|e| match e.body {
+            srishti_domain::Body::Resource {
+                kind: ResourceKind::Berries,
+                ..
+            } => Some((e.id, e.position)),
+            _ => None,
+        })
+        .max_by(|a, b| a.1.distance(centre).total_cmp(&b.1.distance(centre)))
+        .unwrap();
+    assert!(at.distance(centre) > 45.0);
+    let first = band[0].0;
+    for e in &mut snap.entities {
+        if e.id == first {
+            e.human
+                .as_mut()
+                .unwrap()
+                .social
+                .lore
+                .push(srishti_domain::Lore {
+                    topic: srishti_domain::Topic::Food,
+                    pos: at,
+                    about: Some(bush),
+                    seen_tick: snap.tick,
+                    heard_from: None,
+                    hops: 0,
+                    confidence: 1.0,
+                });
+        }
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut known = Vec::new();
+    for _ in 0..4 {
+        sim.step(day(&sim));
+        known = band
+            .iter()
+            .filter_map(|(id, _)| {
+                let h = sim.entity(*id)?.human?;
+                let l = h
+                    .social
+                    .lore
+                    .iter()
+                    .find(|l| l.about == Some(bush))
+                    .copied()?;
+                Some((*id, l))
+            })
+            .collect();
+    }
+    let heard: Vec<_> = known.iter().filter(|(_, l)| l.hops > 0).collect();
+    assert!(heard.len() >= 3, "{known:?}");
+    // Each telling is traced to someone who knew it, one hop closer to the source.
+    for (_, l) in &heard {
+        let from = l.heard_from.unwrap();
+        assert!(from == first || known.iter().any(|(id, _)| *id == from));
+    }
+    assert!(heard.iter().any(|(_, l)| l.hops >= 2), "{known:?}");
+}
+
+#[test]
+fn news_of_a_bush_found_bare_is_dropped_and_its_teller_trusted_less() {
+    let mut sim = Simulation::create("w", valley(42, 96)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let people: Vec<(EntityId, Position)> = snap
+        .entities
+        .iter()
+        .filter(|e| e.human.is_some())
+        .map(|e| (e.id, e.position))
+        .take(2)
+        .collect();
+    let (me, teller) = (people[0].0, people[1].0);
+    let (bush, at) = snap
+        .entities
+        .iter()
+        .filter_map(|e| match e.body {
+            srishti_domain::Body::Resource {
+                kind: ResourceKind::Berries,
+                ..
+            } => Some((e.id, e.position)),
+            _ => None,
+        })
+        .min_by(|a, b| {
+            a.1.distance(people[0].1)
+                .total_cmp(&b.1.distance(people[0].1))
+        })
+        .unwrap();
+    for e in &mut snap.entities {
+        if e.id == bush
+            && let srishti_domain::Body::Resource { quantity, .. } = &mut e.body
+        {
+            *quantity = 0.0;
+        }
+        if e.id == me {
+            let h = e.human.as_mut().unwrap();
+            h.relations.ties.insert(
+                teller,
+                srishti_domain::Tie {
+                    trust: 0.5,
+                    ..srishti_domain::Tie::new(0)
+                },
+            );
+            h.social.lore.push(srishti_domain::Lore {
+                topic: srishti_domain::Topic::Food,
+                pos: at,
+                about: Some(bush),
+                seen_tick: snap.tick,
+                heard_from: Some(teller),
+                hops: 1,
+                confidence: 0.75,
+            });
+        }
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.step(day(&sim) / 12);
+    let h = sim.entity(me).unwrap().human.unwrap();
+    assert!(!h.social.lore.iter().any(|l| l.about == Some(bush)));
+    assert!(h.relations.ties[&teller].trust < 0.5);
+}

@@ -244,3 +244,29 @@ pub fn habitat_share(s: Species) -> f32 {
 
 /// Illness risk multiplier for sleeping in the open in winter.
 pub const WINTER_EXPOSURE: f64 = 2.0;
+
+// Speech (M5c).
+/// How far a warning call carries, in tiles.
+pub const SHOUT_RANGE: f32 = 25.0;
+/// How long a predator sighting or warning counts, in minutes.
+pub const DANGER_TTL_MINUTES: u32 = 60;
+/// How far people see berry bushes, in tiles; beyond that they go by what they know.
+pub const FOOD_SIGHT: f32 = 20.0;
+/// Berry bushes this close together count as one place to remember.
+pub const FOOD_PATCH: f32 = 6.0;
+/// How often each person takes stock of the food around them, in minutes.
+pub const SIGHT_EVERY_MINUTES: u32 = 30;
+/// Age from which people call out warnings and pass on news.
+pub const SPEAKING_AGE: f32 = 4.0;
+/// Food places and warnings a person keeps in mind.
+pub const MAX_FOOD_LORE: usize = 16;
+/// Food places passed on in one conversation.
+pub const TELL_PER_TALK: usize = 2;
+pub const MAX_DANGER_LORE: usize = 4;
+/// Below this belief, news is not taken in.
+pub const HEARD_MIN_CONFIDENCE: f32 = 0.25;
+/// Trust lost in whoever passed on a food place that turned out empty, and gained when true.
+pub const STALE_TRUST: f32 = 0.03;
+pub const TRUE_TRUST: f32 = 0.01;
+/// A warning about a predator within this many tiles sends people away early.
+pub const WARNED_FLEE: f32 = 12.0;

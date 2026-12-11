@@ -19,6 +19,7 @@ pub mod movement;
 pub mod needs;
 pub mod settlement;
 pub mod social;
+pub mod speech;
 
 use bevy_ecs::prelude::*;
 use srishti_domain::{ActivityKind, EntityId, Position};

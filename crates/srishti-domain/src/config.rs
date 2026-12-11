@@ -30,6 +30,9 @@ pub struct WorldConfig {
     pub intervention_mode: crate::agent::InterventionMode,
     /// When and how settlements choose leaders (M4b).
     pub governance: GovernanceConfig,
+    /// People call out warnings and pass on what they know (M5c). Off only for comparison
+    /// runs.
+    pub speech: bool,
 }
 
 /// Thresholds for leadership (spec 14.1). Leadership is never scripted: these only say how
@@ -89,6 +92,7 @@ impl Default for WorldConfig {
             gestation_days: 270,
             intervention_mode: crate::agent::InterventionMode::Observer,
             governance: GovernanceConfig::default(),
+            speech: true,
         }
     }
 }

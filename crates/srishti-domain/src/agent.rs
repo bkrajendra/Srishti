@@ -288,6 +288,12 @@ pub struct LifeStats {
     pub gathered: u32,
     pub hunts: u32,
     pub kills: u32,
+    /// Warnings called out about a predator (M5c).
+    #[serde(default)]
+    pub warnings: u32,
+    /// Places passed on to someone else (M5c).
+    #[serde(default)]
+    pub told: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

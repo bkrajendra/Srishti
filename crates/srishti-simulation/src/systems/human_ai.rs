@@ -5,7 +5,7 @@
 use bevy_ecs::prelude::*;
 use bevy_ecs::query::QueryData;
 use rand::RngExt;
-use srishti_domain::{ActivityKind as K, EntityId, LifeStage, Position, ResourceKind, Sex};
+use srishti_domain::{ActivityKind as K, EntityId, LifeStage, Position, ResourceKind, Sex, Topic};
 
 use super::{Plan, is_free, sorted, wander_target};
 use crate::components::*;
@@ -59,6 +59,7 @@ pub fn decide(
     mut q: Query<Me, Without<Dead>>,
 ) {
     let tick = clock.tick;
+    let warn_ttl = u64::from(clock.minutes(DANGER_TTL_MINUTES));
     let mut peers: Vec<Peer> = q
         .iter()
         .map(|m| Peer {
@@ -118,8 +119,12 @@ pub fn decide(
             continue;
         }
 
+        let warning = super::speech::warned(&me.social.0, tick, warn_ttl);
         let act = &me.act.0;
-        let danger = n.safety > 0.5 && act.kind != K::Flee;
+        let danger = (n.safety > 0.5
+            || warning
+                .is_some_and(|w| w.heard_from.is_some() && w.pos.distance(pos) <= WARNED_FLEE))
+            && act.kind != K::Flee;
         if act.kind == K::Sleep {
             let wake = n.thirst > 0.85
                 || n.hunger > 0.9
@@ -193,6 +198,47 @@ pub fn decide(
                 consider(
                     n.safety * (1.3 - p.courage * 0.6) * 1.5,
                     Plan::new(K::Flee, "a wolf is near").to(g),
+                    &mut rng,
+                );
+            }
+        } else if let Some(w) = warning
+            && w.heard_from.is_some()
+            && w.pos.distance(pos) <= WARNED_FLEE
+        {
+            // Warned of a predator nearby: keep close to someone (a wolf only goes for a
+            // person on their own), or with nobody near, get away from where it was.
+            let company = index
+                .humans_within(pos, 20.0)
+                .filter(|h| h.id != id)
+                .min_by(|a, b| {
+                    a.pos
+                        .distance(pos)
+                        .total_cmp(&b.pos.distance(pos))
+                        .then(a.id.cmp(&b.id))
+                })
+                .map(|h| h.pos);
+            let (dx, dy) = (pos.x - w.pos.x, pos.y - w.pos.y);
+            let len = (dx * dx + dy * dy).sqrt().max(0.1);
+            let mine = w.pos.distance(pos);
+            let away = match company {
+                Some(c) if c.distance(pos) <= 2.5 => None,
+                Some(c) => Some(c),
+                None => Some(Position::new(
+                    pos.x + dx / len * 14.0,
+                    pos.y + dy / len * 14.0,
+                ))
+                .filter(|a| terrain.0.walkable(a.x, a.y) && nav.0.reachable(pos, *a))
+                .or_else(|| {
+                    (0..6)
+                        .filter_map(|_| wander_target(&terrain.0, &nav.0, &mut rng.0, pos, 14.0))
+                        .find(|g| g.distance(w.pos) > mine + 4.0)
+                }),
+            };
+            if let Some(away) = away {
+                let near = 1.0 - w.pos.distance(pos) / WARNED_FLEE;
+                consider(
+                    (0.5 + 0.6 * near) * (1.3 - p.courage * 0.6) * w.confidence,
+                    Plan::new(K::Flee, "warned of a wolf nearby").to(away),
                     &mut rng,
                 );
             }
@@ -314,9 +360,38 @@ pub fn decide(
                 consider((0.2 + 0.3 * p.empathy) * leisure, plan, &mut rng);
             }
         }
-        let berries = index.nearest_reachable(&nav.0, pos, 60.0, |r| {
-            r.kind == ResourceKind::Berries && r.quantity >= 1.0
-        });
+        // Berries in sight, or else the nearest place this person knows of or has been told
+        // about (M5c). What was heard may be stale; they find out when they get there.
+        let berries = index
+            .nearest_reachable(&nav.0, pos, FOOD_SIGHT, |r| {
+                r.kind == ResourceKind::Berries && r.quantity >= 1.0
+            })
+            .or_else(|| {
+                me.social
+                    .0
+                    .lore
+                    .iter()
+                    .filter(|l| l.topic == Topic::Food && l.confidence >= HEARD_MIN_CONFIDENCE)
+                    .filter(|l| l.pos.distance(pos) <= 60.0 && nav.0.reachable(pos, l.pos))
+                    .min_by(|a, b| {
+                        (a.pos.distance(pos) / a.confidence)
+                            .total_cmp(&(b.pos.distance(pos) / b.confidence))
+                            .then(a.about.cmp(&b.about))
+                    })
+                    .and_then(|l| l.about.and_then(|a| index.resource(a)).copied())
+            });
+        if berries.is_none()
+            && n.hunger > 0.3
+            && me.inventory.0.food().is_none()
+            && let Some(g) = wander_target(&terrain.0, &nav.0, &mut rng.0, pos, 15.0)
+        {
+            // Nothing in sight and nothing known: go and look.
+            consider(
+                n.hunger * 0.8,
+                Plan::new(K::Wander, "looking for food").to(g),
+                &mut rng,
+            );
+        }
         if me.inventory.0.load() < capacity
             && let Some(b) = berries
         {

@@ -299,6 +299,12 @@ Part 2 (in scope, decision 2b.1): an engine-tracked vocabulary. Each group holds
 
 Acceptance: a warning reduces predator injuries in a controlled test; information spreads through a band in measurable hops; (part 2) two isolated bands show diverging vocabularies after N generations and lower teaching success when they meet.
 
+**M5c part 1 status: done 2026-12-11 (sim 0.12.0).** Rules in [simulation-model.md](simulation-model.md#speech-part-1-m5c). People keep lore (food places and predator sightings, with who told them, hops from the source and belief) instead of knowing every bush: berries are seen within 20 tiles, otherwise people go by what they know or go looking. Wolves in sight are called out to everyone within 25 tiles; the warned draw together or move away. Food places beyond the listener's sight are passed on in conversation, believed by trust; news found false costs the teller trust. `WorldConfig.speech` turns it off for comparisons. Tests: `a_warning_call_spares_people_from_a_hungry_wolf` (24 bites against 37 over 21 seeds in the first three hours), `news_of_a_far_berry_bush_spreads_through_the_band_in_hops`, `news_of_a_bush_found_bare_is_dropped_and_its_teller_trusted_less`.
+
+30-year soak, same five seeds (people at 30 / starvation / thirst deaths; M5b in brackets): 42: 43 / 13 / 2 (32 / 8 / 7); 7: 42 / 15 / 2 (38 / 15 / 12); 11: 41 / 5 / 4 (45 / 4 / 1); 3: 57 / 0 / 0 (57 / 0 / 0); 99: 55 / 0 / 0 (77 / 0 / 0). No injury deaths on any seed in either run. People hold about 16 food places each, 2 to 5 of them heard, up to 6 to 11 tellings from the source.
+
+Deviations: requests (help build, share food) are not separate messages: the existing behaviour (helping the nearest site, giving food to someone hungry nearby) already covers them, and a message type adds nothing until someone can refuse (M5f). Warnings only cut bites while the wolf is in sight; over a whole day the count is the same, because a starving wolf keeps returning once nobody can see it. Warnings are counted, not written to history (they happen several times a day).
+
 #### M5d: Beliefs, rituals and norms (spec 12, decision 7; healers and priests from 21.5)
 
 Scope:

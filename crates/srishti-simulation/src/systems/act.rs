@@ -364,7 +364,9 @@ pub fn humans(
                 };
                 match kind {
                     K::Feed => feed(&mut a, &mut b, tick, &mut log),
-                    K::Socialise => socialise(&mut a, &mut b, tick, &mut rng, &mut log),
+                    K::Socialise => {
+                        socialise(&mut a, &mut b, tick, &mut rng, &mut log, config.0.speech)
+                    }
                     _ => {
                         if court(
                             &mut a,
@@ -1131,6 +1133,7 @@ fn socialise<'w, 's>(
     tick: u64,
     rng: &mut SimRng,
     log: &mut EventLog,
+    speech: bool,
 ) {
     let (pa, pb) = (a.personality.0, b.personality.0);
     let tension =
@@ -1196,6 +1199,13 @@ fn socialise<'w, 's>(
         // A spare tool goes to a companion who has none; the maker is remembered for it.
         if !give_tool(a, b, tick, log) {
             give_tool(b, a, tick, log);
+        }
+        // News: each passes on a food place the other does not know of (M5c).
+        if speech {
+            a.life.0.stats.told +=
+                super::speech::tell(ida, &a.social.0, &mut b.social.0, &b.relations.0, b.pos.0);
+            b.life.0.stats.told +=
+                super::speech::tell(idb, &b.social.0, &mut a.social.0, &a.relations.0, a.pos.0);
         }
     }
     for (me, other, p) in [(a, idb, pa), (b, ida, pb)] {

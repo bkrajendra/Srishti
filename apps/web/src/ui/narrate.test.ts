@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { HistoryEvent } from "../net/protocol";
-import { isNotable, narrate, recall, recipeName } from "./narrate";
+import type { HistoryEvent, Lore } from "../net/protocol";
+import { isNotable, knowsOf, narrate, recall, recipeName, warnedBy } from "./narrate";
 
 const who = (id: number) => ["Asha", "Devan", "Mira"][id] ?? `#${id}`;
 
@@ -156,5 +156,24 @@ describe("property narration", () => {
     expect(narrate(s, who)).toBe("Kaka took 4 food from another household's home, and Vena saw it");
     expect(narrate({ ...s, noticed_by: undefined }, who)).toBe("Kaka took 4 food from another household's home, unseen");
     expect(recall({ tick: 1, kind: "robbed", about: 1, salience: 0.7 }, who)).toBe("Kaka taking food from their home");
+  });
+});
+
+describe("what people know of places (M5c)", () => {
+  const who = (id: number) => `#${id}`;
+  const at = { x: 1, y: 2 };
+  it("counts places seen and heard, and who told them", () => {
+    expect(knowsOf(undefined, who)).toBe("no food places in mind");
+    const lore: Lore[] = [
+      { topic: "food", pos: at, seen_tick: 1, hops: 0, confidence: 1 },
+      { topic: "food", pos: at, seen_tick: 1, heard_from: 7, hops: 3, confidence: 0.6 },
+      { topic: "danger", pos: at, seen_tick: 1, hops: 0, confidence: 1 },
+    ];
+    expect(knowsOf(lore, who)).toBe("2 food places, 1 heard from #7 (up to 3 tellings away)");
+  });
+  it("names who gave a fresh warning, and forgets an old one", () => {
+    const lore: Lore[] = [{ topic: "danger", pos: at, seen_tick: 100, heard_from: 4, hops: 1, confidence: 0.8 }];
+    expect(warnedBy(lore, 120, 60, who)).toBe("warned of a wolf by #4");
+    expect(warnedBy(lore, 200, 60, who)).toBeUndefined();
   });
 });

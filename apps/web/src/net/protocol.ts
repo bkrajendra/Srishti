@@ -167,6 +167,22 @@ export interface SocialState {
   thought?: Thought;
   /** The shelter they sleep under. */
   home?: EntityId;
+  /** Places and dangers known, seen or heard (M5c). */
+  lore?: Lore[];
+}
+
+export type Topic = "food" | "danger";
+
+export interface Lore {
+  topic: Topic;
+  pos: Position;
+  about?: EntityId;
+  seen_tick: number;
+  /** Who told them; absent when seen with their own eyes. */
+  heard_from?: EntityId;
+  /** Tellings away from someone who saw it. */
+  hops: number;
+  confidence: number;
 }
 
 export interface Relations {
@@ -196,7 +212,7 @@ export interface Life {
   generation: number;
   pregnancy?: { father: EntityId; due_tick: number };
   last_birth_tick?: number;
-  stats: { meals: number; gathered: number; hunts: number; kills: number };
+  stats: { meals: number; gathered: number; hunts: number; kills: number; warnings?: number; told?: number };
 }
 
 export interface HumanState {

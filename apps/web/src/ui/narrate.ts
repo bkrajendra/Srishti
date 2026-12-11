@@ -1,4 +1,4 @@
-import type { DeathCause, GoalKind, HistoryEvent, MemoryItem, Role, Trigger } from "../net/protocol";
+import type { DeathCause, GoalKind, HistoryEvent, Lore, MemoryItem, Role, Trigger } from "../net/protocol";
 
 export const ROLE_NAMES: Record<Role, string> = {
   gatherer: "gatherer",
@@ -222,4 +222,26 @@ export function isNotable(e: HistoryEvent): boolean {
   if (e.kind === "deliberated") return e.accepted && e.trigger !== "reconsider" && e.trigger !== "lead";
   if (e.kind === "model_assigned") return false;
   return e.kind !== "resource_depleted" && e.kind !== "resource_replenished";
+}
+
+/** What someone knows of places, in a line: food places seen and heard of (M5c). */
+export function knowsOf(lore: Lore[] | undefined, who: (id: number) => string): string {
+  const food = (lore ?? []).filter((l) => l.topic === "food");
+  if (food.length === 0) return "no food places in mind";
+  const heard = food.filter((l) => l.heard_from !== undefined);
+  let line = `${food.length} food place${food.length === 1 ? "" : "s"}`;
+  if (heard.length > 0) {
+    const tellers = [...new Set(heard.map((l) => l.heard_from as number))].slice(0, 2).map(who);
+    const far = Math.max(...heard.map((l) => l.hops));
+    line += `, ${heard.length} heard from ${tellers.join(" and ")}${far > 1 ? ` (up to ${far} tellings away)` : ""}`;
+  }
+  return line;
+}
+
+/** A warning about a predator this person heard lately, if any. */
+export function warnedBy(lore: Lore[] | undefined, now: number, ttl: number, who: (id: number) => string): string | undefined {
+  const w = (lore ?? [])
+    .filter((l) => l.topic === "danger" && l.heard_from !== undefined && now < l.seen_tick + ttl)
+    .sort((a, b) => b.seen_tick - a.seen_tick)[0];
+  return w ? `warned of a wolf by ${who(w.heard_from as number)}` : undefined;
 }
