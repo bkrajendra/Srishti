@@ -1,4 +1,4 @@
-import type { Belief, Cause, DeathCause, ResourceKind, GoalKind, HistoryEvent, Lore, MemoryItem, Norm, Role, Trigger } from "../net/protocol";
+import type { Belief, Cause, DeathCause, ResourceKind, Stance, GoalKind, HistoryEvent, Lore, MemoryItem, Norm, Role, Trigger } from "../net/protocol";
 
 export const ROLE_NAMES: Record<Role, string> = {
   gatherer: "gatherer",
@@ -39,6 +39,14 @@ export const CAUSE_NAMES: Record<Cause, string> = {
   sickness: "who sends sickness",
   death: "who takes the dead",
   predator: "who sends the wolves",
+};
+
+const STANCE_NAMES: Record<Stance, string> = {
+  hostile: "are now hostile to each other",
+  wary: "now keep a wary distance",
+  neutral: "are on ordinary terms again",
+  friendly: "are now on friendly terms",
+  allied: "are now close allies",
 };
 
 export const NORM_NAMES: Record<Norm, string> = {
@@ -220,6 +228,10 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return `So much trading happens in one spot that it has become a meeting place (${e.exchanges} swaps in two months)`;
     case "money_emerged":
       return `People now take ${goods(e.good, 2).replace(/^2 /, "")} mostly to pass on: it has become money`;
+    case "faction_left":
+      return `${who(e.head)} and ${e.members.length - 1} others left ${e.name} to start a new place: ${e.reason}`;
+    case "stance_changed":
+      return `${e.a_name} and ${e.b_name} ${STANCE_NAMES[e.stance]}`;
     case "cared":
       return `${who(e.carer)} sat with ${who(e.patient)} through a sickness`;
     case "ruin_cleared":

@@ -699,6 +699,15 @@ impl SimLoop {
                         acceptance: s.office.as_ref().map(|o| o.acceptance),
                         priority: s.office.as_ref().and_then(|o| o.priority),
                         election_tick: s.election_tick,
+                        factions: s.factions.iter().map(|f| f.members.len() as u32).collect(),
+                        relations: s
+                            .relations
+                            .iter()
+                            .map(|r| srishti_protocol::StanceSummary {
+                                other: r.other,
+                                stance: r.stance,
+                            })
+                            .collect(),
                     })
                     .collect(),
                 stored_food: census.stored_food,

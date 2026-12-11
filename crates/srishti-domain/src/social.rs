@@ -160,6 +160,9 @@ pub struct SocialState {
     /// copied from others and changed a little in the copying (M5c part 2).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lexicon: BTreeMap<String, String>,
+    /// Where they are heading to start a new place with their faction (M5f).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound_for: Option<crate::entity::Position>,
     /// How readily they think each good can be passed on to someone else, 0..1 (M5e).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub saleability: BTreeMap<crate::entity::ResourceKind, f32>,

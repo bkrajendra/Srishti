@@ -109,6 +109,7 @@ fn build_schedule() -> Schedule {
                 farming::keep_animals,
                 settlement::stocktake,
                 governance::govern,
+                faction::daily,   // factions, fission, relations (M5f)
                 speech::perceive, // sight, warnings (M5c)
                 human_ai::decide, // 5. decisions
                 animal_ai::decide,

@@ -23,6 +23,7 @@ Single-threaded `bevy_ecs` schedule, chained in this order (spec section 16.4). 
 | 2 | `environment::regenerate_resources` | environment | Renewable nodes regrow; drought 20 %, bounty 300 % |
 | 3 | `index::build_index` | perception | Sorted spatial index of living entities, built from the state at the start of the tick so everyone sees the same world, and a restored world sees exactly what an uninterrupted one would (moved here in M5b; it used to run after biology, which left the first tick after a restore with an empty index) |
 | 4 | `needs::update_humans`, `update_animals`, `illness`, then daily social, weather, fields, animals, stocktake and governance | biology | Needs rise per simulated day, health damage and healing, infants nurse near their mother, emotions drift, meat spoils, old age |
+| 4 (cont.) | `faction::daily` | factions, fission, relations (M5f) | At the daily stocktake, after governance: factions per settlement, stances between settlements, and a faction at odds leaving to found a new place |
 | 4a | `belief::daily` | beliefs, gatherings, norms (M5d) | Closes gatherings that have run their time; once a day per person (staggered), beliefs form, grow or fade, mournings and rites are called, and hoarding beside hungry kin is noticed |
 | 4a' | `exchange::daily` | trade (M5e) | Once a day: saleability fades, a season's food-for-good rates close, a spot where trade keeps happening is recognised as a market, and a good taken mostly to pass on is recognised as money |
 | 4b | `speech::perceive` | sight, warnings and words (M5c) | Each person notes berry patches in sight (every 30 min, staggered), forgets ones seen bare, coins words for new things, children pick up words from a parent nearby, and anyone calls out a wolf in sight to everyone within 25 tiles |
@@ -154,6 +155,17 @@ Code in `systems/belief.rs`, with talk in `act::socialise`, gatherings and care 
 - **Deliberation**: the context lists up to 3 beliefs with strength. A belief at 0.5 or more opens the goal `honour_belief`, which favours going to and calling rites. The scripted mind picks it for a strong believer (0.7 or more) who is caring or fearful.
 
 Tests: `a_belief_about_sickness_spreads_through_a_sick_band`, `rites_bring_those_who_come_closer`, `recurring_droughts_give_rise_to_a_shared_belief`, `a_thief_loses_more_with_those_who_hold_the_norm`, and the theft test now checks the owner learns the norm.
+
+## Factions, fission and relations between settlements (M5f part 1)
+
+Code in `systems/faction.rs`; constants in `rules.rs`. Runs once a day at the stocktake, after governance.
+
+- **Factions**: a settlement's adults are linked when each trusts the other at 0.5 or more; connected groups of 3 or more are factions (`settlement.factions`, largest first), each with a head (the member the others trust most) and cohesion (mean trust between members). They are visible in `GET /v1/world/settlements` and as sizes in world status.
+- **Leaving**: if the two largest factions trust each other on average below 0.35 and the place has more people than beds, or below 0.2 at any time, the smaller faction leaves with its children under 16. They give up their homes and head for a spot by water with at least 3 berry bushes within 20 tiles, 30 to 80 tiles away and at least 30 tiles from every settlement, that can be walked to (`social.bound_for`; a pull of 0.6 on the way). There they build as any band does, and the stocktake recognises a new settlement once they live in its homes. `FactionLeft` records who, where and why. At most once a year per settlement.
+- **Relations** (`settlement.relations`): for every pair of lived-in settlements, residents' mean trust in the other's residents they know (the last value stands while nobody over there is known), exchanges between their residents ever (counted in `act`), and the most pairings across them seen at once. Opinion moves slowly: the stored trust closes a tenth of the gap to the day's value each day. Stance: hostile below 0.2, wary below 0.3, friendly from 0.5, allied from 0.6 with 20 dealings (a pairing counts as 5); otherwise neutral. A stance changes only when trust clears the threshold by 0.05; changes are `StanceChanged` events.
+- **Trust lapses**: quarrels, theft and broken norms already lower trust; the office lapses when residents' mean trust in the leader stays below the floor (M4b). M5f adds a test that this path ends an office.
+
+Tests: `a_faction_at_odds_with_the_rest_leaves_to_start_a_new_place` (the smaller of two groups set at odds leaves within three days with its children, the record keeps the remaining faction, and after a month most of those who left are at the new place), `a_leader_whose_people_stop_trusting_them_loses_office`.
 
 ## Exchange (M5e)
 

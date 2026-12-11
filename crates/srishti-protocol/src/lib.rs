@@ -208,6 +208,18 @@ pub struct SettlementSummary {
     /// Tick an announced election will be held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub election_tick: Option<u64>,
+    /// Sizes of its factions, largest first (M5f).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub factions: Vec<u32>,
+    /// How it stands with each other settlement (M5f).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relations: Vec<StanceSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StanceSummary {
+    pub other: u32,
+    pub stance: srishti_domain::Stance,
 }
 
 /// Compact mobile-entity state for frames.

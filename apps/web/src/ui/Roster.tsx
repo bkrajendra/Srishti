@@ -34,7 +34,7 @@ export function Roster() {
           Settlements:{" "}
           {pop.settlements?.length
             ? pop.settlements
-                .map((s) => `${s.name} (${s.residents} living, ${s.structures} buildings, ${s.stored_food} food stored, since day ${Math.floor(s.founded_tick / status.ticks_per_day)}${governance(s, status.ticks_per_day)})`)
+                .map((s) => `${s.name} (${s.residents} living, ${s.structures} buildings, ${s.stored_food} food stored, since day ${Math.floor(s.founded_tick / status.ticks_per_day)}${governance(s, status.ticks_per_day)}${standing(s, pop.settlements ?? [])})`)
                 .join("; ")
             : "none yet; people need homes and a place to come back to"}
         </p>
@@ -98,4 +98,16 @@ function governance(s: SettlementSummary, ticksPerDay: number): string {
   }
   if (s.election_tick !== undefined) return `; choosing a leader on day ${Math.floor(s.election_tick / ticksPerDay)}`;
   return "";
+}
+
+/** Factions and standing with other places, in a short clause (M5f). */
+function standing(s: SettlementSummary, all: SettlementSummary[]): string {
+  const parts: string[] = [];
+  if ((s.factions?.length ?? 0) > 1) parts.push(`${s.factions!.length} factions`);
+  for (const r of s.relations ?? []) {
+    if (r.stance === "neutral") continue;
+    const other = all.find((o) => o.id === r.other)?.name ?? "another place";
+    parts.push(`${r.stance} with ${other}`);
+  }
+  return parts.length ? `; ${parts.join(", ")}` : "";
 }

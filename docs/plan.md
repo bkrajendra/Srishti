@@ -354,6 +354,12 @@ Scope:
 
 Depends on M5e and M6a (needs a few hundred people to be interesting). Acceptance: a 50-year soak on several seeds produces at least two concurrent settlements with recorded relations; a forced-pressure scenario shows fission with the faction structure visible in the API; a leader loses support in a scenario where trust erodes; defence test with a predator surge.
 
+**M5f part 1 status: done 2026-12-11 (sim 0.16.0).** Rules in [simulation-model.md](simulation-model.md#factions-fission-and-relations-between-settlements-m5f-part-1); code in `systems/faction.rs`. Factions are groups of residents linked by mutual trust (visible in `GET /v1/world/settlements` and, as sizes, in world status). When the two largest factions are at odds, and the place is crowded or the rift is deep, the smaller leaves with its children for a spot with water and food at least 30 tiles from any settlement, and builds there. Settlements keep relations with each other: smoothed trust, trades, pairings across, and a stance from hostile to allied (`StanceChanged`). Tests: `a_faction_at_odds_with_the_rest_leaves_to_start_a_new_place`, `a_leader_whose_people_stop_trusting_them_loses_office`. Owner chose (2026-12-11) to build M5f now and run its big-population check after M6a.
+
+50-year soak, five seeds (people at 50; starvation / thirst deaths over 50 years): 42: 38 (42 / 3); 7: 41 (40 / 11); 11: 43 (28 / 10); 3: 60 (43 / 14); 99: 72 (43 / 13). Every seed had two to four settlements at once at year 50 (for example seed 3: Kanghar 44 and Yamkhed 9; seed 99: Harvali 41, Vanghar 16, Nanpada 3), all with recorded relations. They are mostly one band spread over several building clusters, so relations are friendly or allied, and no faction left on its own in 50 years: trust inside bands this size stays high. The first soak showed stances flipping hundreds of times as people moved between clusters; trust is now smoothed and pairings across count at their peak, and a 20-year check on seed 42 has each pair change stance once or twice.
+
+Still to do in M5f (part 2): fights from quarrels and theft, raids and war between hostile places, organised defence (group response to predators, palisades), and the predator-surge defence test.
+
 #### M5g: Institutions and governance variants (spec 14.2, 13.2; Phase 5 teaching institutions)
 
 Scope:

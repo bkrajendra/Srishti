@@ -359,3 +359,36 @@ pub const TRADE_HUNGER: f32 = 0.35;
 pub const TRADE_PULL: f32 = 0.7;
 /// Liking at which a spare tool is given rather than traded.
 pub const GIFT_AFFINITY: f32 = 0.3;
+
+// Factions, fission and relations between settlements (M5f).
+/// Trust assumed towards someone never met.
+pub const STRANGER_TRUST: f32 = 0.3;
+/// Two people are in one faction when each trusts the other this much (directly or through
+/// others); a faction has at least this many adults.
+pub const FACTION_TRUST: f32 = 0.5;
+pub const FACTION_MIN: usize = 3;
+/// The smaller of the two largest factions leaves when mean trust across them is below
+/// SPLIT_RIFT and the place has more people than beds, or below BITTER_RIFT at any time.
+pub const SPLIT_RIFT: f32 = 0.35;
+pub const BITTER_RIFT: f32 = 0.2;
+pub const SPLIT_COOLDOWN_DAYS: u64 = 365;
+/// Where they go: by water, with this many berry bushes within 20 tiles, this far from
+/// the old place and from every other settlement.
+pub const SPLIT_MIN_DISTANCE: f32 = 30.0;
+pub const SPLIT_MAX_DISTANCE: f32 = 80.0;
+pub const SPLIT_MIN_BUSHES: usize = 3;
+/// Close enough to the new place to stop heading there; pull towards it on the way.
+pub const ARRIVED: f32 = 8.0;
+pub const MOVING_PULL: f32 = 0.6;
+/// Stances between settlements, from residents' mean trust in each other's people.
+pub const HOSTILE_TRUST: f32 = 0.2;
+pub const WARY_TRUST: f32 = 0.3;
+pub const FRIENDLY_TRUST: f32 = 0.5;
+pub const ALLY_TRUST: f32 = 0.6;
+/// Allies also have this many dealings, a pairing counting as this many trades.
+pub const ALLY_DEALINGS: u32 = 20;
+pub const ALLY_MARRIAGE_WEIGHT: u32 = 5;
+/// Trust must clear a stance threshold by this much before the stance changes.
+pub const STANCE_MARGIN: f32 = 0.05;
+/// Share of the gap to today's trust that a settlement's view of another closes each day.
+pub const RELATION_SMOOTHING: f32 = 0.1;

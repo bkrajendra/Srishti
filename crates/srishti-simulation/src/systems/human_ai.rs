@@ -646,6 +646,17 @@ pub fn decide(
                 || rel.father == Some(who)
                 || rel.children.contains(&who)
         };
+        // Moving to a new place with one's faction (M5f).
+        if let Some(to) = me.social.0.bound_for
+            && to.distance(pos) > ARRIVED
+        {
+            consider(
+                MOVING_PULL,
+                Plan::new(K::Wander, "moving to start a new place").to(to),
+                &mut rng,
+            );
+        }
+
         // Trading for food (M5e): someone hungry with goods to spare looks for a
         // non-relative carrying food, instead of going to gather it.
         let spare = me.inventory.0.items.iter().any(|(k, n)| {

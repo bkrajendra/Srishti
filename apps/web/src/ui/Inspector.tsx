@@ -220,6 +220,7 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
               if (b) rows.push(["Believes in", b]);
               const n = holdsTo(h.social?.norms);
               if (n) rows.push(["Holds that", n]);
+              if (h.social?.bound_for) rows.push(["Heading to", "a new place with their faction"]);
               const g = h.social?.hosting;
               if (g && status.tick < g.until_tick) {
                 const what = g.kind === "mourning" ? `a mourning${g.for_whom !== undefined ? ` for ${who(g.for_whom)}` : ""}` : `a rite for ${g.belief ?? "the unseen"}`;

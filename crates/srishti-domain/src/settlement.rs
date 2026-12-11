@@ -42,6 +42,50 @@ pub struct Settlement {
     /// Elections held here.
     #[serde(default)]
     pub elections: u32,
+    /// Groups of residents who trust each other, largest first (M5f).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub factions: Vec<Faction>,
+    /// How its people stand with other settlements' people (M5f).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relations: Vec<Relation>,
+    /// Tick a group last left to found a new place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_split_tick: Option<u64>,
+}
+
+/// Residents bound by mutual trust (M5f): a connected group in which each tie is trusted both
+/// ways.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Faction {
+    pub members: Vec<EntityId>,
+    /// The member the others trust most.
+    pub head: EntityId,
+    /// Mean trust between members.
+    pub cohesion: f32,
+}
+
+/// One settlement's standing with another (M5f).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Relation {
+    pub other: u32,
+    /// Mean trust its residents place in the other's residents they know; 0.3 when none.
+    pub trust: f32,
+    /// Exchanges and pairings between residents of the two, ever.
+    #[serde(default)]
+    pub trades: u32,
+    #[serde(default)]
+    pub marriages: u32,
+    pub stance: Stance,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stance {
+    Hostile,
+    Wary,
+    Neutral,
+    Friendly,
+    Allied,
 }
 
 /// Recognised authority (spec 14.1): a record of who residents chose, not a power. It lasts

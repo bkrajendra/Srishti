@@ -12,6 +12,7 @@ pub mod death;
 pub mod ecology;
 pub mod environment;
 pub mod exchange;
+pub mod faction;
 pub mod farming;
 pub mod governance;
 pub mod human_ai;

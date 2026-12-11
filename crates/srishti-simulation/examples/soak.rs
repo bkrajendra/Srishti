@@ -53,6 +53,18 @@ fn main() {
                 }
                 EventKind::MarketRecognised { .. } => made.push("market recognised".into()),
                 EventKind::MoneyEmerged { good } => made.push(format!("money: {good:?}")),
+                EventKind::FactionLeft {
+                    name,
+                    members,
+                    reason,
+                    ..
+                } => made.push(format!("{} left {name}: {reason}", members.len())),
+                EventKind::StanceChanged {
+                    a_name,
+                    b_name,
+                    stance,
+                    ..
+                } => made.push(format!("{a_name}-{b_name} {stance:?}")),
                 EventKind::NormBroken { .. } => breaches += 1,
                 EventKind::StructureRuined { .. } => ruined += 1,
                 EventKind::RuinCleared { .. } => cleared += 1,
@@ -278,6 +290,19 @@ fn main() {
                         "led by {} (acceptance {:.2}, {:?})",
                         o.leader.0, o.acceptance, o.priority
                     ))
+                ) + &format!(
+                    " factions {:?} relations {:?}",
+                    s.factions
+                        .iter()
+                        .map(|f| f.members.len())
+                        .collect::<Vec<_>>(),
+                    s.relations
+                        .iter()
+                        .map(|r| format!(
+                            "{}:{:?} {:.2} t{} m{}",
+                            r.other, r.stance, r.trust, r.trades, r.marriages
+                        ))
+                        .collect::<Vec<_>>()
                 )
             })
             .collect();

@@ -223,4 +223,11 @@ describe("words (M5c part 2)", () => {
     expect(goods("brick", 1)).toBe("a brick");
     expect(goods("clay", 1)).toBe("1 clay");
   });
+
+  it("tells of factions and relations between places (M5f)", () => {
+    const left: HistoryEvent = { seq: 1, tick: 1, kind: "faction_left", settlement: 1, name: "Kanpur", members: [0, 1, 2], head: 0, x: 1, y: 2, reason: "the two groups no longer trust each other" };
+    expect(narrate(left, who)).toBe("Asha and 2 others left Kanpur to start a new place: the two groups no longer trust each other");
+    const st: HistoryEvent = { seq: 2, tick: 2, kind: "stance_changed", a: 1, b: 2, a_name: "Kanpur", b_name: "Talgaon", stance: "allied" };
+    expect(narrate(st, who)).toBe("Kanpur and Talgaon are now close allies");
+  });
 });

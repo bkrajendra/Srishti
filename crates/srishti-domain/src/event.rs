@@ -302,6 +302,24 @@ pub enum EventKind {
         y: f32,
         exchanges: u32,
     },
+    /// A faction left a settlement to start a new place (M5f).
+    FactionLeft {
+        settlement: u32,
+        name: String,
+        members: Vec<EntityId>,
+        head: EntityId,
+        x: f32,
+        y: f32,
+        reason: String,
+    },
+    /// How two settlements stand with each other changed (M5f).
+    StanceChanged {
+        a: u32,
+        b: u32,
+        a_name: String,
+        b_name: String,
+        stance: crate::settlement::Stance,
+    },
     /// One good is now taken mostly to pass on: commodity money (M5e).
     MoneyEmerged {
         good: crate::entity::ResourceKind,
@@ -360,6 +378,8 @@ impl EventKind {
             EventKind::Exchanged { .. } => "exchanged",
             EventKind::MarketRecognised { .. } => "market_recognised",
             EventKind::MoneyEmerged { .. } => "money_emerged",
+            EventKind::FactionLeft { .. } => "faction_left",
+            EventKind::StanceChanged { .. } => "stance_changed",
         }
     }
 }

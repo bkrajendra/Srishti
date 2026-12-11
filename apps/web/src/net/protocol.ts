@@ -184,6 +184,8 @@ export interface SocialState {
   norms?: Partial<Record<Norm, number>>;
   /** A gathering they have called (M5d). */
   hosting?: Gathering;
+  /** Where they are heading to start a new place with their faction (M5f). */
+  bound_for?: Position;
 }
 
 export type Cause = "drought" | "sickness" | "death" | "predator";
@@ -493,7 +495,13 @@ export interface SettlementSummary {
   priority?: GoalKind;
   /** Tick an announced election will be held. */
   election_tick?: number;
+  /** Sizes of its factions, largest first (M5f). */
+  factions?: number[];
+  /** How it stands with each other settlement (M5f). */
+  relations?: { other: number; stance: Stance }[];
 }
+
+export type Stance = "hostile" | "wary" | "neutral" | "friendly" | "allied";
 
 export interface Tally {
   candidate: EntityId;
@@ -588,6 +596,8 @@ export type EventKind =
   | { kind: "exchanged"; a: EntityId; b: EntityId; gave: ResourceKind; gave_n: number; got: ResourceKind; got_n: number }
   | { kind: "market_recognised"; market: number; x: number; y: number; exchanges: number }
   | { kind: "money_emerged"; good: ResourceKind }
+  | { kind: "faction_left"; settlement: number; name: string; members: EntityId[]; head: EntityId; x: number; y: number; reason: string }
+  | { kind: "stance_changed"; a: number; b: number; a_name: string; b_name: string; stance: Stance }
   | { kind: "animals_arrived"; species: Species; count: number; x: number; y: number }
   | { kind: "settlement_founded"; settlement: number; name: string; x: number; y: number; residents: number; structures: number }
   | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string }

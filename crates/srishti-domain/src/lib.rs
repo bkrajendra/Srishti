@@ -30,7 +30,7 @@ pub use config::{ConfigError, GovernanceConfig, WorldConfig};
 pub use economy::{Economy, Market, RatioPoint};
 pub use entity::{Body, EntityId, EntityRecord, Locomotion, Position, ResourceKind, Sex, Species};
 pub use event::{EventKind, HistoryEvent};
-pub use settlement::{Office, Settlement, Tally};
+pub use settlement::{Faction, Office, Relation, Settlement, Stance, Tally};
 pub use snapshot::{
     MIN_SNAPSHOT_SCHEMA_VERSION, RuntimeState, SNAPSHOT_SCHEMA_VERSION, Weather, WorldSnapshot,
     WorldStats,
@@ -43,7 +43,7 @@ pub use terrain::{Terrain, TerrainGrid};
 pub use time::{DAYS_PER_YEAR, Season, WorldTime};
 
 /// Version of the simulation rules. Bump when a rule change alters outcomes for the same seed.
-pub const SIM_VERSION: &str = "0.15.0";
+pub const SIM_VERSION: &str = "0.16.0";
 
 /// Stable identifier of a persisted world.
 pub type WorldId = String;

@@ -54,7 +54,9 @@ Milestones **M0a** to **M5e** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M5e, exchange.** People who are not close kin swap goods when both come out ahead by their own lights (a spare tool for food, clay for berries); kin share instead. Every swap is recorded with its quantities and nothing is created. Rates of food per good are kept per season, a spot where trade keeps happening is recognised as a market, and a good people take mostly to pass on would be recognised as money (none is seeded). Stores keep a ledger of who put food in and who took it out. `GET /v1/world/economy` has the record.
 
-Next: M5f (many settlements, factions, conflict and defence). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M5f part 1, factions and relations between places.** Residents who trust each other form factions. When two factions are at odds, and the place is crowded or the rift is deep, the smaller one leaves with its children for a spot with water and food and builds anew. Settlements keep a standing with each other (hostile, wary, neutral, friendly, allied) from their people's trust, trade and marriages, and the roster shows it.
+
+Next: M5f part 2 (conflict, injuries, raids and organised defence). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 

@@ -84,9 +84,10 @@ pub fn humans(
         ResMut<Discoveries>,
         ResMut<IdAllocator>,
         ResMut<Trade>,
+        ResMut<Settlements>,
     ),
 ) {
-    let (terrain, recipes, mut discoveries, mut ids, mut economy) = making;
+    let (terrain, recipes, mut discoveries, mut ids, mut economy, mut settlements) = making;
     let book = &recipes.0;
     let tick = clock.tick;
     // Effects on other people, applied after everyone has acted.
@@ -392,7 +393,13 @@ pub fn humans(
                     K::Care => care(&mut a, &mut b, tick, &mut log),
                     K::Socialise => {
                         if socialise(&mut a, &mut b, tick, &mut rng, &mut log, config.0.speech) {
-                            trade(&mut a, &mut b, tick, &clock, book, &mut economy.0, &mut log);
+                            let traded =
+                                trade(&mut a, &mut b, tick, &clock, book, &mut economy.0, &mut log);
+                            if traded
+                                && let (Some(ha), Some(hb)) = (a.social.0.home, b.social.0.home)
+                            {
+                                super::faction::count_trade(&mut settlements.0, ha, hb);
+                            }
                         }
                     }
                     _ => {
@@ -1405,7 +1412,7 @@ fn trade<'w, 's>(
     book: &crate::recipes::Book,
     economy: &mut srishti_domain::Economy,
     log: &mut EventLog,
-) {
+) -> bool {
     let (ida, idb) = (a.id.0, b.id.0);
     let r = &a.relations.0;
     if r.partner == Some(idb)
@@ -1413,11 +1420,11 @@ fn trade<'w, 's>(
         || r.father == Some(idb)
         || r.children.contains(&idb)
     {
-        return;
+        return false;
     }
     let trust = |p: &PersonItem, o: EntityId| p.relations.0.ties.get(&o).map_or(0.3, |t| t.trust);
     if trust(a, idb) < TRADE_TRUST || trust(b, ida) < TRADE_TRUST {
-        return;
+        return false;
     }
     let (ua, ub) = (materials_used(&a.mind, book), materials_used(&b.mind, book));
     let (ca, cb) = (capacity_of(clock, a.human), capacity_of(clock, b.human));
@@ -1436,7 +1443,7 @@ fn trade<'w, 's>(
         };
         crate::economy::best_deal(&sa, &sb, MIN_TRADE_GAIN)
     };
-    let Some(d) = deal else { return };
+    let Some(d) = deal else { return false };
     let out_a = a.inventory.0.take(d.gives, d.gives_n);
     let out_b = b.inventory.0.take(d.gets, d.gets_n);
     let in_a = a.inventory.0.add(d.gets, out_b, ca);
@@ -1492,6 +1499,7 @@ fn trade<'w, 's>(
             got_n: d.gets_n,
         },
     );
+    true
 }
 
 /// Beliefs and norms travel in talk (M5d): the speaker's strongest belief, scaled by how

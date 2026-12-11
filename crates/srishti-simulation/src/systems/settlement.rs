@@ -322,6 +322,9 @@ pub fn stocktake(
             election_tick: None,
             last_change_tick: None,
             elections: 0,
+            factions: Vec::new(),
+            relations: Vec::new(),
+            last_split_tick: None,
         });
     }
 

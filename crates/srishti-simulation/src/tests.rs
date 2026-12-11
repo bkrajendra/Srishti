@@ -2,7 +2,7 @@ use super::*;
 use srishti_domain::{
     DeathCause, DeliberationOutcome, GoalKind, GoalSource, Proposal, ResourceKind, Species, Trigger,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn small() -> WorldConfig {
     WorldConfig {
@@ -676,6 +676,9 @@ fn votes_follow_trust_and_ties_go_to_reputation() {
         election_tick: None,
         last_change_tick: None,
         elections: 0,
+        factions: vec![],
+        relations: vec![],
+        last_split_tick: None,
     };
     // 1 and 2 stand; 3, 4 and 5 trust 2 far more than 1.
     let mut people = BTreeMap::new();
@@ -2225,4 +2228,173 @@ fn trade_that_gathers_in_one_place_makes_a_market_and_a_good_passed_on_becomes_m
     // Recognised once only.
     sim.step(day(&sim));
     assert_eq!(sim.economy().markets.len(), 1);
+}
+
+/// A world with a settlement of at least eight adults, and those adults.
+fn settled(seed: u64) -> Option<(Simulation, u32, Vec<EntityId>)> {
+    let mut sim = Simulation::create("w", valley(seed, 96)).unwrap();
+    for _ in 0..400 {
+        sim.step(day(&sim));
+        sim.drain_events();
+        let now = sim.tick() as i64;
+        let adults: BTreeMap<EntityId, bool> = sim
+            .entities()
+            .into_iter()
+            .filter_map(|e| match e.body {
+                srishti_domain::Body::Human { birth_tick, .. } => Some((
+                    e.id,
+                    (now - birth_tick) as f32 / (96.0 * 365.0) >= crate::rules::ADULT_AGE,
+                )),
+                _ => None,
+            })
+            .collect();
+        if let Some(s) = sim.settlements().iter().find(|s| {
+            s.active()
+                && s.residents
+                    .iter()
+                    .filter(|r| adults.get(r) == Some(&true))
+                    .count()
+                    >= 8
+        }) {
+            let id = s.id;
+            let mut grown: Vec<EntityId> = s
+                .residents
+                .iter()
+                .copied()
+                .filter(|r| adults.get(r) == Some(&true))
+                .collect();
+            grown.sort();
+            return Some((sim, id, grown));
+        }
+    }
+    None
+}
+
+/// Set trust between `group` members and everyone else in `all`.
+fn set_trust(
+    snap: &mut WorldSnapshot,
+    all: &[EntityId],
+    group: &[EntityId],
+    inside: f32,
+    across: f32,
+) {
+    let tick = snap.tick;
+    for e in &mut snap.entities {
+        let Some(h) = e.human.as_mut() else { continue };
+        if !all.contains(&e.id) {
+            continue;
+        }
+        let mine = group.contains(&e.id);
+        for o in all {
+            if *o == e.id {
+                continue;
+            }
+            let t = if group.contains(o) == mine {
+                inside
+            } else {
+                across
+            };
+            let tie = h
+                .relations
+                .ties
+                .entry(*o)
+                .or_insert_with(|| srishti_domain::Tie::new(tick));
+            tie.trust = t;
+            tie.affinity = t - 0.3;
+            tie.interactions = tie.interactions.max(5);
+        }
+    }
+}
+
+#[test]
+fn a_faction_at_odds_with_the_rest_leaves_to_start_a_new_place() {
+    let (mut sim, place, adults) = settled(3).expect("a settlement within 400 days");
+    let mut snap = sim.snapshot().unwrap();
+    // The smaller group: fewer than half.
+    let (stay, go) = adults.split_at(adults.len() - (adults.len() - 1) / 2);
+    let go: Vec<EntityId> = go.to_vec();
+    assert!(go.len() >= 3 && stay.len() > go.len(), "{stay:?} {go:?}");
+    set_trust(&mut snap, &adults, &go, 0.9, 0.05);
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut left = None;
+    for _ in 0..3 {
+        sim.step(day(&sim));
+        left = left.or_else(|| {
+            sim.drain_events().into_iter().find_map(|e| match e.kind {
+                EventKind::FactionLeft {
+                    settlement,
+                    members,
+                    head,
+                    x,
+                    y,
+                    ..
+                } => Some((settlement, members, head, Position::new(x, y))),
+                _ => None,
+            })
+        });
+    }
+    let (from, members, head, to) = left.expect("the smaller group left");
+    assert_eq!(from, place);
+    for g in &go {
+        assert!(members.contains(g), "{g:?} stayed; left: {members:?}");
+    }
+    assert!(go.contains(&head));
+    assert!(stay.iter().all(|s| !members.contains(s)));
+    let s = sim.settlements().iter().find(|s| s.id == place).unwrap();
+    assert!(members.iter().all(|m| !s.residents.contains(m)));
+    // The faction structure is in the settlement record (and so the API).
+    assert!(
+        s.factions
+            .iter()
+            .any(|f| stay.iter().all(|m| f.members.contains(m)))
+    );
+    // A month on, most of those who left are at the new place.
+    for _ in 0..30 {
+        sim.step(day(&sim));
+    }
+    let there = members
+        .iter()
+        .filter_map(|m| sim.entity(*m))
+        .filter(|e| e.position.distance(to) <= 20.0)
+        .count();
+    assert!(
+        there * 2 > members.len(),
+        "{there} of {} at the new place",
+        members.len()
+    );
+}
+
+#[test]
+fn a_leader_whose_people_stop_trusting_them_loses_office() {
+    let (mut sim, place, adults) = settled(3).expect("a settlement within 400 days");
+    let mut snap = sim.snapshot().unwrap();
+    let leader = adults[0];
+    let tick = snap.tick;
+    let s = snap.settlements.iter_mut().find(|s| s.id == place).unwrap();
+    s.office = Some(srishti_domain::Office {
+        leader,
+        since_tick: tick,
+        term_ends_tick: tick + 3650 * 96,
+        acceptance: 0.8,
+        low_days: 0,
+        away_days: 0,
+        priority: None,
+        priority_tick: None,
+    });
+    // Trust in the leader has worn away (as quarrels, theft and broken norms do).
+    set_trust(&mut snap, &adults, &[leader], 0.6, 0.05);
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut ended = None;
+    for _ in 0..60 {
+        sim.step(day(&sim));
+        ended = ended.or_else(|| {
+            sim.drain_events().into_iter().find_map(|e| match e.kind {
+                EventKind::LeadershipEnded {
+                    leader: l, reason, ..
+                } if l == leader => Some(reason),
+                _ => None,
+            })
+        });
+    }
+    assert_eq!(ended.as_deref(), Some("lost support"));
 }
