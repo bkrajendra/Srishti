@@ -380,11 +380,7 @@ pub fn decide(
                 &mut rng,
             );
         }
-        let capacity = if age < ADULT_AGE {
-            CHILD_CAPACITY
-        } else {
-            ADULT_CAPACITY
-        };
+        let capacity = super::craft::carry_capacity(age >= ADULT_AGE, &me.inventory.0);
         let hungry_child = if stage.is_independent() {
             peers
                 .iter()
@@ -644,7 +640,7 @@ pub fn decide(
             index
                 .structures
                 .iter()
-                .find(|s| s.id == h && s.shelters() && s.pos.distance(pos) <= 40.0)
+                .find(|s| s.id == h && s.shelters() && s.pos.distance(pos) <= HOME_RANGE)
                 .filter(|s| nav.0.reachable(pos, s.pos))
         });
         // Someone moving to a new place does not go back to sleep in the old one (M5f).
@@ -925,6 +921,9 @@ pub fn decide(
                     .unwrap_or(centre),
                 band: index.humans_within(pos, 35.0).count().max(1),
                 goal,
+                notes: &me.social.0.notes,
+                records: config.0.records,
+                leaving: bound.is_some(),
             };
             let mut options = Vec::new();
             super::craft_ai::options(&ctx, &mut options);

@@ -8,7 +8,8 @@ export type Sex = "female" | "male";
 export type Species = "deer" | "rabbit" | "boar" | "wolf";
 export type ResourceKind =
   | "water" | "berries" | "wood" | "stone" | "clay" | "fibre" | "meat" | "brick" | "stone_tool"
-  | "cord" | "stone_axe" | "digging_stick" | "pot";
+  | "cord" | "stone_axe" | "digging_stick" | "pot"
+  | "ore" | "copper" | "copper_axe" | "wheel" | "cart" | "tally_stick";
 export type Terrain = "grass" | "forest" | "water" | "rock" | "clay" | "hill" | "mountain";
 
 export interface Position {
@@ -50,6 +51,8 @@ export interface StructureState {
   /** A store's ledger: food each person put in and took out (M5e). */
   given?: [EntityId, number][];
   taken?: [EntityId, number][];
+  /** Crafts marked into a records building, by recipe id (M5h). */
+  records?: string[];
 }
 
 export interface Crop {
@@ -240,7 +243,8 @@ export type ActivityKind =
   | "idle" | "wander" | "drink" | "forage" | "eat" | "sleep" | "flee"
   | "socialise" | "hunt" | "feed" | "court" | "follow" | "graze"
   | "gather" | "craft" | "build" | "store" | "fetch" | "tend" | "harvest" | "tame" | "salvage"
-  | "ritual" | "care" | "defend";
+  | "ritual" | "care" | "defend"
+  | "experiment" | "record" | "study";
 
 export interface Activity {
   kind: ActivityKind;
@@ -625,6 +629,9 @@ export type EventKind =
   | { kind: "governance_changed"; settlement: number; name: string; form: GovernanceForm; reason: string }
   | { kind: "war_began"; a: number; b: number; a_name: string; b_name: string; raids: number }
   | { kind: "peace_made"; a: number; b: number; a_name: string; b_name: string }
+  | { kind: "insight"; entity: EntityId; name: string; recipe: string; tried: ResourceKind[] }
+  | { kind: "recorded"; entity: EntityId; name: string; recipe: string; records: EntityId }
+  | { kind: "studied"; entity: EntityId; name: string; recipe: string; records: EntityId; recovered: boolean }
   | { kind: "animals_arrived"; species: Species; count: number; x: number; y: number }
   | { kind: "settlement_founded"; settlement: number; name: string; x: number; y: number; residents: number; structures: number }
   | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string }

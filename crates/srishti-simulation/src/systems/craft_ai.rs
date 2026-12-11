@@ -35,19 +35,53 @@ pub fn spare_materials(
     kind: ResourceKind,
 ) -> Vec<(ResourceKind, u32)> {
     let recipe = purpose.and_then(|p| book.get(p));
-    let used = |k: ResourceKind| {
-        recipe.is_some_and(|r| {
-            r.inputs.contains_key(&k)
-                || r.structure
-                    .as_ref()
-                    .is_some_and(|s| s.materials.contains_key(&k))
-        })
-    };
+    let used = |k: ResourceKind| recipe.is_some_and(|r| uses(book, r, k, 0));
     inv.items
         .iter()
         .filter(|(k, n)| **k != kind && **n > 0 && is_raw(**k) && !used(**k))
         .map(|(k, n)| (*k, *n))
         .collect()
+}
+
+/// Whether making `r` takes `k`, directly or in something made on the way (two steps
+/// down), so a cart-maker gathering fibre for cord keeps the wood meant for the cart.
+fn uses(book: &Book, r: &Recipe, k: ResourceKind, depth: u8) -> bool {
+    let needs = |x: &ResourceKind| *x == k;
+    if r.inputs.keys().any(needs)
+        || r.structure
+            .as_ref()
+            .is_some_and(|s| s.materials.keys().any(needs))
+    {
+        return true;
+    }
+    depth < 2
+        && r.inputs
+            .keys()
+            .chain(r.structure.iter().flat_map(|s| s.materials.keys()))
+            .any(|x| {
+                !is_raw(*x)
+                    && book
+                        .0
+                        .iter()
+                        .filter(|m| m.structure.is_none() && m.output.contains_key(x))
+                        .any(|m| uses(book, m, k, depth + 1))
+            })
+}
+
+/// How many of `k` one batch of `r` takes, directly or for something made on the way to it.
+pub fn need_for(book: &Book, r: &Recipe, k: ResourceKind, depth: u8) -> Option<u32> {
+    if let Some(n) = r.inputs.get(&k) {
+        return Some(*n);
+    }
+    if depth >= 2 {
+        return None;
+    }
+    r.inputs.keys().find_map(|x| {
+        book.0
+            .iter()
+            .filter(|m| m.structure.is_none() && m.output.contains_key(x))
+            .find_map(|m| need_for(book, m, k, depth + 1))
+    })
 }
 
 /// Material room once spare materials are left behind.
@@ -108,6 +142,12 @@ pub struct Ctx<'a> {
     /// People within 35 tiles, including this person.
     pub band: usize,
     pub goal: Option<srishti_domain::GoalKind>,
+    /// Pairs of materials this person has already tried together (M5h).
+    pub notes: &'a std::collections::BTreeSet<String>,
+    /// Records are kept in this world (off only in comparison runs).
+    pub records: bool,
+    /// On the way to start a new place (M5f): no time for experiments.
+    pub leaving: bool,
 }
 
 impl Ctx<'_> {
@@ -219,6 +259,12 @@ impl Ctx<'_> {
     /// The next step towards making one batch of a craft recipe: gather or make a missing
     /// input, move to where the person believes it must be done, or start work.
     fn craft_step(&self, recipe: &Recipe, depth: u8) -> Option<Plan> {
+        self.craft_step_for(recipe, depth, &recipe.id)
+    }
+
+    /// `craft_step` on the way to `top`: materials are gathered on its behalf, so nothing
+    /// that `top` needs further on is left behind to make room.
+    fn craft_step_for(&self, recipe: &Recipe, depth: u8, top: &str) -> Option<Plan> {
         if recipe.structure.is_some() || depth > 2 {
             return None;
         }
@@ -227,18 +273,14 @@ impl Ctx<'_> {
                 continue;
             }
             if is_raw(*kind) {
-                return self.gather(
-                    *kind,
-                    &recipe.id,
-                    &format!("for {}", recipe.name.to_lowercase()),
-                );
+                return self.gather(*kind, top, &format!("for {}", recipe.name.to_lowercase()));
             }
             let maker = self
                 .book
                 .0
                 .iter()
                 .find(|r| r.output.contains_key(kind) && self.knows(&r.id).is_some())?;
-            return self.craft_step(maker, depth + 1);
+            return self.craft_step_for(maker, depth + 1, top);
         }
         let believed: &[Condition] = self.knows(&recipe.id).map_or(&[], |k| &k.conditions);
         if believed.contains(&Condition::Daylight) && !self.clock.is_daylight() {
@@ -260,6 +302,8 @@ impl Ctx<'_> {
                     .get(&s.kind)
                     .and_then(|r| r.structure.as_ref())
                     .is_some_and(|x| x.workshop == Some(recipe.skill))
+                    // Smelting is done in a kiln too, though it is not a potter's craft.
+                    || (wants_kiln && s.kind == "kiln")
             })
             .filter(|s| !wants_kiln || s.kind == "kiln")
             .filter(|s| !wants_water || water_near(self.index, s.pos))
@@ -311,6 +355,12 @@ pub fn name(kind: ResourceKind) -> &'static str {
         ResourceKind::StoneAxe => "a stone axe",
         ResourceKind::DiggingStick => "a digging stick",
         ResourceKind::Pot => "a pot",
+        ResourceKind::Ore => "ore",
+        ResourceKind::Copper => "copper",
+        ResourceKind::CopperAxe => "a copper axe",
+        ResourceKind::Wheel => "a wheel",
+        ResourceKind::Cart => "a cart",
+        ResourceKind::TallyStick => "a tally stick",
     }
 }
 
@@ -471,7 +521,10 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
     // (b2b) Production areas: a workshop for toolmaking and a kiln for firing, one of each
     // where people live.
     if site.is_none() {
-        for id in ["workshop", "kiln"] {
+        for id in ["workshop", "kiln", "records"] {
+            if id == "records" && !c.records {
+                continue;
+            }
             let Some(r) = c.book.get(id) else { continue };
             if c.knows(&r.id).is_none()
                 || !r
@@ -528,7 +581,7 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
     }
 
     // (c1) Better tools, once known: an axe for wood and building, a digging stick for fields.
-    if c.inv.count(ResourceKind::StoneAxe) == 0
+    if super::craft::axe(c.inv).is_none()
         && let Some(r) = c.book.get("stone_axe")
         && c.knows(&r.id).is_some_and(|k| k.proven())
         && let Some(plan) = c.craft_step(r, 0)
@@ -546,6 +599,11 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
 
     // (c1b) Pots for the store near home: fire one, then carry it there.
     pots(c, out);
+
+    // (c1c) Later techniques (M5h): a copper axe in place of stone, a cart for hauling, and a
+    // tally stick once records are kept.
+    later_tools(c, out);
+    records(c, out);
 
     // (c2) Someone set on mastering a craft keeps a spare tool to give away.
     if c.goal == Some(srishti_domain::GoalKind::MasterCraft)
@@ -567,6 +625,9 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
             break;
         }
     }
+
+    // (d2) Deliberate research (M5h): the curious try two materials together.
+    research(c, out);
 
     // (e) Curiosity: pick up a material that might combine with what is already carried.
     {
@@ -862,5 +923,199 @@ fn pots(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
         out.push((0.3 * c.leisure, plan));
     } else if let Some(plan) = c.craft_step(r, 0) {
         out.push(((0.12 + 0.2 * p.patience) * c.leisure, plan));
+    }
+}
+
+/// Tools from later techniques (M5h), kept to hand once the craft is proven.
+fn later_tools(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
+    let p = c.personality;
+    let l = c.leisure;
+    let proven = |id: &str| c.knows(id).is_some_and(|k| k.proven());
+    let wants = [
+        // A copper axe outlasts any number of stone ones.
+        (
+            ResourceKind::CopperAxe,
+            "copper_axe",
+            0.14 + 0.2 * p.patience,
+        ),
+        (ResourceKind::Cart, "cart", 0.12 + 0.2 * p.patience),
+        (
+            ResourceKind::TallyStick,
+            "tally",
+            if proven("records") || c.index.structures.iter().any(|s| s.kind == "records") {
+                0.12 + 0.2 * p.patience
+            } else {
+                0.04 + 0.1 * p.curiosity
+            },
+        ),
+    ];
+    for (kind, id, score) in wants {
+        if c.inv.count(kind) > 0 || !proven(id) {
+            continue;
+        }
+        if let Some(r) = c.book.get(id)
+            && let Some(plan) = c.craft_step(r, 0)
+        {
+            out.push((score * l, plan));
+        }
+    }
+}
+
+/// The records building nearest home or here, if one stands.
+fn records_near<'a>(c: &'a Ctx) -> Option<&'a crate::components::SeenStructure> {
+    use crate::rules::RECORDS_RANGE;
+    c.index
+        .structures
+        .iter()
+        .filter(|s| s.kind == "records" && s.complete && !s.ruin())
+        .filter(|s| {
+            s.pos.distance(c.anchor) <= RECORDS_RANGE || s.pos.distance(c.pos) <= RECORDS_RANGE
+        })
+        .filter(|s| c.nav.0.reachable(c.pos, s.pos))
+        .min_by(|a, b| {
+            a.pos
+                .distance(c.pos)
+                .total_cmp(&b.pos.distance(c.pos))
+                .then(a.id.cmp(&b.id))
+        })
+}
+
+/// Records (M5h): mark a craft one has mastered into them, or learn one from them.
+fn records(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
+    use crate::rules::{RECORD_MINUTES, STUDY_MINUTES};
+    if !c.records {
+        return;
+    }
+    let Some(place) = records_near(c) else { return };
+    let p = c.personality;
+    let l = c.leisure;
+    if c.inv.count(ResourceKind::TallyStick) > 0
+        && let Some((id, _)) =
+            c.mind.0.iter().find(|(id, k)| {
+                k.state >= KnowledgeState::Reproduced && !place.records.contains(*id)
+            })
+    {
+        let what = c.book.get(id).map_or(id.clone(), |r| r.name.to_lowercase());
+        let plan = Plan::new(
+            K::Record,
+            format!("marking how to make {what} into the records"),
+        )
+        .at(place.id, place.pos)
+        .work(c.clock.minutes(RECORD_MINUTES))
+        .recipe(id);
+        out.push(((0.12 + 0.25 * p.patience) * l, plan));
+    }
+    let study = place.records.iter().find(|id| {
+        c.knows(id).is_none_or(|k| k.state < KnowledgeState::Taught)
+            && c.book.get(id).is_some_and(|r| {
+                r.requires
+                    .iter()
+                    .all(|q| c.knows(q).is_some_and(|k| k.proven()))
+            })
+    });
+    if let Some(id) = study {
+        let what = c.book.get(id).map_or(id.clone(), |r| r.name.to_lowercase());
+        let plan = Plan::new(K::Study, format!("learning {what} from the records"))
+            .at(place.id, place.pos)
+            .work(c.clock.minutes(STUDY_MINUTES))
+            .recipe(id);
+        out.push(((0.1 + 0.3 * p.curiosity) * l, plan));
+    }
+}
+
+/// Deliberate research (M5h): someone curious, who has made something before, tries two
+/// materials together that their notes say they have not tried, at a workshop or kiln if one
+/// is near. Whatever comes of it goes into their notes.
+fn research(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
+    use super::craft::{RESEARCH_KINDS, pair_key};
+    use crate::rules::{
+        EXPERIMENT_MINUTES, RESEARCH_CURIOSITY, RESEARCH_EVERY_DAYS, RESEARCH_HOME,
+    };
+    let p = c.personality;
+    // Research is something done on some days, not every free hour.
+    let day = c.clock.tick / u64::from(c.clock.ticks_per_day.max(1));
+    // Research is done at home: not by someone on the way to a new place.
+    if p.curiosity < RESEARCH_CURIOSITY
+        || c.leaving
+        || c.pos.distance(c.anchor) > RESEARCH_HOME
+        || !(day + c.me.0).is_multiple_of(RESEARCH_EVERY_DAYS)
+        || !c.mind.0.values().any(|k| k.proven())
+    {
+        return;
+    }
+    let carried = |k: ResourceKind| c.inv.count(k) > 0;
+    let at_hand: Vec<ResourceKind> = RESEARCH_KINDS
+        .iter()
+        .copied()
+        .filter(|k| {
+            carried(*k)
+                || (is_raw(*k)
+                    && c.index
+                        .nearest_reachable(&c.nav.0, c.pos, GATHER_RANGE, |r| {
+                            r.kind == *k && r.quantity >= 1.0
+                        })
+                        .is_some())
+        })
+        .collect();
+    let mut pairs = Vec::new();
+    for (i, a) in at_hand.iter().enumerate() {
+        for b in &at_hand[i + 1..] {
+            let key = pair_key(*a, *b);
+            if !c.notes.contains(&key) {
+                pairs.push((*a, *b, key));
+            }
+        }
+    }
+    // Both in hand first, then one in hand, then any.
+    pairs.sort_by_key(|(a, b, _)| std::cmp::Reverse(u8::from(carried(*a)) + u8::from(carried(*b))));
+    let Some((a, b, key)) = pairs.into_iter().next() else {
+        return;
+    };
+    let score = (0.03 + 0.2 * p.curiosity) * c.leisure;
+    if carried(a) && carried(b) {
+        let place = c
+            .index
+            .structures
+            .iter()
+            .filter(|s| s.complete && !s.ruin() && s.pos.distance(c.pos) <= WORKSHOP_WALK)
+            .filter(|s| s.pos.distance(c.anchor) <= RESEARCH_HOME)
+            .filter(|s| {
+                c.book
+                    .get(&s.kind)
+                    .and_then(|r| r.structure.as_ref())
+                    .is_some_and(|x| x.workshop.is_some())
+            })
+            .filter(|s| c.nav.0.reachable(c.pos, s.pos))
+            .min_by(|x, y| {
+                x.pos
+                    .distance(c.pos)
+                    .total_cmp(&y.pos.distance(c.pos))
+                    .then(x.id.cmp(&y.id))
+            });
+        let mut plan = Plan::new(
+            K::Experiment,
+            format!(
+                "trying {} with {} to see what comes of it",
+                name(a),
+                name(b)
+            ),
+        )
+        .work(c.clock.minutes(EXPERIMENT_MINUTES))
+        .recipe(&key);
+        if let Some(w) = place
+            && w.pos.distance(c.pos) > WORKSHOP_RANGE - 1.0
+        {
+            plan = plan.to(w.pos);
+        }
+        out.push((score, plan));
+        return;
+    }
+    // Fetch the missing one, if it fits without leaving the other behind.
+    let missing = if carried(a) { b } else { a };
+    if is_raw(missing)
+        && Inventory::weight(missing) <= material_room(c.inv, c.capacity)
+        && let Some(plan) = c.gather(missing, &key, "to try it with something")
+    {
+        out.push((score * 0.8, plan));
     }
 }

@@ -1,6 +1,6 @@
 //! Social life: memories, goals, reputation and evidence-based role labels (spec 7.1, 9, 12).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -166,6 +166,10 @@ impl RoleEvidence {
 pub struct SocialState {
     /// 0..=1: how much the people who know this person trust them.
     pub reputation: f32,
+    /// A researcher's notes (M5h): pairs of materials already tried together, as `a+b`
+    /// keys, so nobody repeats a dead end they remember.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub notes: BTreeSet<String>,
     pub roles: Vec<Role>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<Goal>,

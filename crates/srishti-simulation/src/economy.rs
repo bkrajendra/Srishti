@@ -38,7 +38,7 @@ pub fn use_value(side: &Side, kind: ResourceKind, held: u32) -> f32 {
                 worth * SURPLUS_FOOD_VALUE
             }
         }
-        R::StoneTool | R::StoneAxe | R::DiggingStick => {
+        R::StoneTool | R::StoneAxe | R::DiggingStick | R::CopperAxe | R::Cart | R::TallyStick => {
             if held == 0 {
                 TOOL_VALUE
             } else {
@@ -52,7 +52,15 @@ pub fn use_value(side: &Side, kind: ResourceKind, held: u32) -> f32 {
                 SPARE_VALUE
             }
         }
-        R::Wood | R::Stone | R::Clay | R::Fibre | R::Brick | R::Cord => {
+        R::Wood
+        | R::Stone
+        | R::Clay
+        | R::Fibre
+        | R::Brick
+        | R::Cord
+        | R::Ore
+        | R::Copper
+        | R::Wheel => {
             if side.uses.contains(&kind) && held < MATERIAL_WANT {
                 MATERIAL_VALUE
             } else {

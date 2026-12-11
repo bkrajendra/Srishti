@@ -237,11 +237,7 @@ pub fn humans(
                 } else if let Some(&entity) = index.by_id.get(&rid)
                     && let Ok((id, _, mut node)) = resources.get_mut(entity)
                 {
-                    let capacity = if clock.age_years(me.human.birth_tick) < ADULT_AGE {
-                        CHILD_CAPACITY
-                    } else {
-                        ADULT_CAPACITY
-                    };
+                    let capacity = capacity_of(&clock, me.human, &me.inventory.0);
                     let tool = me.inventory.0.count(ResourceKind::StoneTool) > 0;
                     // Nobody carries more berries than they can eat before they spoil.
                     let want = (2 + (me.genome.0.strength * 3.0) as u32 + u32::from(tool)).min(
@@ -354,7 +350,7 @@ pub fn humans(
                     commands
                         .entity(prey.entity)
                         .insert(Dead(DeathCause::Hunted));
-                    let capacity = ADULT_CAPACITY;
+                    let capacity = capacity_of(&clock, me.human, &me.inventory.0);
                     // The meat is shared with those who hunted alongside.
                     let share = rules.meat / (partners.len() as u32 + 1);
                     for p in &partners {
@@ -472,7 +468,7 @@ pub fn humans(
                     continue;
                 }
                 if let Ok((id, _, mut r)) = resources.get_mut(node.entity) {
-                    let capacity = capacity_of(&clock, me.human);
+                    let capacity = capacity_of(&clock, me.human, &me.inventory.0);
                     super::craft_ai::drop_for(
                         &mut me.inventory.0,
                         capacity,
@@ -484,33 +480,38 @@ pub fn humans(
                         / srishti_domain::Inventory::weight(r.kind);
                     // For a craft, take what the recipe needs; for a building, as much as fits.
                     let want = match me.act.0.recipe.as_deref().and_then(|x| book.get(x)) {
-                        Some(rec) if rec.structure.is_none() => rec
-                            .inputs
-                            .get(&r.kind)
-                            .copied()
-                            .unwrap_or(1)
-                            .saturating_sub(me.inventory.0.count(r.kind))
-                            .max(1),
+                        Some(rec) if rec.structure.is_none() => {
+                            super::craft_ai::need_for(book, rec, r.kind, 0)
+                                .unwrap_or(1)
+                                .saturating_sub(me.inventory.0.count(r.kind))
+                                .max(1)
+                        }
                         _ => {
                             let tool = u32::from(me.inventory.0.count(ResourceKind::StoneTool) > 0);
-                            let axe = me.inventory.0.count(ResourceKind::StoneAxe) > 0;
+                            let axe = craft::axe(&me.inventory.0).is_some();
                             let stick = me.inventory.0.count(ResourceKind::DiggingStick) > 0;
                             let extra = match r.kind {
                                 ResourceKind::Wood if axe => AXE_WOOD_BONUS,
                                 ResourceKind::Clay if stick => STICK_CLAY_BONUS,
                                 _ => 0,
                             };
-                            1 + (me.genome.0.strength * 2.0) as u32 + tool + extra
+                            // A cart takes a second load home in the same trip (M5h).
+                            let cart = me.inventory.0.count(ResourceKind::Cart) > 0;
+                            if cart {
+                                craft::wear(
+                                    &mut me.inventory.0,
+                                    ResourceKind::Cart,
+                                    CART_BREAK_CHANCE,
+                                    &mut rng.0,
+                                );
+                            }
+                            let base = 1 + (me.genome.0.strength * 2.0) as u32 + tool + extra;
+                            if cart { base * 2 } else { base }
                         }
                     };
                     match r.kind {
                         ResourceKind::Wood => {
-                            craft::wear(
-                                &mut me.inventory.0,
-                                ResourceKind::StoneAxe,
-                                AXE_BREAK_CHANCE,
-                                &mut rng.0,
-                            );
+                            craft::wear_axe(&mut me.inventory.0, &mut rng.0);
                         }
                         ResourceKind::Clay => {
                             craft::wear(
@@ -590,7 +591,7 @@ pub fn humans(
                 }
                 let success = rng.0.random_bool(f64::from(chance));
                 if success {
-                    let capacity = capacity_of(&clock, me.human);
+                    let capacity = capacity_of(&clock, me.human, &me.inventory.0);
                     for (k, n) in &recipe.output {
                         // Made things are kept even when it means carrying a little more.
                         me.inventory.0.add(*k, *n, capacity + 4);
@@ -619,6 +620,110 @@ pub fn humans(
                     &mut discoveries,
                     &mut log,
                 );
+            }
+            K::Experiment => {
+                let Some(pair) = me.act.0.recipe.as_deref().and_then(craft::parse_pair) else {
+                    finish(&mut me.act);
+                    continue;
+                };
+                if !arrived || !work_done(&mut me.act) {
+                    continue;
+                }
+                finish(&mut me.act);
+                if pair.iter().any(|k| me.inventory.0.count(*k) == 0) {
+                    continue;
+                }
+                // Raw materials are used up in the trying; made things are only handled.
+                for k in pair.into_iter().filter(|k| craft::is_raw(*k)) {
+                    me.inventory.0.take(k, 1);
+                }
+                me.social.0.notes.insert(craft::pair_key(pair[0], pair[1]));
+                me.life.0.stats.experiments += 1;
+                me.social.0.evidence.add(Role::Researcher, 0.5);
+                if let Some(r) = craft::insight(book, &me.mind, pair) {
+                    let mut k = srishti_domain::Knowledge::new(KnowledgeState::Hypothesised, tick);
+                    // Tried in the heat of a kiln, they saw that the heat mattered.
+                    if r.conditions.contains(&srishti_domain::Condition::AtKiln)
+                        && craft::kiln_near(&index, pos, WORKSHOP_RANGE)
+                    {
+                        k.conditions.push(srishti_domain::Condition::AtKiln);
+                    }
+                    me.mind.0.insert(r.id.clone(), k);
+                    me.life.0.stats.insights += 1;
+                    me.social.0.evidence.add(Role::Researcher, 1.0);
+                    bump(&mut me.emotions.0.joy, 0.1);
+                    log.record(
+                        tick,
+                        EventKind::Insight {
+                            entity: me.id.0,
+                            name: me.human.name.clone(),
+                            recipe: r.id.clone(),
+                            tried: pair.to_vec(),
+                        },
+                    );
+                }
+            }
+            K::Record | K::Study => {
+                let Some(recipe) = me.act.0.recipe.clone() else {
+                    finish(&mut me.act);
+                    continue;
+                };
+                if !arrived || !work_done(&mut me.act) {
+                    continue;
+                }
+                finish(&mut me.act);
+                let Some(place) = target
+                    .and_then(|t| index.structures.iter().find(|s| s.id == t))
+                    .filter(|s| s.complete && s.pos.distance(pos) <= REACH + 1.0)
+                else {
+                    continue;
+                };
+                let place_id = place.id;
+                let Ok((_, _, mut st)) = sites.get_mut(place.entity) else {
+                    continue;
+                };
+                let known = me.mind.0.get(&recipe);
+                if kind == K::Record {
+                    let able = known.is_some_and(|k| k.state >= KnowledgeState::Reproduced)
+                        && me.inventory.0.count(ResourceKind::TallyStick) > 0;
+                    if !able || !st.0.records.insert(recipe.clone()) {
+                        continue;
+                    }
+                    me.life.0.stats.recorded += 1;
+                    me.social.0.evidence.add(Role::Teacher, 1.0);
+                    log.record(
+                        tick,
+                        EventKind::Recorded {
+                            entity: me.id.0,
+                            name: me.human.name.clone(),
+                            recipe,
+                            records: place_id,
+                        },
+                    );
+                } else {
+                    let Some(r) = book.get(&recipe) else { continue };
+                    if !st.0.records.contains(&recipe)
+                        || known.is_some_and(|k| k.state >= KnowledgeState::Taught)
+                    {
+                        continue;
+                    }
+                    // Marks keep the whole method: nothing is dropped as in telling.
+                    let mut k = srishti_domain::Knowledge::new(KnowledgeState::Taught, tick);
+                    k.conditions = r.conditions.clone();
+                    me.mind.0.insert(recipe.clone(), k);
+                    me.life.0.stats.studied += 1;
+                    let recovered = !discoveries.0.contains(&recipe);
+                    log.record(
+                        tick,
+                        EventKind::Studied {
+                            entity: me.id.0,
+                            name: me.human.name.clone(),
+                            recipe,
+                            records: place_id,
+                            recovered,
+                        },
+                    );
+                }
             }
             K::Store | K::Fetch => {
                 if !arrived {
@@ -668,12 +773,20 @@ pub fn humans(
                             me.social.0.evidence.add(Role::Gatherer, 0.5);
                         }
                     }
+                    // A full store is hard to keep in one's head: someone may think of
+                    // notching a stick to keep count (M5h).
+                    if st.stored_food() >= COUNTING_STOCK {
+                        craft::notice(
+                            &mut me.mind,
+                            book,
+                            "counting",
+                            COUNTING_IDEA,
+                            tick,
+                            &mut rng.0,
+                        );
+                    }
                 } else {
-                    let capacity = if clock.age_years(me.human.birth_tick) < ADULT_AGE {
-                        CHILD_CAPACITY
-                    } else {
-                        ADULT_CAPACITY
-                    };
+                    let capacity = capacity_of(&clock, me.human, &me.inventory.0);
                     // Raiders carry off all they can (M5f).
                     let raiding = me
                         .social
@@ -811,6 +924,7 @@ pub fn humans(
                         pen_capacity: spec.pen,
                         given: Default::default(),
                         taken: Default::default(),
+                        records: Default::default(),
                     };
                     commands.spawn((Id(id), Pos(pos), Structure(state)));
                     log.record(
@@ -876,7 +990,7 @@ pub fn humans(
                     continue;
                 }
                 let skill = me.skills.0.get(recipe.skill);
-                let axe = if me.inventory.0.count(ResourceKind::StoneAxe) > 0 {
+                let axe = if craft::axe(&me.inventory.0).is_some() {
                     AXE_BUILD_SPEED
                 } else {
                     1.0
@@ -908,12 +1022,7 @@ pub fn humans(
                 } else if work_done(&mut me.act) {
                     // End of a work session: a clumsy one can undo part of the work.
                     finish(&mut me.act);
-                    craft::wear(
-                        &mut me.inventory.0,
-                        ResourceKind::StoneAxe,
-                        AXE_BREAK_CHANCE,
-                        &mut rng.0,
-                    );
+                    craft::wear_axe(&mut me.inventory.0, &mut rng.0);
                     me.social.0.evidence.add(Role::Builder, 1.0);
                     let ok = rng
                         .0
@@ -965,7 +1074,7 @@ pub fn humans(
                         None => r.inputs.keys().copied().collect(),
                     })
                     .unwrap_or_default();
-                let capacity = capacity_of(&clock, me.human);
+                let capacity = capacity_of(&clock, me.human, &me.inventory.0);
                 let mut kinds: Vec<ResourceKind> = st.0.delivered.keys().copied().collect();
                 kinds.sort_by_key(|k| (!wanted.contains(k), *k));
                 if let Some(first) = kinds.first() {
@@ -1044,7 +1153,7 @@ pub fn humans(
                 *skill = (*skill + 0.02 * (1.0 - *skill)).min(1.0);
                 me.social.0.evidence.add(Role::Farmer, 1.0);
                 if kind == K::Harvest && crop.ripe > 0 {
-                    let capacity = capacity_of(&clock, me.human);
+                    let capacity = capacity_of(&clock, me.human, &me.inventory.0);
                     let room = capacity.saturating_sub(me.inventory.0.load())
                         / srishti_domain::Inventory::weight(ResourceKind::Berries);
                     let got = room.min(crop.ripe);
@@ -1465,12 +1574,8 @@ fn settle_fights(
     }
 }
 
-fn capacity_of(clock: &Clock, human: &Human) -> u32 {
-    if clock.age_years(human.birth_tick) < ADULT_AGE {
-        CHILD_CAPACITY
-    } else {
-        ADULT_CAPACITY
-    }
+fn capacity_of(clock: &Clock, human: &Human, inv: &srishti_domain::Inventory) -> u32 {
+    craft::carry_capacity(clock.age_years(human.birth_tick) >= ADULT_AGE, inv)
 }
 
 fn feed(giver: &mut PersonItem, child: &mut PersonItem, tick: u64, log: &mut EventLog) {
@@ -1721,7 +1826,10 @@ fn trade<'w, 's>(
         return false;
     }
     let (ua, ub) = (materials_used(&a.mind, book), materials_used(&b.mind, book));
-    let (ca, cb) = (capacity_of(clock, a.human), capacity_of(clock, b.human));
+    let (ca, cb) = (
+        capacity_of(clock, a.human, &a.inventory.0),
+        capacity_of(clock, b.human, &b.inventory.0),
+    );
     let deal = {
         let sa = crate::economy::Side {
             inv: &a.inventory.0,

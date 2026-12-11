@@ -91,6 +91,18 @@ pub enum ResourceKind {
     DiggingStick,
     /// Crafted at a kiln: a fired clay pot. Kept in a store, it holds more and slows spoiling.
     Pot,
+    /// Green-streaked rock from a few hillside deposits (M5h). Smelted in a kiln.
+    Ore,
+    /// Smelted copper (M5h).
+    Copper,
+    /// Copper head on a haft: fells wood and speeds building like a stone axe, and lasts longer.
+    CopperAxe,
+    /// A solid wooden wheel (M5h).
+    Wheel,
+    /// A two-wheeled cart: pulled along, it lets one person haul much more.
+    Cart,
+    /// A notched stick for counting (M5h). Needed to keep records.
+    TallyStick,
 }
 
 impl ResourceKind {
@@ -108,7 +120,12 @@ impl ResourceKind {
     pub fn is_tool(self) -> bool {
         matches!(
             self,
-            ResourceKind::StoneTool | ResourceKind::StoneAxe | ResourceKind::DiggingStick
+            ResourceKind::StoneTool
+                | ResourceKind::StoneAxe
+                | ResourceKind::DiggingStick
+                | ResourceKind::CopperAxe
+                | ResourceKind::Cart
+                | ResourceKind::TallyStick
         )
     }
 }

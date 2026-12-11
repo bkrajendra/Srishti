@@ -125,6 +125,12 @@ const RECIPES: Record<string, string> = {
   workshop: "a workshop",
   kiln: "a kiln",
   pot: "fired pots",
+  copper: "copper from ore",
+  copper_axe: "a copper axe",
+  wheel: "a wheel",
+  cart: "a cart",
+  tally: "a tally stick",
+  records: "a record house",
 };
 
 export function recipeName(id: string): string {
@@ -200,6 +206,14 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return `${who(e.teacher)} showed ${who(e.learner)} how to make ${recipeName(e.recipe)}${e.faithful ? "" : ", though not every detail"}`;
     case "knowledge_lost":
       return `Nobody left alive knows how to make ${recipeName(e.recipe)}`;
+    case "insight":
+      return `${e.name} tried ${e.tried.map((k) => goods(k, 2).replace(/^2 /, "")).join(" with ")} and thought of making ${recipeName(e.recipe)}`;
+    case "recorded":
+      return `${e.name} marked how to make ${recipeName(e.recipe)} into the records`;
+    case "studied":
+      return e.recovered
+        ? `${e.name} learned ${recipeName(e.recipe)} from the records, a craft nobody living knew`
+        : `${e.name} learned ${recipeName(e.recipe)} from the records`;
     case "structure_started":
       return `${who(e.founder)} started building ${recipeName(e.structure)}`;
     case "structure_completed":
@@ -390,6 +404,12 @@ const GOODS: Partial<Record<ResourceKind, [string, string]>> = {
   stone_axe: ["stone axe", "stone axes"],
   digging_stick: ["digging stick", "digging sticks"],
   pot: ["pot", "pots"],
+  ore: ["ore", "ore"],
+  copper: ["copper", "copper"],
+  copper_axe: ["copper axe", "copper axes"],
+  wheel: ["wheel", "wheels"],
+  cart: ["cart", "carts"],
+  tally_stick: ["tally stick", "tally sticks"],
 };
 
 /** "3 berries", "a stone tool", "2 pots". */

@@ -258,4 +258,12 @@ describe("words (M5c part 2)", () => {
     const f: HistoryEvent = { seq: 2, tick: 2, kind: "federation_formed", members: [1, 2], names: ["Kanpur", "Talgaon"] };
     expect(narrate(f, who)).toBe("Kanpur, Talgaon are now a federation of allies");
   });
+
+  it("tells of experiments and records (M5h)", () => {
+    const i: HistoryEvent = { seq: 1, tick: 1, kind: "insight", entity: 0, name: "Asha", recipe: "copper", tried: ["wood", "ore"] };
+    expect(narrate(i, who)).toBe("Asha tried wood with ore and thought of making copper from ore");
+    const s: HistoryEvent = { seq: 2, tick: 2, kind: "studied", entity: 1, name: "Devan", recipe: "tally", records: 9, recovered: true };
+    expect(narrate(s, who)).toBe("Devan learned a tally stick from the records, a craft nobody living knew");
+    expect(goods("cart", 2)).toBe("2 carts");
+  });
 });

@@ -329,6 +329,8 @@ pub struct SeenStructure {
     pub salvage: Vec<(ResourceKind, u32)>,
     /// People who sleep here, by id (a home's household).
     pub household: Vec<EntityId>,
+    /// Crafts marked into it, for a records building (M5h).
+    pub records: Vec<String>,
 }
 
 impl SeenStructure {

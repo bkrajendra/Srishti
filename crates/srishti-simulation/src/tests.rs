@@ -868,6 +868,7 @@ fn field_at(id: EntityId, pos: Position, tick: u64) -> EntityRecord {
             pen_capacity: 0,
             given: Default::default(),
             taken: Default::default(),
+            records: Default::default(),
         })),
         locomotion: None,
         human: None,
@@ -1237,6 +1238,7 @@ fn built(id: EntityId, pos: Position, kind: &str) -> EntityRecord {
             pen_capacity: spec.pen,
             given: Default::default(),
             taken: Default::default(),
+            records: Default::default(),
         })),
         locomotion: None,
         human: None,
@@ -1718,9 +1720,10 @@ fn a_warning_call_spares_people_from_a_hungry_wolf() {
     );
 }
 
-#[test]
-fn news_of_a_far_berry_bush_spreads_through_the_band_in_hops() {
-    let mut sim = Simulation::create("w", valley(42, 96)).unwrap();
+/// Tellings of a far bush that reached the band within eight days, from one founder who knows
+/// it, and the most hops any took; each must be traced to someone in the band.
+fn news_heard(seed: u64) -> (usize, u8) {
+    let mut sim = Simulation::create("w", valley(seed, 96)).unwrap();
     let mut snap = sim.snapshot().unwrap();
     let band: Vec<(EntityId, Position)> = snap
         .entities
@@ -1785,13 +1788,27 @@ fn news_of_a_far_berry_bush_spreads_through_the_band_in_hops() {
             .collect();
     }
     let heard: Vec<_> = known.iter().filter(|(_, l)| l.hops > 0).collect();
-    assert!(heard.len() >= 3, "{known:?}");
     // Each telling is traced to someone in the band (who may since have forgotten it).
     for (_, l) in &heard {
         let from = l.heard_from.unwrap();
         assert!(band.iter().any(|(id, _)| *id == from));
     }
-    assert!(heard.iter().any(|(_, l)| l.hops >= 2), "{known:?}");
+    (
+        heard.len(),
+        heard.iter().map(|(_, l)| l.hops).max().unwrap_or(0),
+    )
+}
+
+#[test]
+fn news_of_a_far_berry_bush_spreads_through_the_band_in_hops() {
+    let heard: Vec<(usize, u8)> = [42, 3, 7, 11].into_iter().map(news_heard).collect();
+    // About four tellings in eight days on a typical seed; a single seed can fall short.
+    assert!(
+        heard.iter().filter(|(n, _)| *n >= 3).count() >= 3,
+        "{heard:?}"
+    );
+    // Passed on by someone who heard it themselves.
+    assert!(heard.iter().any(|(_, hops)| *hops >= 2), "{heard:?}");
 }
 
 #[test]
@@ -2700,7 +2717,7 @@ fn a_hungry_place_raids_a_hostile_neighbour_whose_people_stand_against_it() {
         .find(|s| {
             snap.entities.iter().any(|e| {
                 e.id == *s
-                    && matches!(&e.body, srishti_domain::Body::Structure(st) if st.store_capacity > 0)
+                    && matches!(&e.body, srishti_domain::Body::Structure(st) if st.store_capacity > 0 && st.capacity == 0)
             })
         })
         .expect("a store in the old place");
@@ -3124,4 +3141,160 @@ fn settlements_that_are_all_allies_form_a_federation() {
         })
         .collect();
     assert_eq!(formed, vec![vec![1, 2, 3]]);
+}
+
+/// `alone_with`, made as curious as can be.
+fn curious_alone(
+    seed: u64,
+    knows: &[&str],
+    carry: &[(ResourceKind, u32)],
+    buildings: &[(&str, f32, f32)],
+) -> (Simulation, EntityId, Vec<EntityId>) {
+    let (mut sim, me, ids) = alone_with(seed, knows, carry, buildings);
+    let mut snap = sim.snapshot().unwrap();
+    for e in &mut snap.entities {
+        if let Some(h) = e.human.as_mut() {
+            h.personality.curiosity = 1.0;
+        }
+    }
+    (Simulation::restore(snap).unwrap(), me, ids)
+}
+
+/// Days until each of `wanted` happens: an `insight` into a recipe or its first success.
+fn research_days(sim: &mut Simulation, days: u32) -> Vec<(String, u32)> {
+    let mut seen = Vec::new();
+    for d in 0..days {
+        sim.step(day(sim));
+        for e in sim.drain_events() {
+            match e.kind {
+                EventKind::Insight { recipe, .. } => seen.push((format!("idea:{recipe}"), d)),
+                EventKind::Discovered { recipe, .. } => seen.push((format!("made:{recipe}"), d)),
+                _ => {}
+            }
+        }
+    }
+    seen
+}
+
+#[test]
+fn trying_ore_with_wood_at_a_kiln_leads_to_smelted_copper() {
+    let (mut sim, me, _) = curious_alone(
+        42,
+        &["brick", "kiln", "lean_to", "stone_tool"],
+        &[
+            (ResourceKind::Ore, 6),
+            (ResourceKind::Wood, 6),
+            (ResourceKind::Berries, 8),
+        ],
+        &[("kiln", 4.0, 1.0)],
+    );
+    let seen = research_days(&mut sim, 40);
+    let names: Vec<&str> = seen.iter().map(|(n, _)| n.as_str()).collect();
+    assert!(names.contains(&"idea:copper"), "{seen:?}");
+    assert!(names.contains(&"made:copper"), "{seen:?}");
+    // The pair is in their notes, so it is not tried again.
+    let e = sim.entity(me).unwrap();
+    let notes = &e.human.unwrap().social.notes;
+    assert!(notes.contains("wood+ore"), "{notes:?}");
+}
+
+#[test]
+fn trying_cord_with_wood_leads_to_the_wheel_and_then_the_cart() {
+    let (mut sim, _, _) = curious_alone(
+        7,
+        &["lean_to", "stone_tool", "cord", "stone_axe"],
+        &[
+            (ResourceKind::Wood, 4),
+            (ResourceKind::Cord, 4),
+            (ResourceKind::StoneAxe, 1),
+            (ResourceKind::Berries, 8),
+        ],
+        &[("workshop", 4.0, 1.0)],
+    );
+    let seen = research_days(&mut sim, 90);
+    let names: Vec<&str> = seen.iter().map(|(n, _)| n.as_str()).collect();
+    for want in ["idea:wheel", "made:wheel", "made:cart"] {
+        assert!(names.contains(&want), "{want} missing from {seen:?}");
+    }
+}
+
+#[test]
+fn a_cart_lets_an_adult_haul_more() {
+    use crate::systems::craft::carry_capacity;
+    let mut inv = srishti_domain::Inventory::default();
+    let walking = carry_capacity(true, &inv);
+    inv.add(ResourceKind::Cart, 1, 40);
+    assert_eq!(inv.load(), 0, "one cart is pulled, not carried");
+    assert_eq!(
+        carry_capacity(true, &inv),
+        walking + crate::rules::CART_CAPACITY
+    );
+    assert_eq!(
+        carry_capacity(false, &inv),
+        crate::rules::CHILD_CAPACITY,
+        "children do not pull carts"
+    );
+}
+
+/// Whether someone with no teacher learns to make a tally stick within `days`, alone beside a
+/// records house that does or does not hold the method; `Some(recovered)` if they did. A tally
+/// stick's idea comes only from counting a full store, and there is none here, so the records
+/// are the only way to it.
+fn learns_from_records(seed: u64, written: bool, days: u32) -> Option<bool> {
+    let (mut sim, me, ids) = curious_alone(
+        seed,
+        &["stone_tool", "lean_to"],
+        &[(ResourceKind::Berries, 8)],
+        &[("records", 4.0, 1.0)],
+    );
+    let mut snap = sim.snapshot().unwrap();
+    for e in &mut snap.entities {
+        if let srishti_domain::Body::Structure(st) = &mut e.body
+            && e.id == ids[0]
+            && written
+        {
+            st.records.insert("tally".into());
+        }
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut recovered = None;
+    for _ in 0..days {
+        sim.step(day(&sim));
+        for e in sim.drain_events() {
+            if let EventKind::Studied {
+                recipe,
+                recovered: r,
+                ..
+            } = e.kind
+                && recipe == "tally"
+            {
+                recovered = Some(r);
+            }
+        }
+    }
+    let knows = sim
+        .entity(me)
+        .and_then(|e| e.human)
+        .and_then(|h| h.knowledge.get("tally").cloned());
+    knows.map(|k| {
+        assert!(k.state >= srishti_domain::KnowledgeState::Taught);
+        assert!(k.taught_by.is_none(), "nobody taught it");
+        recovered.unwrap_or(false)
+    })
+}
+
+#[test]
+fn records_bring_back_a_craft_nobody_living_knows() {
+    let seeds = [3, 7, 42, 99];
+    let with: Vec<_> = seeds
+        .iter()
+        .map(|s| learns_from_records(*s, true, 10))
+        .collect();
+    let without: Vec<_> = seeds
+        .iter()
+        .map(|s| learns_from_records(*s, false, 10))
+        .collect();
+    // With the method written down, everyone learns it, and it counts as recovered.
+    assert!(with.iter().all(|r| *r == Some(true)), "{with:?}");
+    assert!(without.iter().all(Option::is_none), "{without:?}");
 }

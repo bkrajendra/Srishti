@@ -12,6 +12,8 @@ fn main() {
     let config = WorldConfig {
         seed,
         ticks_per_day: tpd,
+        // A comparison run without records (M5h).
+        records: std::env::var_os("SOAK_NO_RECORDS").is_none(),
         ..Default::default()
     };
     let mut sim = Simulation::create("soak", config).unwrap();
@@ -33,6 +35,8 @@ fn main() {
             (0u32, 0u32, 0u32, 0usize, 0u32, 0u32);
         let mut swaps = 0u32;
         let (mut fights, mut killings, mut drove, mut raids) = (0u32, 0u32, 0u32, 0u32);
+        let (mut insights, mut recorded, mut studied, mut recovered, mut lost) =
+            (0u32, 0u32, 0u32, 0u32, 0u32);
         let mut goods: std::collections::BTreeMap<String, u32> = Default::default();
         for e in &events {
             match &e.kind {
@@ -123,7 +127,26 @@ fn main() {
                 EventKind::StructureCompleted { structure, .. } => {
                     made.push(format!("built {structure}"))
                 }
-                EventKind::KnowledgeLost { recipe } => made.push(format!("lost {recipe}")),
+                EventKind::KnowledgeLost { recipe } => {
+                    lost += 1;
+                    made.push(format!("lost {recipe}"))
+                }
+                EventKind::Insight { name, recipe, .. } => {
+                    insights += 1;
+                    made.push(format!("{name} idea {recipe}"))
+                }
+                EventKind::Recorded { .. } => recorded += 1,
+                EventKind::Studied {
+                    recipe,
+                    recovered: r,
+                    ..
+                } => {
+                    studied += 1;
+                    if *r {
+                        recovered += 1;
+                        made.push(format!("recovered {recipe} from records"))
+                    }
+                }
                 EventKind::SettlementFounded {
                     name, residents, ..
                 } => made.push(format!("founded {name} ({residents})")),
@@ -189,6 +212,29 @@ fn main() {
             "          knowledge {:?} taught {taught} | buildings {:?} sites {} store {} harvested {harvested} slaughtered {slaughtered} | ruins {} ruined {ruined} cleared {cleared} thefts {thefts} seen {seen} | fights {fights} killings {killings} wolves driven off {drove} raids {raids} | roles {:?}",
             c.knowledge, c.structures, c.sites, c.stored_food, c.ruins, c.roles
         );
+        {
+            let all = sim.entities();
+            let hs: Vec<_> = all.iter().filter_map(|e| e.human.as_ref()).collect();
+            let held = |k: srishti_domain::ResourceKind| {
+                hs.iter().filter(|h| h.inventory.count(k) > 0).count()
+            };
+            let records: usize = all
+                .iter()
+                .filter_map(|e| match &e.body {
+                    srishti_domain::Body::Structure(st) if st.kind == "records" => {
+                        Some(st.records.len())
+                    }
+                    _ => None,
+                })
+                .sum();
+            println!(
+                "          research: experiments {} (living, lifetime) insights {insights} | copper axes {} carts {} tallies {} | records hold {records} crafts, recorded {recorded} studied {studied} recovered {recovered} lost {lost}",
+                hs.iter().map(|h| h.life.stats.experiments).sum::<u32>(),
+                held(srishti_domain::ResourceKind::CopperAxe),
+                held(srishti_domain::ResourceKind::Cart),
+                held(srishti_domain::ResourceKind::TallyStick),
+            );
+        }
         {
             let all = sim.entities();
             let people: Vec<_> = all

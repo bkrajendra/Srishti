@@ -14,7 +14,11 @@ use crate::recipes::{Book, Recipe};
 pub fn is_raw(kind: ResourceKind) -> bool {
     matches!(
         kind,
-        ResourceKind::Wood | ResourceKind::Stone | ResourceKind::Clay | ResourceKind::Fibre
+        ResourceKind::Wood
+            | ResourceKind::Stone
+            | ResourceKind::Clay
+            | ResourceKind::Fibre
+            | ResourceKind::Ore
     )
 }
 
@@ -82,6 +86,59 @@ pub fn notice(
     }
 }
 
+/// Materials worth trying together in a deliberate experiment (M5h): raw materials and the
+/// simpler made things. Food, water and tools are kept out; nobody smashes their axe to see
+/// what happens.
+pub const RESEARCH_KINDS: [ResourceKind; 9] = [
+    ResourceKind::Wood,
+    ResourceKind::Stone,
+    ResourceKind::Clay,
+    ResourceKind::Fibre,
+    ResourceKind::Ore,
+    ResourceKind::Brick,
+    ResourceKind::Cord,
+    ResourceKind::Copper,
+    ResourceKind::Wheel,
+];
+
+/// A note's key for two materials tried together, in a fixed order.
+pub fn pair_key(a: ResourceKind, b: ResourceKind) -> String {
+    let (a, b) = if a <= b { (a, b) } else { (b, a) };
+    format!("{}+{}", kind_name(a), kind_name(b))
+}
+
+/// The two materials named by a note's key.
+pub fn parse_pair(key: &str) -> Option<[ResourceKind; 2]> {
+    let (a, b) = key.split_once('+')?;
+    Some([kind_from(a)?, kind_from(b)?])
+}
+
+fn kind_name(k: ResourceKind) -> String {
+    serde_json::to_value(k)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+fn kind_from(s: &str) -> Option<ResourceKind> {
+    serde_json::from_value(serde_json::Value::String(s.to_string())).ok()
+}
+
+/// What trying two materials together suggests (M5h): the first craft this person has not
+/// thought of, whose prerequisites they have proven, that uses both. Special observations
+/// (`idea` recipes) and buildings are not found this way.
+pub fn insight<'a>(book: &'a Book, mind: &Mind, pair: [ResourceKind; 2]) -> Option<&'a Recipe> {
+    book.0.iter().find(|r| {
+        r.structure.is_none()
+            && r.idea.is_none()
+            && !mind.0.contains_key(&r.id)
+            && r.requires
+                .iter()
+                .all(|q| mind.0.get(q).is_some_and(Knowledge::proven))
+            && pair.iter().all(|k| r.inputs.contains_key(k))
+    })
+}
+
 /// Circumstances at the moment of an attempt.
 pub struct Circumstances {
     pub near_water: bool,
@@ -103,7 +160,38 @@ impl Circumstances {
 
 /// Holding something that cuts or shapes: a stone tool or an axe.
 pub fn has_tool(inv: &Inventory) -> bool {
-    inv.count(ResourceKind::StoneTool) > 0 || inv.count(ResourceKind::StoneAxe) > 0
+    inv.count(ResourceKind::StoneTool) > 0 || axe(inv).is_some()
+}
+
+/// The axe a person would use: copper if they have one (it lasts longer), else stone.
+pub fn axe(inv: &Inventory) -> Option<ResourceKind> {
+    [ResourceKind::CopperAxe, ResourceKind::StoneAxe]
+        .into_iter()
+        .find(|k| inv.count(*k) > 0)
+}
+
+/// Wear on whichever axe is in use (M5h: copper wears more slowly).
+pub fn wear_axe(inv: &mut Inventory, rng: &mut ChaCha8Rng) -> bool {
+    use crate::rules::{AXE_BREAK_CHANCE, COPPER_AXE_BREAK_CHANCE};
+    match axe(inv) {
+        Some(ResourceKind::CopperAxe) => {
+            wear(inv, ResourceKind::CopperAxe, COPPER_AXE_BREAK_CHANCE, rng)
+        }
+        Some(k) => wear(inv, k, AXE_BREAK_CHANCE, rng),
+        None => false,
+    }
+}
+
+/// How much a person can carry: a cart, pulled by an adult, takes a load of its own (M5h).
+pub fn carry_capacity(adult: bool, inv: &Inventory) -> u32 {
+    use crate::rules::{ADULT_CAPACITY, CART_CAPACITY, CHILD_CAPACITY};
+    if !adult {
+        CHILD_CAPACITY
+    } else if inv.count(ResourceKind::Cart) > 0 {
+        ADULT_CAPACITY + CART_CAPACITY
+    } else {
+        ADULT_CAPACITY
+    }
 }
 
 /// A finished production area of `skill` within reach of `pos`, if any.

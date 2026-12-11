@@ -85,9 +85,13 @@ export function chooseClip(look: HumanLook): ClipChoice {
     case "fetch":
       return still("gather");
     case "craft":
+    case "experiment":
+    case "record":
       return still("craft");
     case "build":
       return either("build", "chop");
+    case "study":
+      return still("seated_idle");
     case "socialise":
       return either("talk", "listen");
     case "court":

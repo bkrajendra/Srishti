@@ -32,6 +32,9 @@ pub struct StructureSpec {
     /// A palisade: wolves do not go for anyone within this many tiles of it (M5f).
     #[serde(default)]
     pub guard: f32,
+    /// A records building (M5h): crafts can be marked into it and learned from it.
+    #[serde(default)]
+    pub records: bool,
 }
 
 impl StructureSpec {

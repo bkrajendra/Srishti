@@ -62,6 +62,7 @@ pub fn build_index(
                 Vec::new()
             },
             household: Vec::new(),
+            records: st.0.records.iter().cloned().collect(),
             pots: st
                 .0
                 .stock

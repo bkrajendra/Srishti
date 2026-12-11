@@ -35,6 +35,9 @@ pub struct WorldConfig {
     pub speech: bool,
     /// People run to drive off a wolf going for someone (M5f). Off only for comparison runs.
     pub defence: bool,
+    /// Crafts can be marked into records and learned from them (M5h). Off only for
+    /// comparison runs.
+    pub records: bool,
 }
 
 /// Thresholds for leadership (spec 14.1). Leadership is never scripted: these only say how
@@ -96,6 +99,7 @@ impl Default for WorldConfig {
             governance: GovernanceConfig::default(),
             speech: true,
             defence: true,
+            records: true,
         }
     }
 }

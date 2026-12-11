@@ -291,5 +291,136 @@
     },
     "base_success": 0.5,
     "conditions": []
+  },
+  {
+    "id": "copper",
+    "name": "Smelted copper",
+    "skill": "metalwork",
+    "requires": [
+      "kiln"
+    ],
+    "inputs": {
+      "ore": 2,
+      "wood": 2
+    },
+    "output": {
+      "copper": 1
+    },
+    "work_minutes": 90,
+    "base_success": 0.2,
+    "conditions": [
+      "at_kiln"
+    ],
+    "wonder": 0.0
+  },
+  {
+    "id": "copper_axe",
+    "name": "Copper axe",
+    "skill": "metalwork",
+    "requires": [
+      "copper",
+      "stone_axe"
+    ],
+    "inputs": {
+      "copper": 1,
+      "cord": 1,
+      "wood": 1
+    },
+    "output": {
+      "copper_axe": 1
+    },
+    "work_minutes": 90,
+    "base_success": 0.25,
+    "conditions": [
+      "tool"
+    ],
+    "wonder": 0.002
+  },
+  {
+    "id": "wheel",
+    "name": "Wheel",
+    "skill": "toolmaking",
+    "requires": [
+      "stone_axe"
+    ],
+    "inputs": {
+      "wood": 2,
+      "cord": 1
+    },
+    "output": {
+      "wheel": 1
+    },
+    "work_minutes": 120,
+    "base_success": 0.2,
+    "conditions": [
+      "tool"
+    ],
+    "wonder": 0.0003
+  },
+  {
+    "id": "cart",
+    "name": "Cart",
+    "skill": "toolmaking",
+    "requires": [
+      "wheel"
+    ],
+    "inputs": {
+      "wheel": 2,
+      "wood": 1,
+      "cord": 1
+    },
+    "output": {
+      "cart": 1
+    },
+    "work_minutes": 120,
+    "base_success": 0.3,
+    "conditions": [
+      "tool"
+    ],
+    "wonder": 0.002
+  },
+  {
+    "id": "tally",
+    "name": "Tally stick",
+    "skill": "toolmaking",
+    "idea": "counting",
+    "requires": [
+      "stone_tool"
+    ],
+    "inputs": {
+      "wood": 1
+    },
+    "output": {
+      "tally_stick": 1
+    },
+    "work_minutes": 20,
+    "base_success": 0.5,
+    "conditions": [
+      "tool"
+    ]
+  },
+  {
+    "id": "records",
+    "name": "Record house",
+    "skill": "building",
+    "requires": [
+      "tally",
+      "brick"
+    ],
+    "inputs": {
+      "tally_stick": 1
+    },
+    "structure": {
+      "materials": {
+        "clay": 6,
+        "brick": 4,
+        "wood": 2
+      },
+      "work_hours": 8,
+      "records": true
+    },
+    "base_success": 0.5,
+    "conditions": [],
+    "wonder": 0.002
   }
 ]

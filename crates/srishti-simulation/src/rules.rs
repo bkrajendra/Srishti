@@ -467,3 +467,32 @@ pub const SCHOOL_DAYS: u64 = 90;
 pub const SCHOOL_BOOST: f32 = 1.5;
 /// A school passes on when its teacher dies or has lived elsewhere this many days.
 pub const SCHOOL_AWAY_DAYS: u16 = 30;
+
+// Research and later techniques (M5h).
+/// A copper axe breaks about three times less often than a stone one.
+pub const COPPER_AXE_BREAK_CHANCE: f64 = 0.005;
+/// Extra load an adult can haul with a cart, and its wear per loaded trip.
+pub const CART_CAPACITY: u32 = 16;
+pub const CART_BREAK_CHANCE: f64 = 0.004;
+/// Minutes spent trying two materials together.
+pub const EXPERIMENT_MINUTES: u32 = 60;
+/// Curiosity below which nobody bothers with deliberate experiments.
+pub const RESEARCH_CURIOSITY: f32 = 0.45;
+/// A researcher experiments on one day in this many.
+pub const RESEARCH_EVERY_DAYS: u64 = 3;
+/// Experiments happen within this many tiles of where the person lives.
+pub const RESEARCH_HOME: f32 = 25.0;
+/// Food in a store at which someone putting more in may think of keeping count.
+pub const COUNTING_STOCK: u32 = 20;
+pub const COUNTING_IDEA: f64 = 0.02;
+/// Minutes to mark a craft into records, and to learn one from them.
+pub const RECORD_MINUTES: u32 = 60;
+pub const STUDY_MINUTES: u32 = 90;
+/// How far from home people walk to records, and how far apart records buildings stand.
+pub const RECORDS_RANGE: f32 = 30.0;
+/// Ore deposits: chance per hill or rock tile next to a mountain, and units in each.
+pub const ORE_CHANCE: f64 = 0.06;
+pub const ORE_UNITS: f32 = 60.0;
+/// How far from home someone still walks back to sleep there rather than under the nearest
+/// roof (was 40 before M5h; people who had moved to a new place drifted back to the old one).
+pub const HOME_RANGE: f32 = 60.0;

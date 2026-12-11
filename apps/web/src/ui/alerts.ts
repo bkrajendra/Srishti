@@ -17,6 +17,7 @@ export interface Alert {
 
 const ACHIEVEMENTS = new Set<HistoryEvent["kind"]>([
   "born", "matured", "pair_bonded", "hunted", "drove_off", "role_recognised", "structure_completed", "tamed", "taught", "discovered",
+  "insight", "studied",
 ]);
 const LOSSES = new Set<HistoryEvent["kind"]>([
   "died", "fought", "raided", "knowledge_lost", "settlement_abandoned", "leadership_ended", "structure_ruined", "field_went_wild",
@@ -90,6 +91,8 @@ function milestoneTitle(e: HistoryEvent): string | undefined {
       return e.form === "hereditary" ? "A ruling family" : e.form === "council" ? "A council" : undefined;
     case "peace_made":
       return "Peace";
+    case "studied":
+      return e.recovered ? "A lost craft recovered" : undefined;
     default:
       return undefined;
   }

@@ -421,6 +421,29 @@ pub enum EventKind {
         members: Vec<u32>,
         names: Vec<String>,
     },
+    /// A deliberate experiment with two materials gave someone the idea of a craft (M5h).
+    Insight {
+        entity: EntityId,
+        name: String,
+        recipe: String,
+        tried: Vec<crate::entity::ResourceKind>,
+    },
+    /// Someone marked a craft into a settlement's records (M5h).
+    Recorded {
+        entity: EntityId,
+        name: String,
+        recipe: String,
+        records: EntityId,
+    },
+    /// Someone learned a craft from records rather than from a person (M5h). `recovered`
+    /// when nobody living could do it any more: the records brought it back.
+    Studied {
+        entity: EntityId,
+        name: String,
+        recipe: String,
+        records: EntityId,
+        recovered: bool,
+    },
     /// One good is now taken mostly to pass on: commodity money (M5e).
     MoneyEmerged {
         good: crate::entity::ResourceKind,
@@ -493,6 +516,9 @@ impl EventKind {
             EventKind::Raided { .. } => "raided",
             EventKind::WarBegan { .. } => "war_began",
             EventKind::PeaceMade { .. } => "peace_made",
+            EventKind::Insight { .. } => "insight",
+            EventKind::Recorded { .. } => "recorded",
+            EventKind::Studied { .. } => "studied",
         }
     }
 }

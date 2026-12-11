@@ -1,7 +1,7 @@
 //! State of living agents. Values are 0..=1 unless noted. For needs, 0 is satisfied and 1 is
 //! critical. Every group is plain data so it can be snapshotted, inspected and versioned.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -135,6 +135,10 @@ impl Inventory {
             ResourceKind::Brick => 2,
             ResourceKind::StoneTool | ResourceKind::Cord | ResourceKind::DiggingStick => 1,
             ResourceKind::StoneAxe | ResourceKind::Pot => 2,
+            ResourceKind::Ore => 3,
+            ResourceKind::Copper | ResourceKind::CopperAxe | ResourceKind::Wheel => 2,
+            ResourceKind::Cart => 6,
+            ResourceKind::TallyStick => 1,
         }
     }
 
@@ -263,6 +267,12 @@ pub enum ActivityKind {
     Care,
     /// Running at a wolf that is going for someone, to drive it off (M5f).
     Defend,
+    /// Trying two materials together to see what comes of it (M5h).
+    Experiment,
+    /// Marking a craft into a settlement's records (M5h).
+    Record,
+    /// Learning a craft from a settlement's records (M5h).
+    Study,
 }
 
 /// What the agent is doing now and why. `reason` is a short, human-readable explanation.
@@ -310,6 +320,16 @@ pub struct LifeStats {
     pub fights: u32,
     #[serde(default)]
     pub defended: u32,
+    /// Deliberate experiments with materials, ideas found by them, crafts written into
+    /// records and learned from them (M5h).
+    #[serde(default)]
+    pub experiments: u32,
+    #[serde(default)]
+    pub insights: u32,
+    #[serde(default)]
+    pub recorded: u32,
+    #[serde(default)]
+    pub studied: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -456,6 +476,8 @@ pub struct Skills {
     pub building: f32,
     #[serde(default)]
     pub farming: f32,
+    #[serde(default)]
+    pub metalwork: f32,
 }
 
 impl Skills {
@@ -465,6 +487,7 @@ impl Skills {
             Skill::Brickmaking => self.brickmaking,
             Skill::Building => self.building,
             Skill::Farming => self.farming,
+            Skill::Metalwork => self.metalwork,
         }
     }
 
@@ -474,6 +497,7 @@ impl Skills {
             Skill::Brickmaking => &mut self.brickmaking,
             Skill::Building => &mut self.building,
             Skill::Farming => &mut self.farming,
+            Skill::Metalwork => &mut self.metalwork,
         }
     }
 }
@@ -485,6 +509,8 @@ pub enum Skill {
     Brickmaking,
     Building,
     Farming,
+    /// Smelting and working copper (M5h).
+    Metalwork,
 }
 
 /// Circumstances a recipe needs to succeed. Hidden until the person has succeeded or been taught.
@@ -585,6 +611,10 @@ pub struct StructureState {
     pub given: BTreeMap<EntityId, u32>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "id_pairs")]
     pub taken: BTreeMap<EntityId, u32>,
+    /// Crafts marked into a records building (M5h), by recipe id. Anyone who comes to read
+    /// them learns the method as it was written, conditions and all.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub records: BTreeSet<String>,
 }
 
 mod id_pairs {
@@ -681,6 +711,7 @@ mod tests {
             pen_capacity: 0,
             given: BTreeMap::new(),
             taken: BTreeMap::new(),
+            records: BTreeSet::new(),
         };
         st.given.insert(EntityId(216), 4);
         st.taken.insert(EntityId(7), 2);

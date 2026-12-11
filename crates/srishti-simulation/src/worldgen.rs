@@ -136,6 +136,15 @@ pub fn generate(config: &WorldConfig) -> Generated {
         });
     }
 
+    // Ore (M5h) comes last, from its own stream, so everything above is as before.
+    place_ore(
+        &terrain,
+        &mut ChaCha8Rng::seed_from_u64(config.seed ^ 0x4f52_4521),
+        home,
+        &mut entities,
+        &mut next_id,
+    );
+
     Generated {
         terrain,
         entities,
@@ -353,6 +362,72 @@ fn place_resources(
                 });
             }
         }
+    }
+}
+
+/// Copper ore (M5h): finite deposits on hill and rock tiles at the foot of mountains. If none
+/// lies within a long walk of the founders, one goes on the nearest bare rock or hill past
+/// the edge of camp, so every world can find it in time.
+fn place_ore(
+    terrain: &TerrainGrid,
+    rng: &mut ChaCha8Rng,
+    home: Position,
+    out: &mut Vec<EntityRecord>,
+    next_id: &mut impl FnMut() -> EntityId,
+) {
+    use crate::rules::{ORE_CHANCE, ORE_UNITS};
+    let (w, h) = (terrain.width as i64, terrain.height as i64);
+    let rocky = |t: Terrain| matches!(t, Terrain::Rock | Terrain::Hill);
+    let taken: BTreeSet<(i64, i64)> = out
+        .iter()
+        .filter(|e| matches!(e.body, Body::Resource { .. }))
+        .map(|e| (e.position.x.floor() as i64, e.position.y.floor() as i64))
+        .collect();
+    let mut spots = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            if !terrain.get(x, y).is_some_and(rocky) || taken.contains(&(x, y)) {
+                continue;
+            }
+            let foothill = (-2..=2).any(|dy| {
+                (-2..=2).any(|dx| terrain.get(x + dx, y + dy) == Some(Terrain::Mountain))
+            });
+            if foothill && rng.random_bool(ORE_CHANCE) {
+                spots.push((x, y));
+            }
+        }
+    }
+    let centre = |(x, y): (i64, i64)| Position::new(x as f32 + 0.5, y as f32 + 0.5);
+    if !spots.iter().any(|s| centre(*s).distance(home) <= 60.0) {
+        let mut best: Option<((i64, i64), f32)> = None;
+        for y in 0..h {
+            for x in 0..w {
+                let d = centre((x, y)).distance(home);
+                if d < 15.0 || !terrain.get(x, y).is_some_and(rocky) || taken.contains(&(x, y)) {
+                    continue;
+                }
+                if best.is_none_or(|(_, b)| d < b) {
+                    best = Some(((x, y), d));
+                }
+            }
+        }
+        spots.extend(best.map(|(s, _)| s));
+    }
+    for s in spots {
+        out.push(EntityRecord {
+            id: next_id(),
+            position: centre(s),
+            body: Body::Resource {
+                kind: ResourceKind::Ore,
+                quantity: ORE_UNITS,
+                capacity: ORE_UNITS,
+                regen_per_day: 0.0,
+                depleted: false,
+            },
+            locomotion: None,
+            human: None,
+            animal: None,
+        });
     }
 }
 
