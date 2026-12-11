@@ -97,6 +97,8 @@ interface HumanAnim {
   offset: number;
   /** True while the chosen clip is a locomotion clip. */
   moving: boolean;
+  /** Smoothed ground speed in world units per second. */
+  speed: number;
 }
 
 /** Instance attributes of the human model: VAT settings and a colour multiplier. */
@@ -153,6 +155,8 @@ export class WorldScene {
   private lastEntities: EntityRecord[] = [];
   private worldTick = 0;
   private ticksPerDay = 1440;
+  /** When the last frame with a new tick arrived (performance.now ms). */
+  private lastFrameAt = 0;
   private readonly resizeObserver: ResizeObserver;
 
   constructor(
@@ -309,7 +313,14 @@ export class WorldScene {
     const model = this.humanModel;
     if (!h || !model) return;
     const id = s.group.ids[s.slot]!;
-    const choice = chooseClip({ activity: h.activity, speed: speedUnits / (HUMAN_SCALE * s.scale), injured: h.injured, tired: h.tired, id });
+    const choice = chooseClip({
+      activity: h.activity,
+      speed: speedUnits / (HUMAN_SCALE * s.scale),
+      injured: h.injured,
+      tired: h.tired,
+      id,
+      current: h.clip,
+    });
     const rate = Math.round(choice.rate * 10) / 10;
     if (choice.clip === h.clip && Math.abs(rate - h.rate) < 0.15) return;
     const range = model.clips[choice.clip];
@@ -352,7 +363,8 @@ export class WorldScene {
     if (msg.tick !== this.lastTick) {
       this.lastTick = msg.tick;
       // Where each mover is drawn right now; its next slide starts there.
-      const reached = this.clock.frame(performance.now());
+      this.lastFrameAt = performance.now();
+      const reached = this.clock.frame(this.lastFrameAt);
       this.worldTick = msg.tick;
       for (const m of msg.movers) this.moveTo(m, reached);
       if (this.humanModel) this.groups.get("human")?.flush();
@@ -441,6 +453,13 @@ export class WorldScene {
     );
     const canvas = this.engine.getRenderingCanvas()!;
     return [(v.x * canvas.clientWidth) / w, (v.y * canvas.clientHeight) / h];
+  }
+
+  /** Test and diagnostics hook: the clip each person drawn with the human model is playing. */
+  humanClips(): Record<number, string> {
+    const out: Record<number, string> = {};
+    for (const [id, s] of this.movers) if (s.human?.clip) out[id] = s.human.clip;
+    return out;
   }
 
   /** Test and diagnostics hook: where each mover is drawn right now, as [x, y] in tiles. */
@@ -575,6 +594,7 @@ export class WorldScene {
               rate: 1,
               offset: 0,
               moving: false,
+              speed: 0,
             };
             group.setAttr("color", slot, humanTint(e.id));
             this.movers.set(e.id, mover);
@@ -604,7 +624,11 @@ export class WorldScene {
     if (dx * dx + dz * dz > 1e-4) s.yaw = Math.atan2(dx, dz);
     if (s.human) {
       if (m.a) s.human.activity = m.a;
-      this.animateHuman(s, Math.hypot(dx, dz) / (this.clock.interval() / 1000));
+      // Stopped means the host's position did not change this tick. Frame gaps jitter, so
+      // smooth the speed while walking rather than trusting a single frame.
+      const raw = Math.hypot(dx, dz) / (this.clock.interval() / 1000);
+      s.human.speed = raw < 1e-3 ? 0 : s.human.moving ? s.human.speed * 0.5 + raw * 0.5 : raw;
+      this.animateHuman(s, s.human.speed);
     }
   }
 
@@ -626,13 +650,19 @@ export class WorldScene {
     const size = new Vector3(1, 1, 1);
     const touched = new Set<InstanceGroup>();
     if (this.humanModel) this.humanModel.manager.time = this.vatTime();
+    const now = performance.now();
     for (const s of this.movers.values()) {
       const p = Vector3.Lerp(s.from, s.to, a);
       Quaternion.RotationYawPitchRollToRef(s.yaw, 0, 0, q);
       if (s.human) {
         size.setAll(HUMAN_SCALE * s.scale);
-        // The slide has ended and no new position came (paused, or standing): stop walking.
-        if (a >= 1 && s.human.moving) this.animateHuman(s, 0);
+        // No new tick for well over a frame interval (paused or stalled): stop walking. Do not
+        // stop just because a slide ended; the next frame is usually a moment away, and
+        // stopping in between makes walkers flicker into their work pose every tick.
+        if (s.human.moving && now - this.lastFrameAt > Math.max(1500, 2.5 * this.clock.interval())) {
+          s.human.speed = 0;
+          this.animateHuman(s, 0);
+        }
       } else size.setAll(1);
       Matrix.ComposeToRef(size, q, p, this.tmp);
       s.group.set(s.slot, this.tmp);

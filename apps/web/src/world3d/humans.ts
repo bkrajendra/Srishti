@@ -64,12 +64,16 @@ export interface HumanLook {
   tired: boolean;
   /** Stable per person, to vary which of two equivalent clips plays. */
   id: number;
+  /** The clip playing now, so walk and run do not flap around the threshold. */
+  current?: ClipName | null;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Fastest walk cadence relative to the authored clip before switching to a run. */
 const WALK_MAX_RATE = 2.6;
+/** A runner keeps running until below this cadence of the walk, so speed noise does not flap. */
+const RUN_TO_WALK_RATE = 2.1;
 
 /** Speeds below this (model m/s) count as standing still. */
 export const MOVING_SPEED = 0.08;
@@ -84,7 +88,8 @@ export function chooseClip(look: HumanLook): ClipChoice {
     if (a === "store" || a === "fetch") return { clip: "walk_carry", rate: clamp(look.speed / NATIVE_SPEED.walk_carry!, 0.6, 2.2) };
     // At 1x people cover about 1.9 model m/s, a brisk walk at 2.5x the authored cadence.
     // Faster than that a walk looks frantic, so people run instead.
-    if (look.speed > NATIVE_SPEED.walk! * WALK_MAX_RATE) return run(look.speed);
+    const runFrom = look.current === "run" ? RUN_TO_WALK_RATE : WALK_MAX_RATE;
+    if (look.speed > NATIVE_SPEED.walk! * runFrom) return run(look.speed);
     return { clip: "walk", rate: clamp(look.speed / NATIVE_SPEED.walk!, 0.5, WALK_MAX_RATE) };
   }
   const still = (clip: ClipName): ClipChoice => ({ clip, rate: 1 });

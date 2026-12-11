@@ -41,6 +41,12 @@ describe("chooseClip", () => {
     expect(chooseClip(look("hunt", 0.5)).clip).toBe("run");
   });
 
+  it("does not flap between walk and run around the threshold", () => {
+    expect(chooseClip(look("wander", 1.9)).clip).toBe("walk");
+    expect(chooseClip(look("wander", 1.9, { current: "run" })).clip).toBe("run");
+    expect(chooseClip(look("wander", 1.5, { current: "run" })).clip).toBe("walk");
+  });
+
   it("limps when injured and carries when hauling", () => {
     expect(chooseClip(look("wander", 0.45, { injured: true }))).toEqual({ clip: "injured", rate: 1 });
     expect(chooseClip(look("store", 0.56))).toEqual({ clip: "walk_carry", rate: 1 });
