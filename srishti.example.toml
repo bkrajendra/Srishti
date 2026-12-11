@@ -31,6 +31,19 @@ timeout_secs = 30
 cooldown_days = 3.0                   # minimum simulated days between one person's deliberations
 tokens_per_day = 200000               # per simulated day, whole world; 0 = unlimited
 poll_ms = 500
+# Monthly spend cap in ₹ on priced models (calendar month, UTC). At the cap priced models
+# are skipped and free ones (scripted, ollama, ":free" OpenRouter models, anything without
+# a price) still run; 0 means no cap. Env SRISHTI_LLM_MONTHLY_CAP_INR overrides it, and the
+# admin API / observer UI can set it at runtime (kept in the database until reset).
+monthly_cap_inr = 0.0
+# When a person's model (or the default) times out, errors, is rate-limited, has no
+# credits, or gives an empty or unreadable reply, these registry ids are tried in order.
+# Env SRISHTI_COGNITION_FALLBACK="id1,id2" overrides it. SRISHTI_OPENROUTER_MODELS lists
+# OpenRouter models by name and, unless a fallback is set, becomes the fallback chain.
+# fallback = ["or-haiku", "local-llama", "scripted"]
+max_attempts = 3                      # models tried per deliberation, the first included
+rate_limit_cooldown_secs = 60         # a rate-limited model rests this long, doubling up to 15 min
+credit_cooldown_secs = 3600           # a model out of credits or quota rests this long
 
 [cognition.audit]
 # Every model call (and every skipped one) is logged: person, trigger, model and provider,
@@ -65,6 +78,10 @@ include_scripted = true               # also log the offline scripted mind
 # max_output_tokens = 1024            # default; reasoning models count thinking as output (max 32768)
 # reasoning = "low"                   # off | minimal | low | medium | high | token budget, e.g. "512"; unset = model default
 # json_mode = true                    # response_format json_object; default on for openrouter, off otherwise
+# inr_per_million_input = 88.0        # example prices in ₹ per million tokens, for the monthly cap;
+# inr_per_million_output = 440.0      # check openrouter.ai/models. Unpriced models count as free.
+# fallback_models = ["anthropic/claude-3.5-haiku"] # OpenRouter-side fallbacks (its "models" array);
+#                                     # billed at the answering model's price, so keep them at or below this one
 #
 # [[cognition.models]]
 # id = "gpt"

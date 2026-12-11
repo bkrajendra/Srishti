@@ -201,6 +201,9 @@ fn registry_marks_models_without_keys_unavailable() {
             temperature: 0.7,
             reasoning: None,
             json_mode: None,
+            inr_per_million_input: 0.0,
+            inr_per_million_output: 0.0,
+            fallback_models: Vec::new(),
         }],
         ..Default::default()
     };
@@ -235,6 +238,9 @@ fn registry_scrubs_keys_and_describes_models() {
             temperature: 0.7,
             reasoning: None,
             json_mode: None,
+            inr_per_million_input: 0.0,
+            inr_per_million_output: 0.0,
+            fallback_models: Vec::new(),
         }],
         ..Default::default()
     };
@@ -360,6 +366,9 @@ fn openai_cfg(base: String) -> CognitionConfig {
             temperature: 0.5,
             reasoning: None,
             json_mode: None,
+            inr_per_million_input: 0.0,
+            inr_per_million_output: 0.0,
+            fallback_models: Vec::new(),
         }],
         ..Default::default()
     }
@@ -424,6 +433,9 @@ async fn openrouter_uses_its_dialect_and_default_key_variable() {
         temperature: 0.5,
         reasoning: None,
         json_mode: None,
+        inr_per_million_input: 0.0,
+        inr_per_million_output: 0.0,
+        fallback_models: Vec::new(),
     };
     let cfg = CognitionConfig {
         default_model: "or-haiku".into(),
@@ -491,6 +503,9 @@ fn openrouter_cfg(base: String, reasoning: Option<&str>) -> CognitionConfig {
             temperature: 0.7,
             reasoning: reasoning.map(str::to_string),
             json_mode: None,
+            inr_per_million_input: 0.0,
+            inr_per_million_output: 0.0,
+            fallback_models: Vec::new(),
         }],
         ..Default::default()
     }
@@ -660,5 +675,80 @@ fn registry_rejects_a_bad_reasoning_setting() {
     assert!(cfg.validate().unwrap_err().contains("reasoning 'lots'"));
     cfg.models[0].reasoning = None;
     cfg.models[0].max_output_tokens = 40_000;
+    assert!(cfg.validate().is_err());
+}
+
+#[tokio::test]
+async fn openrouter_fallbacks_are_sent_and_the_answering_model_is_reported() {
+    let mut doc = completion_doc(
+        serde_json::json!({"role": "assistant", "content": ANSWER}),
+        "stop",
+    );
+    doc["model"] = "google/gemma-3-27b-it:free".into();
+    let (base, seen) = fake_server(vec![doc], Duration::ZERO).await;
+    let mut cfg = openrouter_cfg(base, None);
+    cfg.models[0].fallback_models = vec!["google/gemma-3-27b-it:free".into()];
+    cfg.validate().unwrap();
+    let reg = Registry::with_env(&cfg, |_| Some("sk-or-test-key".into()));
+    let (id, backend) = reg.resolve(None).unwrap();
+    let (out, t) = srishti_cognition::think_traced(
+        backend.as_ref(),
+        id,
+        &request(Trigger::Reconsider),
+        Duration::from_secs(5),
+        timeout(),
+    )
+    .await;
+    assert!(out.result.is_ok());
+    assert_eq!(t.answered_by.as_deref(), Some("google/gemma-3-27b-it:free"));
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(
+        seen[0]["models"],
+        serde_json::json!([
+            "meta/some-reasoning-model:free",
+            "google/gemma-3-27b-it:free"
+        ])
+    );
+    assert_eq!(seen[0]["response_format"]["type"], "json_object");
+}
+
+#[test]
+fn the_fallback_chain_runs_in_order_and_skips_what_cannot_run() {
+    let spec = |id: &str, model: &str| {
+        ModelSpec {
+            api_key_env: Some("KEY".into()),
+            base_url: Some("http://127.0.0.1:9/v1".into()),
+            ..ModelSpec::openrouter(model)
+        }
+        .with_id(id)
+    };
+    let mut cfg = CognitionConfig {
+        default_model: "a".into(),
+        models: vec![
+            spec("a", "x/a:free"),
+            spec("b", "x/b:free"),
+            spec("c", "x/c"),
+        ],
+        fallback: vec!["b".into(), "a".into(), "c".into(), "scripted".into()],
+        max_attempts: 3,
+        ..Default::default()
+    };
+    cfg.models[2].inr_per_million_output = 400.0;
+    cfg.validate().unwrap();
+    let reg = Registry::with_env(&cfg, |_| Some("k-123456789".into()));
+    let ids = |c: Vec<(String, _)>| c.into_iter().map(|(i, _)| i).collect::<Vec<_>>();
+    assert_eq!(ids(reg.chain(None, |_| true)), ["a", "b", "c"]);
+    assert_eq!(ids(reg.chain(Some("c"), |_| true)), ["c", "b", "a"]);
+    // Over the spend cap, priced models drop out and the free ones carry on.
+    assert_eq!(
+        ids(reg.chain(None, |s| !s.is_paid())),
+        ["a", "b", "scripted"]
+    );
+    assert!((cfg.models[2].cost_inr(1000, 1000) - 0.4).abs() < 1e-9);
+    assert_eq!(
+        srishti_cognition::openrouter_id("meta-llama/llama-3.3-70b-instruct:free"),
+        "or.meta-llama.llama-3.3-70b-instruct.free"
+    );
+    cfg.fallback.push("missing".into());
     assert!(cfg.validate().is_err());
 }

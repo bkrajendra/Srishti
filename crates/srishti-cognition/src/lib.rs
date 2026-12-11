@@ -8,6 +8,7 @@
 //! Provider keys are read from environment variables named in the registry, server side
 //! only. They are never serialised, logged or sent to observers.
 
+pub mod health;
 pub mod prompt;
 pub mod registry;
 mod rig_backend;
@@ -19,7 +20,10 @@ use std::time::{Duration, Instant};
 
 use srishti_domain::{DeliberationOutcome, DeliberationRequest};
 
-pub use registry::{AuditConfig, CognitionConfig, ModelInfo, ModelSpec, Provider, Registry};
+pub use health::{FailureKind, Health, ModelHealth};
+pub use registry::{
+    AuditConfig, CognitionConfig, ModelInfo, ModelSpec, Provider, Registry, openrouter_id,
+};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -36,6 +40,9 @@ pub struct Completion {
     pub raw: Option<String>,
     pub tokens_in: u32,
     pub tokens_out: u32,
+    /// The model that actually answered, as the provider reports it (OpenRouter may route
+    /// to a fallback).
+    pub model: Option<String>,
 }
 
 impl Completion {
@@ -78,6 +85,8 @@ pub struct Transcript {
     pub tokens_out: u32,
     /// Why no proposal came of it, when none did.
     pub failure: Option<Failure>,
+    /// The model that answered, as the provider reported it.
+    pub answered_by: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,6 +192,7 @@ async fn attempts(
         t.user = user.clone();
         t.reply = Some(c.text.clone());
         t.reasoning = (!c.reasoning.trim().is_empty()).then(|| c.reasoning.clone());
+        t.answered_by = c.model.clone();
         t.finish_reason = c.finish_reason.clone();
         t.raw = None;
         t.failure = None;

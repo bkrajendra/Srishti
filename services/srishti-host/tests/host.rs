@@ -559,3 +559,242 @@ async fn the_audit_log_can_keep_metadata_only() {
     assert!(one["tokens_in"].is_u64() && one["outcome"].is_string());
     host.stop().await.unwrap();
 }
+
+/// An OpenAI-compatible server: model "bad" is always rate-limited, any other model answers
+/// with a valid proposal.
+async fn fake_models() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let body_at = loop {
+                    let n = sock.read(&mut chunk).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&buf);
+                    if let Some(h) = text.find("\r\n\r\n") {
+                        let len = text[..h]
+                            .lines()
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                            })
+                            .unwrap_or(0);
+                        if buf.len() >= h + 4 + len {
+                            break h + 4;
+                        }
+                    }
+                };
+                let req: serde_json::Value =
+                    serde_json::from_slice(&buf[body_at..]).unwrap_or_default();
+                let (status, body) = if req["model"] == "bad" {
+                    (
+                        "429 Too Many Requests",
+                        serde_json::json!({"error": {"message": "Rate limit exceeded: free-models-per-min", "code": 429}}),
+                    )
+                } else {
+                    let reply = r#"{"goal":"explore","explanation":"I want to see what lies past the river."}"#;
+                    (
+                        "200 OK",
+                        serde_json::json!({
+                            "id": "gen-1", "object": "chat.completion", "created": 1,
+                            "model": "good-actual",
+                            "choices": [{"index": 0, "message": {"role": "assistant", "content": reply}, "finish_reason": "stop"}],
+                            "usage": {"prompt_tokens": 120, "completion_tokens": 30, "total_tokens": 150}
+                        }),
+                    )
+                };
+                let body = body.to_string();
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+    format!("http://{addr}/v1")
+}
+
+fn fake_model(id: &str, base: &str, inr_per_million: f64) -> srishti_cognition::ModelSpec {
+    let mut m = srishti_cognition::ModelSpec::openrouter(id).with_id(id);
+    m.provider = srishti_cognition::Provider::Openai;
+    // Any variable that is always set works as a key for the fake server.
+    m.api_key_env = Some("PATH".into());
+    m.base_url = Some(base.into());
+    m.inr_per_million_input = inr_per_million;
+    m.inr_per_million_output = inr_per_million;
+    m
+}
+
+async fn wait_for(
+    addr: std::net::SocketAddr,
+    what: &str,
+    ok: impl Fn(&serde_json::Value) -> bool,
+) -> serde_json::Value {
+    for _ in 0..150 {
+        let st = http(addr, "GET", "/v1/world", None, None).await.1;
+        if ok(&st["cognition"]) {
+            return st["cognition"].clone();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("timed out waiting for {what}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn failing_models_fall_back_and_the_monthly_cap_stops_priced_calls() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = fake_models().await;
+    let mut cfg = config(&dir, Some("s3cret"));
+    let tok = Some("s3cret");
+    cfg.cognition.poll_ms = 50;
+    cfg.cognition.cooldown_days = 0.5;
+    cfg.cognition.models = vec![
+        fake_model("bad", &base, 0.0),
+        fake_model("good", &base, 1000.0),
+    ];
+    cfg.cognition.default_model = "bad".into();
+    cfg.cognition.fallback = vec!["good".into()];
+    cfg.validate().unwrap();
+    srishti_host::init_world(&cfg, world(), None).await.unwrap();
+    let host = srishti_host::start(&cfg, None).await.unwrap();
+    let addr = host.addr;
+    http(
+        addr,
+        "POST",
+        "/v1/world/speed",
+        Some(r#"{"max":true}"#),
+        tok,
+    )
+    .await;
+
+    // The default model is rate-limited; "good" answers instead, and "bad" is rested.
+    let c = wait_for(addr, "answers from the fallback", |c| {
+        c["accepted"].as_u64().unwrap_or(0) + c["rejected"].as_u64().unwrap_or(0) >= 2
+    })
+    .await;
+    assert_eq!(c["fallback"], serde_json::json!(["good"]));
+    assert_eq!(c["cap_source"], "config");
+    assert!(c["spent_month_inr"].as_f64().unwrap() > 0.0, "{c}");
+    let bad = c["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "bad")
+        .expect("bad is in the health report");
+    assert!(bad["resting_secs"].as_u64().unwrap() > 0, "{bad}");
+
+    let calls = http(addr, "GET", "/v1/world/llm-calls?limit=200", None, None)
+        .await
+        .1["calls"]
+        .as_array()
+        .cloned()
+        .unwrap();
+    let failed = calls
+        .iter()
+        .find(|c| c["model"] == "bad")
+        .expect("the failed attempt is audited");
+    assert_eq!(failed["outcome"], "error");
+    assert!(
+        failed["detail"]
+            .as_str()
+            .unwrap()
+            .contains("trying good next"),
+        "{failed}"
+    );
+    let answered = calls
+        .iter()
+        .find(|c| c["model"] == "good")
+        .expect("the fallback call is audited");
+    assert_eq!(answered["fallback_from"], "bad");
+    assert_eq!(answered["answered_by"], "good-actual");
+    assert!(answered["cost_inr"].as_f64().unwrap() > 0.0);
+
+    // The cap is admin-only; once reached, priced models are skipped.
+    let cap = Some(r#"{"monthly_cap_inr":0.0001}"#);
+    assert_eq!(
+        http(addr, "POST", "/v1/cognition/spend-cap", cap, None)
+            .await
+            .0,
+        401
+    );
+    assert_eq!(
+        http(
+            addr,
+            "POST",
+            "/v1/cognition/spend-cap",
+            Some(r#"{"monthly_cap_inr":-1}"#),
+            tok
+        )
+        .await
+        .0,
+        422
+    );
+    assert_eq!(
+        http(addr, "POST", "/v1/cognition/spend-cap", cap, tok)
+            .await
+            .0,
+        200
+    );
+    let before = wait_for(addr, "the admin cap", |c| c["cap_source"] == "admin").await;
+    assert_eq!(before["monthly_cap_inr"], 0.0001);
+    wait_for(addr, "skips at the cap", |c| {
+        c["skipped"].as_u64().unwrap_or(0) > before["skipped"].as_u64().unwrap_or(0)
+    })
+    .await;
+    let calls = http(
+        addr,
+        "GET",
+        "/v1/world/llm-calls?outcome=skipped&limit=50",
+        None,
+        None,
+    )
+    .await
+    .1["calls"]
+        .as_array()
+        .cloned()
+        .unwrap();
+    assert!(
+        calls.iter().any(|c| c["detail"]
+            .as_str()
+            .unwrap_or("")
+            .contains("monthly spend cap")),
+        "{calls:?}"
+    );
+    http(addr, "POST", "/v1/world/pause", None, tok).await;
+    let spent = http(addr, "GET", "/v1/world", None, None).await.1["cognition"]["spent_month_inr"]
+        .as_f64()
+        .unwrap();
+    host.stop().await.unwrap();
+
+    // Spend and the admin cap survive a restart; null goes back to the configured cap.
+    let host = srishti_host::start(&cfg, None).await.unwrap();
+    let addr = host.addr;
+    let c = wait_for(addr, "restored budget", |c| c["cap_source"] == "admin").await;
+    assert!(
+        c["spent_month_inr"].as_f64().unwrap() >= spent,
+        "{c} vs {spent}"
+    );
+    assert_eq!(
+        http(
+            addr,
+            "POST",
+            "/v1/cognition/spend-cap",
+            Some(r#"{"monthly_cap_inr":null}"#),
+            tok
+        )
+        .await
+        .0,
+        200
+    );
+    let c = wait_for(addr, "config cap", |c| c["cap_source"] == "config").await;
+    assert_eq!(c["monthly_cap_inr"], 0.0);
+    host.stop().await.unwrap();
+}

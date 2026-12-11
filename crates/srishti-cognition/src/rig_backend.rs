@@ -20,6 +20,8 @@ pub struct RigBackend {
     temperature: f64,
     reasoning: Option<Reasoning>,
     json_mode: bool,
+    /// OpenRouter's `models` array: this model first, then its fallbacks.
+    route: Vec<String>,
 }
 
 /// Read a model's `reasoning` setting: off, minimal, low, medium, high, or a token budget.
@@ -95,6 +97,13 @@ impl RigBackend {
             temperature: f64::from(spec.temperature),
             reasoning: spec.reasoning.as_deref().map(parse_reasoning).transpose()?,
             json_mode: spec.json_mode(),
+            route: if spec.fallback_models.is_empty() {
+                Vec::new()
+            } else {
+                std::iter::once(spec.model.clone())
+                    .chain(spec.fallback_models.iter().cloned())
+                    .collect()
+            },
         })
     }
 }
@@ -113,12 +122,21 @@ impl Backend for RigBackend {
         if let Some(r) = self.reasoning {
             req = req.reasoning(r);
         }
+        let mut extra = serde_json::Map::new();
         if self.json_mode {
             // JSON mode, not a strict schema: far more models accept it, and OpenRouter
             // ignores parameters an upstream does not support.
-            req = req.additional_params(serde_json::json!({
-                "response_format": {"type": "json_object"}
-            }));
+            extra.insert(
+                "response_format".into(),
+                serde_json::json!({"type": "json_object"}),
+            );
+        }
+        if !self.route.is_empty() {
+            // OpenRouter tries these in order when one errors, rate-limits or is down.
+            extra.insert("models".into(), serde_json::json!(self.route));
+        }
+        if !extra.is_empty() {
+            req = req.additional_params(serde_json::Value::Object(extra));
         }
         let call = self.model.call(req);
         Box::pin(async move {
@@ -136,6 +154,11 @@ impl Backend for RigBackend {
                 raw: (!r.raw.is_null()).then(|| r.raw.to_string()),
                 tokens_in: clamp(r.usage.input_tokens),
                 tokens_out: clamp(r.usage.output_tokens),
+                model: r
+                    .raw
+                    .get("model")
+                    .and_then(|m| m.as_str())
+                    .map(str::to_string),
             })
         })
     }

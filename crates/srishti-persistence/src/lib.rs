@@ -134,6 +134,16 @@ pub struct CallQuery {
     pub limit: u32,
 }
 
+/// Model spend for one calendar month, and a cap set at runtime. Amounts in micro-rupees.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LlmBudget {
+    /// "YYYY-MM", UTC.
+    pub month: String,
+    pub spent_micro_inr: u64,
+    /// Set from the admin API; None means the host config's cap applies.
+    pub cap_micro_inr: Option<u64>,
+}
+
 /// The persistence contract every backend must satisfy.
 pub trait WorldRepository: Send + Sync {
     fn backend(&self) -> Backend;
@@ -224,6 +234,16 @@ pub trait WorldRepository: Send + Sync {
         world_id: &str,
         keep: u64,
     ) -> impl Future<Output = Result<u64>> + Send;
+
+    /// The world's model spend record, if one was ever saved.
+    fn llm_budget(&self, world_id: &str) -> impl Future<Output = Result<Option<LlmBudget>>> + Send;
+
+    /// Replace the world's model spend record.
+    fn save_llm_budget(
+        &self,
+        world_id: &str,
+        budget: &LlmBudget,
+    ) -> impl Future<Output = Result<()>> + Send;
 }
 
 /// Runtime-selected repository. Enum dispatch keeps the trait free of boxing.
@@ -345,6 +365,12 @@ impl WorldRepository for Repository {
     }
     async fn prune_llm_calls(&self, world_id: &str, keep: u64) -> Result<u64> {
         dispatch!(self, r => r.prune_llm_calls(world_id, keep).await)
+    }
+    async fn llm_budget(&self, world_id: &str) -> Result<Option<LlmBudget>> {
+        dispatch!(self, r => r.llm_budget(world_id).await)
+    }
+    async fn save_llm_budget(&self, world_id: &str, budget: &LlmBudget) -> Result<()> {
+        dispatch!(self, r => r.save_llm_budget(world_id, budget).await)
     }
 }
 

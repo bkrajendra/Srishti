@@ -18,7 +18,7 @@ use srishti_domain::EntityId;
 use srishti_persistence::{Repository, WorldRepository};
 use srishti_protocol::{
     ApiError, ClientMessage, DurabilityState, Envelope, InterventionModeRequest, ServerMessage,
-    SpeedRequest, StepRequest,
+    SpeedRequest, SpendCapRequest, StepRequest,
 };
 use tokio::sync::broadcast::error::RecvError;
 
@@ -33,6 +33,7 @@ pub struct AppState {
     pub world_id: String,
     pub admin_token: Option<Arc<str>>,
     pub registry: Arc<srishti_cognition::Registry>,
+    pub budget: crate::budget::Budget,
 }
 
 pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
@@ -45,6 +46,7 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/v1/world/interventions", post(intervene))
         .route("/v1/world/intervention-mode", post(intervention_mode))
         .route("/v1/agents/{id}/model", post(assign_model))
+        .route("/v1/cognition/spend-cap", post(spend_cap))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_admin));
     let api = Router::new()
         .route("/health", get(health))
@@ -125,7 +127,7 @@ async fn ready(State(s): State<AppState>) -> impl IntoResponse {
         "world": { "id": status.world_id, "paused": status.paused, "tick": status.tick },
         "database": { "backend": s.repo.backend().as_str(), "reachable": db_ok },
         "durability": status.durability,
-        "cognition": { "provider": "none", "note": "LLM cognition arrives in milestone M3" },
+        "cognition": { "default_model": s.registry.default_model() },
     }));
     (
         if ok {
@@ -249,6 +251,25 @@ async fn metrics(State(s): State<AppState>) -> impl IntoResponse {
             "srishti_cognition_tokens_total",
             "Model tokens spent since the host started",
             c.tokens_total.to_string(),
+        );
+        gauge(
+            "srishti_llm_spend_month_inr",
+            "Spend on priced models this calendar month (UTC), in rupees",
+            c.spent_month_inr.to_string(),
+        );
+        gauge(
+            "srishti_llm_monthly_cap_inr",
+            "Monthly spend cap in rupees (0 = no cap)",
+            c.monthly_cap_inr.to_string(),
+        );
+        gauge(
+            "srishti_llm_models_resting",
+            "Models skipped for now after rate limits, credit errors or repeated failures",
+            c.models
+                .iter()
+                .filter(|m| m.resting_secs > 0)
+                .count()
+                .to_string(),
         );
     }
     gauge(
@@ -487,6 +508,7 @@ async fn models(State(s): State<AppState>) -> impl IntoResponse {
     Json(json!({
         "enabled": status.as_ref().is_some_and(|c| c.enabled),
         "default_model": s.registry.default_model(),
+        "fallback": s.registry.fallback(),
         "models": s.registry.models(),
     }))
 }
@@ -516,6 +538,29 @@ async fn assign_model(
         Err(ActRefused::NotAllowed(m)) => Err(ApiFailure(StatusCode::CONFLICT, m)),
         Err(ActRefused::Invalid(m)) => Err(ApiFailure(StatusCode::NOT_FOUND, m)),
     }
+}
+
+/// Set the monthly ₹ cap at runtime (0 = no cap), or null to use the configured one.
+async fn spend_cap(
+    State(s): State<AppState>,
+    Json(req): Json<SpendCapRequest>,
+) -> ApiResult<impl IntoResponse> {
+    if let Some(cap) = req.monthly_cap_inr
+        && !(cap.is_finite() && (0.0..=10_000_000.0).contains(&cap))
+    {
+        return Err(ApiFailure(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "monthly_cap_inr must be between 0 and 10000000, or null".into(),
+        ));
+    }
+    s.budget.set_cap(req.monthly_cap_inr).await.map_err(|e| {
+        ApiFailure(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("saving the cap: {e}"),
+        )
+    })?;
+    tracing::info!(cap = ?req.monthly_cap_inr, "monthly LLM spend cap changed");
+    Ok(Json(json!({ "ok": true })))
 }
 
 async fn run_act(s: &AppState, act: Act) -> ApiResult<impl IntoResponse + use<>> {

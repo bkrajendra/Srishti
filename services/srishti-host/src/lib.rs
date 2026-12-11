@@ -3,6 +3,7 @@
 
 pub mod api;
 pub mod audit;
+pub mod budget;
 pub mod cognition;
 pub mod config;
 pub mod persist;
@@ -137,6 +138,8 @@ pub struct RunningHost {
     cognition: JoinHandle<()>,
     cognition_stop: oneshot::Sender<()>,
     audit_writer: Option<JoinHandle<()>>,
+    budget: budget::Budget,
+    budget_writer: JoinHandle<()>,
     sim_thread: std::thread::JoinHandle<()>,
 }
 
@@ -166,12 +169,20 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
         repo.clone(),
         world.id.clone(),
     );
+    let (budget, budget_writer) = budget::Budget::start(
+        repo.clone(),
+        world.id.clone(),
+        cfg.cognition.monthly_cap_inr,
+        cognition_cell.clone(),
+    )
+    .await?;
     let cognition = tokio::spawn(cognition::run(
         sim_handle.clone(),
         registry.clone(),
         cfg.cognition.clone(),
         cognition_cell,
         audit,
+        budget.clone(),
         cognition_stop_rx,
     ));
 
@@ -199,6 +210,7 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
         world_id: world.id.clone(),
         admin_token: cfg.server.admin_token.as_deref().map(Arc::from),
         registry,
+        budget: budget.clone(),
     };
     if state.admin_token.is_none() {
         tracing::warn!(
@@ -244,6 +256,8 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
         cognition,
         cognition_stop,
         audit_writer,
+        budget,
+        budget_writer,
         sim_thread,
     })
 }
@@ -277,6 +291,10 @@ impl RunningHost {
                 .is_err()
         {
             w.abort();
+        }
+        self.budget_writer.abort();
+        if let Err(e) = self.budget.flush().await {
+            tracing::warn!(error = %e, "could not save this month's LLM spend");
         }
         let final_cp = self
             .sim

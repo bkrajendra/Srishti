@@ -101,6 +101,40 @@ pub struct CognitionStatus {
     pub audit_recorded: u64,
     #[serde(default)]
     pub audit_dropped: u64,
+    /// Spend on priced models this calendar month (UTC, "YYYY-MM"), in ₹.
+    #[serde(default)]
+    pub month: String,
+    #[serde(default)]
+    pub spent_month_inr: f64,
+    /// Monthly cap in ₹; 0 = no cap. At the cap only free models still run.
+    #[serde(default)]
+    pub monthly_cap_inr: f64,
+    /// Where the cap comes from: "config" (file or env) or "admin" (set at runtime).
+    #[serde(default)]
+    pub cap_source: String,
+    /// Models tried in order after a person's own model fails.
+    #[serde(default)]
+    pub fallback: Vec<String>,
+    /// Models that failed recently; resting ones are skipped until `resting_secs` passes.
+    #[serde(default)]
+    pub models: Vec<ModelHealthStatus>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ModelHealthStatus {
+    pub id: String,
+    /// Failures in a row.
+    pub strikes: u32,
+    pub resting_secs: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_failure: Option<String>,
+}
+
+/// Body of `POST /v1/cognition/spend-cap`: a cap in ₹ (0 = no cap), or null to go back to
+/// the configured cap.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SpendCapRequest {
+    pub monthly_cap_inr: Option<f64>,
 }
 
 /// Human population breakdown and lifetime totals.

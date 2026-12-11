@@ -4,6 +4,7 @@ import { fetchCall, fetchCalls } from "../net/api";
 import type { CallOutcome, EntityId, LlmCall } from "../net/protocol";
 import { useUi } from "../state/store";
 import { controller } from "../world3d/controller";
+import { rupees } from "./format";
 import { GOAL_NAMES, TRIGGER_NAMES } from "./narrate";
 
 const OUTCOMES: CallOutcome[] = ["accepted", "rejected", "unparsable", "timeout", "error", "skipped"];
@@ -36,6 +37,7 @@ export function LlmCalls({ entity }: { entity?: EntityId }) {
   const calls = q.data?.pages.flatMap((p) => p.calls) ?? [];
   const day = (tick: number) => Math.floor(tick / ticksPerDay);
   const tokens = calls.reduce((n, c) => n + c.tokens_in + c.tokens_out, 0);
+  const cost = calls.reduce((n, c) => n + (c.cost_inr ?? 0), 0);
 
   return (
     <section aria-label="LLM calls" className="space-y-1" data-testid={entity === undefined ? "world-llm-calls" : "llm-calls"}>
@@ -61,7 +63,7 @@ export function LlmCalls({ entity }: { entity?: EntityId }) {
       {q.isSuccess && calls.length === 0 && <p className="text-xs text-stone-500">No calls recorded{outcome ? ` with outcome ${outcome}` : ""}.</p>}
       {calls.length > 0 && (
         <p className="text-xs text-stone-500">
-          {calls.length} shown, {tokens} tokens
+          {calls.length} shown, {tokens} tokens{cost > 0 && `, ${rupees(cost)}`}
         </p>
       )}
       <ul className="max-h-64 space-y-1 overflow-y-auto text-xs">
@@ -70,10 +72,12 @@ export function LlmCalls({ entity }: { entity?: EntityId }) {
             <button className="w-full text-left" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}>
               <span className="text-stone-500">day {day(c.tick)}</span>
               {entity === undefined && <> · {controller.describe(c.entity)}</>} · {TRIGGER_NAMES[c.trigger]} ·{" "}
-              <span className="text-stone-300">{c.model}</span> · <span className={OUTCOME_STYLE[c.outcome]}>{c.outcome}</span>
+              <span className="text-stone-300">{c.model}</span>
+              {c.fallback_from && <span className="text-sky-300"> (fallback for {c.fallback_from})</span>} · <span className={OUTCOME_STYLE[c.outcome]}>{c.outcome}</span>
               <span className="text-stone-500">
                 {" "}
                 · {c.tokens_in}/{c.tokens_out} tok · {c.latency_ms} ms
+                {c.cost_inr !== undefined && c.cost_inr > 0 && ` · ${rupees(c.cost_inr)}`}
                 {c.attempts !== undefined && c.attempts > 1 && " · retried"}
                 {c.finish_reason && c.finish_reason !== "stop" && ` · finish ${c.finish_reason}`}
               </span>
@@ -112,6 +116,9 @@ function CallDetail({ id }: { id: number }) {
         {data.applied_tick !== undefined && `, applied at ${data.applied_tick}`}
         {data.finish_reason && ` · finish_reason ${data.finish_reason}`}
         {data.attempts !== undefined && data.attempts > 1 && ` · ${data.attempts} attempts`}
+        {data.answered_by && ` · answered by ${data.answered_by}`}
+        {data.fallback_from && ` · fallback for ${data.fallback_from}`}
+        {data.cost_inr !== undefined && data.cost_inr > 0 && ` · cost ${rupees(data.cost_inr)}`}
       </p>
       {data.from_reasoning && <p className="text-amber-300">The reply text was empty; the answer was read from the model's reasoning.</p>}
       {data.redacted && !data.user_prompt && <p className="text-stone-500">Text not kept: this host records metadata only.</p>}

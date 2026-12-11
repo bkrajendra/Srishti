@@ -304,6 +304,23 @@ export interface CognitionStatus {
   /** Model calls written to the audit log, and those dropped when the writer lagged. */
   audit_recorded?: number;
   audit_dropped?: number;
+  /** Spend on priced models this calendar month (UTC "YYYY-MM"), in ₹; cap 0 = none. */
+  month?: string;
+  spent_month_inr?: number;
+  monthly_cap_inr?: number;
+  /** "config" (file or env) or "admin" (set at runtime). */
+  cap_source?: string;
+  /** Models tried in order after a person's own model fails. */
+  fallback?: string[];
+  /** Models that failed recently; resting ones are skipped for now. */
+  models?: ModelHealth[];
+}
+
+export interface ModelHealth {
+  id: string;
+  strikes: number;
+  resting_secs: number;
+  last_failure?: string;
 }
 
 export type CallOutcome = "accepted" | "rejected" | "unparsable" | "timeout" | "error" | "skipped";
@@ -343,6 +360,12 @@ export interface LlmCall {
   /** The answer text was empty and the proposal was read from the reasoning. */
   from_reasoning?: boolean;
   redacted: boolean;
+  /** What the call cost in ₹ (0 for free models). */
+  cost_inr?: number;
+  /** The model the provider says answered, when it differs (OpenRouter routing). */
+  answered_by?: string;
+  /** The person's own model (or the default), when this call went to a fallback. */
+  fallback_from?: string;
 }
 
 export interface CallsPage {
@@ -358,6 +381,8 @@ export interface ModelInfo {
   provider: Provider;
   model: string;
   available: boolean;
+  /** Priced in config; counts towards the monthly cap. */
+  paid?: boolean;
   reason?: string;
   default: boolean;
 }
@@ -365,6 +390,7 @@ export interface ModelInfo {
 export interface ModelsResponse {
   enabled: boolean;
   default_model: string;
+  fallback?: string[];
   models: ModelInfo[];
 }
 

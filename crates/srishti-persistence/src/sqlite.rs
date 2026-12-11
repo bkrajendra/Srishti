@@ -410,4 +410,37 @@ impl WorldRepository for SqliteRepository {
         .await?;
         Ok(done.rows_affected())
     }
+
+    async fn llm_budget(&self, world_id: &str) -> Result<Option<LlmBudget>> {
+        let row = sqlx::query(
+            "SELECT month, spent_micro_inr, cap_micro_inr FROM llm_budget WHERE world_id = ?",
+        )
+        .bind(world_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|r| {
+            let spent: i64 = r.try_get("spent_micro_inr")?;
+            let cap: Option<i64> = r.try_get("cap_micro_inr")?;
+            Ok(LlmBudget {
+                month: r.try_get("month")?,
+                spent_micro_inr: spent.max(0) as u64,
+                cap_micro_inr: cap.map(|c| c.max(0) as u64),
+            })
+        })
+        .transpose()
+    }
+
+    async fn save_llm_budget(&self, world_id: &str, b: &LlmBudget) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO llm_budget (world_id, month, spent_micro_inr, cap_micro_inr) VALUES (?, ?, ?, ?) \
+             ON CONFLICT (world_id) DO UPDATE SET month = excluded.month, spent_micro_inr = excluded.spent_micro_inr, cap_micro_inr = excluded.cap_micro_inr",
+        )
+        .bind(world_id)
+        .bind(&b.month)
+        .bind(to_i64(b.spent_micro_inr))
+        .bind(b.cap_micro_inr.map(to_i64))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
 }

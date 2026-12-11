@@ -63,6 +63,17 @@ pub struct ModelSpec {
     /// OpenRouter, which ignores it for models that lack it, and off for everything else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub json_mode: Option<bool>,
+    /// Price in ₹ per million input and output tokens, for the monthly spend cap. Zero (the
+    /// default) counts the model as free: scripted, local and `:free` models.
+    #[serde(default)]
+    pub inr_per_million_input: f64,
+    #[serde(default)]
+    pub inr_per_million_output: f64,
+    /// OpenRouter only: models OpenRouter tries, in order, when this one errors, rate-limits
+    /// or is down (sent as its `models` array). Billed at the price of the one that answers,
+    /// so keep them at this model's price or below, or all `:free`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback_models: Vec<String>,
 }
 
 impl ModelSpec {
@@ -70,6 +81,59 @@ impl ModelSpec {
         self.json_mode
             .unwrap_or(self.provider == Provider::Openrouter)
     }
+
+    /// What a call with these token counts costs, in ₹.
+    pub fn cost_inr(&self, tokens_in: u32, tokens_out: u32) -> f64 {
+        (f64::from(tokens_in) * self.inr_per_million_input
+            + f64::from(tokens_out) * self.inr_per_million_output)
+            / 1_000_000.0
+    }
+
+    pub fn with_id(mut self, id: &str) -> Self {
+        self.id = id.into();
+        self
+    }
+
+    pub fn is_paid(&self) -> bool {
+        self.inr_per_million_input > 0.0 || self.inr_per_million_output > 0.0
+    }
+
+    /// A registry entry for an OpenRouter model named only by its OpenRouter id, as listed
+    /// in `SRISHTI_OPENROUTER_MODELS`. Free unless priced in config.
+    pub fn openrouter(model: &str) -> Self {
+        Self {
+            id: openrouter_id(model),
+            provider: Provider::Openrouter,
+            model: model.to_string(),
+            api_key_env: None,
+            base_url: None,
+            max_output_tokens: default_output_tokens(),
+            temperature: default_temperature(),
+            reasoning: None,
+            json_mode: None,
+            inr_per_million_input: 0.0,
+            inr_per_million_output: 0.0,
+            fallback_models: Vec::new(),
+        }
+    }
+}
+
+/// Registry id for an OpenRouter model name: "meta-llama/llama-3.3-70b-instruct:free"
+/// becomes "or.meta-llama.llama-3.3-70b-instruct.free".
+pub fn openrouter_id(model: &str) -> String {
+    let body: String = model
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "-_.".contains(c) {
+                c
+            } else {
+                '.'
+            }
+        })
+        .collect();
+    let mut id = format!("or.{body}");
+    id.truncate(64);
+    id
 }
 
 /// Reasoning models count their thinking as output, so a small cap can leave no room for
@@ -103,6 +167,18 @@ pub struct CognitionConfig {
     pub models: Vec<ModelSpec>,
     /// The model call audit log.
     pub audit: AuditConfig,
+    /// Monthly spend cap in ₹ across priced models (calendar month, UTC). At the
+    /// cap, priced models are skipped and free ones still run. 0 = no cap. Overridden by
+    /// `SRISHTI_LLM_MONTHLY_CAP_INR`, and at runtime from the admin API.
+    pub monthly_cap_inr: f64,
+    /// Registry ids tried in order after a person's own model (or the default) fails: a
+    /// timeout, an error, a rate limit, no credits, or an empty or unreadable reply.
+    pub fallback: Vec<String>,
+    /// Most models one deliberation may try, the first included.
+    pub max_attempts: u8,
+    /// How long a model is left alone after a rate limit, and after a credit or quota error.
+    pub rate_limit_cooldown_secs: u64,
+    pub credit_cooldown_secs: u64,
 }
 
 /// What the host keeps of each model call. Keys are never kept.
@@ -144,6 +220,11 @@ impl Default for CognitionConfig {
             poll_ms: 500,
             models: Vec::new(),
             audit: AuditConfig::default(),
+            monthly_cap_inr: 0.0,
+            fallback: Vec::new(),
+            max_attempts: 3,
+            rate_limit_cooldown_secs: 60,
+            credit_cooldown_secs: 3600,
         }
     }
 }
@@ -158,6 +239,12 @@ impl CognitionConfig {
         }
         if !(self.cooldown_days >= 0.0 && self.cooldown_days <= 365.0) {
             return Err("cognition.cooldown_days must be in 0..=365".into());
+        }
+        if !(self.monthly_cap_inr >= 0.0 && self.monthly_cap_inr.is_finite()) {
+            return Err("cognition.monthly_cap_inr must be 0 or more".into());
+        }
+        if self.max_attempts == 0 || self.max_attempts > 8 {
+            return Err("cognition.max_attempts must be in 1..=8".into());
         }
         if self.poll_ms < 50 {
             return Err("cognition.poll_ms must be at least 50".into());
@@ -194,9 +281,27 @@ impl CognitionConfig {
                     m.id
                 ));
             }
+            for p in [m.inr_per_million_input, m.inr_per_million_output] {
+                if !(p >= 0.0 && p.is_finite()) {
+                    return Err(format!("model '{}': prices must be 0 or more", m.id));
+                }
+            }
+            if !m.fallback_models.is_empty() && m.provider != Provider::Openrouter {
+                return Err(format!(
+                    "model '{}': fallback_models works with OpenRouter only; use cognition.fallback",
+                    m.id
+                ));
+            }
             if let Some(r) = &m.reasoning {
                 crate::rig_backend::parse_reasoning(r)
                     .map_err(|e| format!("model '{}': {e}", m.id))?;
+            }
+        }
+        for f in &self.fallback {
+            if !seen.contains(f) {
+                return Err(format!(
+                    "cognition.fallback names '{f}', which is not in the registry"
+                ));
             }
         }
         if !seen.contains(&self.default_model) {
@@ -216,6 +321,9 @@ pub struct ModelInfo {
     pub provider: Provider,
     pub model: String,
     pub available: bool,
+    /// Priced in config (counts towards the monthly cap).
+    #[serde(default)]
+    pub paid: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub default: bool,
@@ -223,12 +331,15 @@ pub struct ModelInfo {
 
 struct Entry {
     info: ModelInfo,
+    spec: ModelSpec,
     backend: Option<Arc<dyn Backend>>,
 }
 
 pub struct Registry {
     entries: BTreeMap<String, Entry>,
     default_model: String,
+    fallback: Vec<String>,
+    max_attempts: usize,
     /// Key values in use, kept only to scrub them from anything recorded.
     secrets: Vec<String>,
 }
@@ -253,6 +364,9 @@ impl Registry {
             temperature: 0.0,
             reasoning: None,
             json_mode: None,
+            inr_per_million_input: 0.0,
+            inr_per_million_output: 0.0,
+            fallback_models: Vec::new(),
         };
         for spec in std::iter::once(&scripted).chain(&cfg.models) {
             let built: Result<Arc<dyn Backend>, String> = match spec.provider {
@@ -299,9 +413,11 @@ impl Registry {
                         provider: spec.provider,
                         model: spec.model.clone(),
                         available: backend.is_some(),
+                        paid: spec.is_paid(),
                         reason,
                         default: spec.id == cfg.default_model,
                     },
+                    spec: spec.clone(),
                     backend,
                 },
             );
@@ -309,6 +425,8 @@ impl Registry {
         Self {
             entries,
             default_model: cfg.default_model.clone(),
+            fallback: cfg.fallback.clone(),
+            max_attempts: usize::from(cfg.max_attempts.max(1)),
             secrets,
         }
     }
@@ -342,6 +460,40 @@ impl Registry {
 
     pub fn default_model(&self) -> &str {
         &self.default_model
+    }
+
+    pub fn spec(&self, id: &str) -> Option<&ModelSpec> {
+        self.entries.get(id).map(|e| &e.spec)
+    }
+
+    pub fn fallback(&self) -> &[String] {
+        &self.fallback
+    }
+
+    /// Models to try for one deliberation, in order: the assigned model (or the default),
+    /// then the fallback list, skipping duplicates and models that cannot run, at most
+    /// `max_attempts`. `usable` can rule out a model for now (cooling down, over the cap).
+    pub fn chain(
+        &self,
+        assigned: Option<&str>,
+        usable: impl Fn(&ModelSpec) -> bool,
+    ) -> Vec<(String, Arc<dyn Backend>)> {
+        let first = assigned
+            .filter(|a| self.entries.get(*a).is_some_and(|e| e.backend.is_some()))
+            .unwrap_or(&self.default_model);
+        let mut out: Vec<(String, Arc<dyn Backend>)> = Vec::new();
+        for id in std::iter::once(first).chain(self.fallback.iter().map(String::as_str)) {
+            if out.len() >= self.max_attempts || out.iter().any(|(k, _)| k == id) {
+                continue;
+            }
+            if let Some(e) = self.entries.get(id)
+                && let Some(b) = &e.backend
+                && usable(&e.spec)
+            {
+                out.push((id.to_string(), b.clone()));
+            }
+        }
+        out
     }
 
     /// The backend for an assignment: the assigned model if it can run, else the default.

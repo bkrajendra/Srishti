@@ -253,6 +253,16 @@ pub struct LlmCall {
     /// True when text was withheld by configuration or cut to the size cap.
     #[serde(default)]
     pub redacted: bool,
+    /// What the call cost in ₹ at the model's configured price (0 for free models).
+    #[serde(default)]
+    pub cost_inr: f64,
+    /// The model that actually answered, as the provider reported it, when it differs from
+    /// `model_name` (OpenRouter may route to one of the model's fallbacks).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_by: Option<String>,
+    /// The registry model that failed before this one was tried, in a fallback chain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_from: Option<String>,
 }
 
 /// Trim, strip control characters and cap the length of model text before it is stored.

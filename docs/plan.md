@@ -61,7 +61,7 @@ Status: living document. Current: M0a, M0b and M1 done; next M2 (crafting, learn
 | 5 | Deity acts | Decided by Claude, to fit the present world | Default for M5i: dreams and visions to one person, and omens (a sign tied to a natural event the observer triggers in nature mode, such as drought or bounty). No direct physical miracles: the world's physics stay the simulation's. Every act is recorded and marks the world influenced |
 | 6 | Scale target and LLM budget | Not decided; a spend cap is needed | New item **LLM spend cap** (below): a monthly cap in ₹ settable by env var and the admin UI. Scale target stays open until M6a benchmarks |
 | 7 | Read access beyond localhost | Spectator or view-only access needs no token | Reads (status, entities, events, chronicle, audit log, stream) stay open; every write keeps requiring the admin token, as now. M6e adds an explicit spectator mode flag and checks no write path is reachable without the token |
-| - | Custom Blender assets or licensed packs | Still open | Needed before M6b asset work |
+| - | Custom Blender assets or licensed packs | Custom Blender assets, made when needed (owner, 2026-12-11). The owner is building a rigged human model separately | M6b imports the owner's glTF exports; primitives stay until then |
 
 ## 3. Milestones
 
@@ -344,7 +344,7 @@ Acceptance: published benchmark table in this plan; 500 people at 1x and at leas
 
 #### M6b: Protocol and rendering at scale (spec 20.7, decision 10; carries M1 and M0b items)
 
-Scope: interest-filtered, compact deltas instead of full frames; incremental spawn and despawn messages (M1 follow-up); binary encoding only if payload profiling demands it; Babylon LOD, frustum culling and region-based asset streaming; glTF assets made in Blender or licensed (**owner decision** on source and licence, still open); WebGPU behind feature detection with WebGL 2 fallback, validated on Chrome and Safari on macOS.
+Scope: interest-filtered, compact deltas instead of full frames; incremental spawn and despawn messages (M1 follow-up); binary encoding only if payload profiling demands it; Babylon LOD, frustum culling and region-based asset streaming; glTF assets made in Blender for Srishti (owner decision 2026-12-11: custom, made when needed; a rigged human model is in progress on the owner's side); WebGPU behind feature detection with WebGL 2 fallback, validated on Chrome and Safari on macOS.
 
 Depends on M6a. Acceptance: 1080p at 60 fps with about 1,000 visible entities on an Apple M1 or Iris Xe class GPU; WebSocket bytes per second and frame time budgets recorded and enforced in the e2e run.
 
@@ -375,6 +375,10 @@ Acceptance: an e2e run that creates, switches and restores worlds; interrupted-w
 Scope: price per model in the registry (₹ per million input and output tokens, configured, zero for scripted and local models); spend tracked per calendar month in the host's time zone and persisted with the world so restarts keep it; a monthly cap in ₹ set by `SRISHTI_LLM_MONTHLY_CAP_INR` or `[cognition] monthly_cap_inr`, and changeable at runtime from the admin UI (token required, recorded in history); when the cap is reached calls are skipped with reason "monthly spend cap reached" (visible in the audit log) and people carry on with routine goals; status, metrics and the observer show spend this month against the cap. The existing tokens-per-day budget stays.
 
 Acceptance: a host test with a tiny cap shows calls stop and are audited as skipped; the cap survives a restart; the UI change needs the token.
+
+**Status: done 2026-12-11, with model fallback folded in (owner suggestion, 2026-12-11).** Prices per model (`inr_per_million_input`, `inr_per_million_output`; unpriced = free); spend per world in the new `llm_budget` table (migration 0003, both backends), counted for the calendar month in UTC rather than host time, since OpenRouter bills in UTC and it needs no time zone dependency. Cap from `[cognition] monthly_cap_inr`, `SRISHTI_LLM_MONTHLY_CAP_INR`, or at runtime from `POST /v1/cognition/spend-cap` and the observer's Model spend panel (admin token; saved, wins over config until reset to null). At the cap only priced models are skipped, so free models keep people thinking; with nothing free left the call is audited as skipped. Calls in flight can pass the cap by their own cost. Deviation: a cap change is logged by the host, not written to world history, because it is an operator setting and not part of the world's story.
+
+Model fallback: an ordered `fallback` list (config or `SRISHTI_COGNITION_FALLBACK`), and `SRISHTI_OPENROUTER_MODELS` to register OpenRouter models by name, which become the chain (and the default, if it was still scripted). Each deliberation tries up to `max_attempts` models, moving on after a timeout, an error, a rate limit (429), no credits (402, quota) or an unusable reply. A per-model breaker rests rate-limited models (60 s doubling to 15 min), out-of-credit ones (1 h) and ones failing three times running (2 min). OpenRouter's own `models` array is available per model as `fallback_models`. Every attempt is audited with its cost, `fallback_from` and the provider-reported `answered_by`; only the final outcome reaches the simulation. Tests: `failing_models_fall_back_and_the_monthly_cap_stops_priced_calls` (host, includes restart and token checks), budget contract on SQLite and PostgreSQL, `openrouter_fallbacks_are_sent_and_the_answering_model_is_reported`, `the_fallback_chain_runs_in_order_and_skips_what_cannot_run`, health unit tests.
 
 ### Deferred items and where they land
 
@@ -426,7 +430,7 @@ Not covered by any milestone, by choice: a fully realistic natural-language evol
 
 Answered 2026-12-10, see section 2b. Still open:
 
-1. **Assets** (M6b): Blender models made for Srishti or licensed packs, and their licence.
+1. **Assets** (M6b): decided 2026-12-11, custom Blender models made when needed.
 2. **Scale target and budget amount** (M6a, M6d): 500 or 1,000 entities after benchmarks, the monthly cap value, and whether CI may hold a provider key.
 
 ## 4. Testing strategy

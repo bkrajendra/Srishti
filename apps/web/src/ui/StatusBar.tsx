@@ -1,5 +1,6 @@
+import type { CognitionStatus } from "../net/protocol";
 import { useUi } from "../state/store";
-import { clock, speedLabel } from "./format";
+import { clock, rupees, speedLabel } from "./format";
 
 /** Connection state and world state are shown separately: a lost viewer is not a stopped world. */
 export function StatusBar() {
@@ -49,9 +50,23 @@ export function StatusBar() {
               Minds: {status.cognition.in_flight} thinking, {status.cognition.waiting} waiting, {status.cognition.accepted.toLocaleString("en-IN")} choices ({status.cognition.default_model})
             </span>
           )}
+          {status.cognition?.enabled && ((status.cognition.spent_month_inr ?? 0) > 0 || (status.cognition.monthly_cap_inr ?? 0) > 0) && (
+            <span className={spendClass(status.cognition)} data-testid="llm-spend" title="Spend on priced models this month (UTC). At the cap only free models still run.">
+              {rupees(status.cognition.spent_month_inr ?? 0)}
+              {(status.cognition.monthly_cap_inr ?? 0) > 0 && ` of ${rupees(status.cognition.monthly_cap_inr ?? 0)}`} this month
+            </span>
+          )}
           {status.notice && <span className="text-rose-300">{status.notice}</span>}
         </>
       )}
     </header>
   );
+}
+
+function spendClass(c: CognitionStatus): string {
+  const cap = c.monthly_cap_inr ?? 0;
+  const spent = c.spent_month_inr ?? 0;
+  if (cap > 0 && spent >= cap) return "text-rose-300";
+  if (cap > 0 && spent >= 0.8 * cap) return "text-amber-300";
+  return "text-stone-400";
 }

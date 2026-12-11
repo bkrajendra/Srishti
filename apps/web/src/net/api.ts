@@ -69,6 +69,10 @@ export const fetchCall = (id: number) => request<LlmCall>("GET", `/v1/world/llm-
 export const assignModel = (id: number, model: string | null) =>
   request<{ ok: boolean }>("POST", `/v1/agents/${id}/model`, { model });
 
+/** Set the monthly ₹ cap on priced models (0 = no cap), or null to use the host's configured cap. */
+export const setSpendCap = (monthly_cap_inr: number | null) =>
+  request<{ ok: boolean }>("POST", "/v1/cognition/spend-cap", { monthly_cap_inr });
+
 /** Observer acts that change the world. Refused by the host unless the world's mode allows them. */
 export const acts = {
   intervene: (i: Intervention) => request<{ ok: boolean }>("POST", "/v1/world/interventions", i),

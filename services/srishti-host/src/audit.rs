@@ -18,6 +18,16 @@ const BATCH: usize = 64;
 /// Records written between two retention passes.
 const PRUNE_EVERY: u64 = 200;
 
+/// Where a call sits in its fallback chain, and what it cost.
+#[derive(Debug, Clone, Default)]
+pub struct Attempt {
+    pub cost_inr: f64,
+    /// The person's own model (or the default), when this call went to another one.
+    pub fallback_from: Option<String>,
+    /// The model tried next, when this one failed and the chain goes on.
+    pub next: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct Audit {
     tx: Option<mpsc::Sender<LlmCall>>,
@@ -104,6 +114,9 @@ impl Audit {
             attempts: 0,
             from_reasoning: false,
             redacted: !self.cfg.record_text,
+            cost_inr: 0.0,
+            answered_by: None,
+            fallback_from: None,
         }
     }
 
@@ -115,15 +128,23 @@ impl Audit {
         self.push(call);
     }
 
-    /// A finished call, with what the simulation made of it (None if it had stopped).
+    /// A finished call, with what the simulation made of it (None if it had stopped, or if
+    /// the call failed and the next model in the chain is being tried).
     pub fn finished(
         &self,
         req: &DeliberationRequest,
         outcome: &DeliberationOutcome,
         transcript: Transcript,
         verdict: Option<&Verdict>,
+        attempt: Attempt,
     ) {
         let mut call = self.base(req, &outcome.model);
+        call.cost_inr = attempt.cost_inr;
+        call.fallback_from = attempt.fallback_from;
+        call.answered_by = transcript
+            .answered_by
+            .clone()
+            .filter(|m| *m != call.model_name);
         call.tokens_in = outcome.tokens_in;
         call.tokens_out = outcome.tokens_out;
         call.latency_ms = outcome.latency_ms;
@@ -148,6 +169,9 @@ impl Audit {
             (Ok(_), Some(v)) => v.text.clone(),
             (Ok(_), None) => "the world stopped before the answer arrived".into(),
         };
+        if let Some(next) = &attempt.next {
+            call.detail = format!("{}; trying {next} next", call.detail);
+        }
         call.detail = self.registry.scrub(&call.detail);
         if self.cfg.record_text {
             let max = self.cfg.max_text_bytes;

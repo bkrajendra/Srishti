@@ -5,6 +5,7 @@ use std::path::Path;
 
 use anyhow::{Context, bail};
 use serde::Deserialize;
+use srishti_cognition::{CognitionConfig, ModelSpec, Provider};
 use srishti_persistence::{Backend, DatabaseConfig};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -14,7 +15,7 @@ pub struct HostConfig {
     pub server: ServerConfig,
     pub runtime: RuntimeConfig,
     /// Deliberation models and limits. Keys come from the environment variables it names.
-    pub cognition: srishti_cognition::CognitionConfig,
+    pub cognition: CognitionConfig,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -82,6 +83,53 @@ impl Default for RuntimeConfig {
     }
 }
 
+fn list(v: &str) -> Vec<String> {
+    v.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+/// `SRISHTI_OPENROUTER_MODELS`: OpenRouter model names, in order of preference. Each one not
+/// already in the registry is added (free unless priced in config, key from
+/// `OPENROUTER_API_KEY`). Unless the config already names a fallback list, they become it;
+/// and when the default is still the offline mind and no default was given by env, the first
+/// one becomes the default.
+fn add_openrouter_models(c: &mut CognitionConfig, names: &str, may_set_default: bool) {
+    let names = list(names);
+    let mut ids = Vec::new();
+    for name in &names {
+        let id = match c
+            .models
+            .iter()
+            .find(|m| m.provider == Provider::Openrouter && m.model == *name)
+        {
+            Some(m) => m.id.clone(),
+            None => {
+                let spec = ModelSpec::openrouter(name);
+                let id = spec.id.clone();
+                if !c.models.iter().any(|m| m.id == id) {
+                    c.models.push(spec);
+                }
+                id
+            }
+        };
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    if c.fallback.is_empty() {
+        c.fallback = ids.clone();
+    }
+    if may_set_default
+        && c.default_model == "scripted"
+        && let Some(first) = ids.first()
+    {
+        c.default_model = first.clone();
+    }
+}
+
 impl HostConfig {
     /// Load from `path` if it exists, otherwise defaults; then apply environment overrides.
     pub fn load(path: Option<&Path>) -> anyhow::Result<Self> {
@@ -109,8 +157,19 @@ impl HostConfig {
         if let Ok(v) = std::env::var("SRISHTI_COGNITION_ENABLED") {
             cfg.cognition.enabled = v.parse().context("SRISHTI_COGNITION_ENABLED")?;
         }
-        if let Ok(v) = std::env::var("SRISHTI_COGNITION_DEFAULT_MODEL") {
-            cfg.cognition.default_model = v;
+        let default_from_env = std::env::var("SRISHTI_COGNITION_DEFAULT_MODEL").ok();
+        if let Some(v) = &default_from_env {
+            cfg.cognition.default_model = v.clone();
+        }
+        if let Ok(v) = std::env::var("SRISHTI_LLM_MONTHLY_CAP_INR") {
+            cfg.cognition.monthly_cap_inr =
+                v.trim().parse().context("SRISHTI_LLM_MONTHLY_CAP_INR")?;
+        }
+        if let Ok(v) = std::env::var("SRISHTI_OPENROUTER_MODELS") {
+            add_openrouter_models(&mut cfg.cognition, &v, default_from_env.is_none());
+        }
+        if let Ok(v) = std::env::var("SRISHTI_COGNITION_FALLBACK") {
+            cfg.cognition.fallback = list(&v);
         }
         cfg.server.admin_token = std::env::var("SRISHTI_ADMIN_TOKEN")
             .ok()
@@ -169,5 +228,38 @@ mod tests {
         cfg.validate().unwrap();
         assert_eq!(cfg.cognition.models.len(), 4);
         assert!(cfg.server.web_dir.is_some());
+    }
+
+    #[test]
+    fn openrouter_models_from_env_become_the_fallback_chain() {
+        let mut c = CognitionConfig::default();
+        add_openrouter_models(
+            &mut c,
+            " meta-llama/llama-3.3-70b-instruct:free, qwen/qwen3-32b:free ,,",
+            true,
+        );
+        assert_eq!(
+            c.fallback,
+            [
+                "or.meta-llama.llama-3.3-70b-instruct.free",
+                "or.qwen.qwen3-32b.free"
+            ]
+        );
+        assert_eq!(c.default_model, "or.meta-llama.llama-3.3-70b-instruct.free");
+        assert_eq!(c.models.len(), 2);
+        c.validate().unwrap();
+
+        // A model already in the config keeps its id and settings; a set fallback list and
+        // default are left alone.
+        let mut c = CognitionConfig {
+            default_model: "scripted".into(),
+            fallback: vec!["scripted".into()],
+            models: vec![ModelSpec::openrouter("qwen/qwen3-32b:free").with_id("qwen")],
+            ..Default::default()
+        };
+        add_openrouter_models(&mut c, "qwen/qwen3-32b:free", false);
+        assert_eq!(c.models.len(), 1);
+        assert_eq!(c.fallback, ["scripted"]);
+        assert_eq!(c.default_model, "scripted");
     }
 }

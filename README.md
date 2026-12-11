@@ -42,7 +42,9 @@ Milestones **M0a** to **M5a** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M5a part 2, farming and herding.** Settled people who pick bushes that are growing back may get the idea of planting. Fields grow by season, faster by water, and need weeding; ripe ones are picked into the store, and neglected ones go wild. Farmers who see young animals around their fields, or hunters who leave orphans behind, may think of keeping them: they hand-feed young deer and boar until tame, build pens, and the penned herd breeds and is slaughtered for meat. The observer shows fields growing and ripening, pens, tameness and the farming skill.
 
-Next: the LLM monthly spend cap, then M5b (production chains, upkeep and property). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **LLM spend cap and model fallback.** A monthly ₹ cap on priced models (from config, `SRISHTI_LLM_MONTHLY_CAP_INR`, or the observer's **Model spend** panel), kept per world across restarts. At the cap only free models still run. When a model times out, errors, is rate-limited, runs out of credits or gives an unusable reply, the next model in the fallback list answers instead, and the failing model rests for a while. Every attempt is audited with its cost and which model actually answered.
+
+Next: M5b (production chains, upkeep and property). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 
@@ -187,7 +189,7 @@ cargo run -p srishti-host -- init && cargo run -p srishti-host -- run
 
 ## Configuration
 
-Copy [`srishti.example.toml`](srishti.example.toml) to `srishti.toml`. The host reads `--config <path>` or `SRISHTI_CONFIG` if given, otherwise `srishti.toml` in the directory it is started from, otherwise built-in defaults; the first log line says which file it loaded, or warns that it found none. Environment overrides: `SRISHTI_CONFIG`, `SRISHTI_DATABASE_BACKEND`, `SRISHTI_DATABASE_URL`, `SRISHTI_BIND`, `SRISHTI_ADMIN_TOKEN`, `SRISHTI_COGNITION_ENABLED`, `SRISHTI_COGNITION_DEFAULT_MODEL`, `RUST_LOG`.
+Copy [`srishti.example.toml`](srishti.example.toml) to `srishti.toml`. The host reads `--config <path>` or `SRISHTI_CONFIG` if given, otherwise `srishti.toml` in the directory it is started from, otherwise built-in defaults; the first log line says which file it loaded, or warns that it found none. Environment overrides: `SRISHTI_CONFIG`, `SRISHTI_DATABASE_BACKEND`, `SRISHTI_DATABASE_URL`, `SRISHTI_BIND`, `SRISHTI_ADMIN_TOKEN`, `SRISHTI_COGNITION_ENABLED`, `SRISHTI_COGNITION_DEFAULT_MODEL`, `SRISHTI_OPENROUTER_MODELS`, `SRISHTI_COGNITION_FALLBACK`, `SRISHTI_LLM_MONTHLY_CAP_INR`, `RUST_LOG`.
 
 **Models.** Deliberation runs out of the box with the offline `scripted` mind. To use a real model, add it under `[[cognition.models]]` (see the example file) and export the key variable it names, for example `ANTHROPIC_API_KEY`. Keys are read on the server only; `GET /v1/cognition/models` shows which models are available without revealing keys or URLs. A model whose key is missing is listed as unavailable (greyed out in the inspector, with a warning in the host log) and people assigned to it fall back to the default. If a model you added is not listed at all, the host did not read your config file. Restart the host after any config or key change. Set `SRISHTI_COGNITION_ENABLED=false` for runs that must be reproducible from the seed alone.
 
@@ -223,7 +225,22 @@ Replies are read leniently: the first JSON object with a `goal` is taken from pr
 
 It uses Rig's OpenRouter dialect against `https://openrouter.ai/api/v1` (override with `base_url` if needed). `provider = "openai"` with `base_url = "https://openrouter.ai/api/v1"` also works, but the dedicated provider handles OpenRouter's quirks.
 
-Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`) require `Authorization: Bearer $SRISHTI_ADMIN_TOKEN` when a token is set. Without a token the host refuses to bind to anything but loopback.
+**Several models and fallback.** List OpenRouter models in the environment, best first, and the world uses them in that order:
+
+```powershell
+$env:OPENROUTER_API_KEY = "sk-or-..."
+$env:SRISHTI_OPENROUTER_MODELS = "meta-llama/llama-3.3-70b-instruct:free,qwen/qwen3-32b:free,deepseek/deepseek-chat-v3-0324:free"
+```
+
+Each name becomes a registry model (id `or.` plus the name with `/` and `:` turned into `.`, for example `or.qwen.qwen3-32b.free`), free unless you price it in `srishti.toml`. Unless `fallback` is set in config or `SRISHTI_COGNITION_FALLBACK`, the list becomes the fallback chain; and if the default is still `scripted` and `SRISHTI_COGNITION_DEFAULT_MODEL` is unset, the first one becomes the default. For models defined in `srishti.toml`, set `fallback = ["or-haiku", "local-llama", "scripted"]` under `[cognition]` (or `SRISHTI_COGNITION_FALLBACK="or-haiku,scripted"`). Ending the chain with `scripted` means someone always gets an answer.
+
+Per deliberation the host tries the person's model (or the default), then the fallback list, up to `max_attempts` (3). It moves on after a timeout, a provider error, HTTP 429 or a rate-limit message, HTTP 402 or a credit or quota message, or an empty or unreadable reply. A rate-limited model rests for `rate_limit_cooldown_secs` (60 s, doubling on repeats up to 15 minutes), one out of credits for `credit_cooldown_secs` (1 hour), and one that times out or errors three times in a row for 2 minutes; a success clears it. Resting models are skipped and shown in the **Model spend** panel and in `cognition.models` on `GET /v1/world`. Every attempt is a separate audit record: the failed one says which model was tried next, the one that answered names the model it stood in for (`fallback_from`), and `answered_by` shows the model the provider reports when it differs.
+
+OpenRouter can also fall back on its side: `fallback_models = ["other/model"]` on an OpenRouter model sends its `models` array, so OpenRouter retries within one request. It bills at the price of whichever model answered, while the cap counts the configured model's price, so keep those at or below that price, or all `:free`.
+
+**Monthly spend cap.** Give priced models `inr_per_million_input` and `inr_per_million_output` (₹ per million tokens; unpriced models count as free) and set `monthly_cap_inr` under `[cognition]`, or `SRISHTI_LLM_MONTHLY_CAP_INR=500`. Spend is counted per world for the calendar month in UTC and kept in the database, so it survives restarts and resets when the month turns. At the cap priced models are skipped; free ones (`scripted`, Ollama, `:free` models) still run, and if none is left the call is audited as skipped with "the monthly spend cap is reached". Calls already in flight finish, so spend can pass the cap by a few calls. The observer's **Model spend** panel, or `POST /v1/cognition/spend-cap {"monthly_cap_inr": 250}` with the admin token, changes the cap at runtime; it is saved and wins over config until you send `null`. `0` means no cap. The status bar shows "₹x of ₹cap this month", and `/metrics` exports `srishti_llm_spend_month_inr`, `srishti_llm_monthly_cap_inr` and `srishti_llm_models_resting`.
+
+Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`, `POST /v1/cognition/*`) require `Authorization: Bearer $SRISHTI_ADMIN_TOKEN` when a token is set. Without a token the host refuses to bind to anything but loopback.
 
 ## API summary
 
@@ -232,7 +249,7 @@ Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`) require `Authorizati
 | `GET /health` | Liveness |
 | `GET /ready` | World loaded, database reachable, persistence not failed |
 | `GET /metrics` | Prometheus text: tick rate, speed, dropped ticks, observers, checkpoint latency by backend, deliberation counters and tokens, settlements, leaders and stored food |
-| `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, buildings, know-how and who can do it, intervention mode, durability, deliberation activity (`cognition`) |
+| `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, buildings, know-how and who can do it, intervention mode, durability, deliberation activity, this month's spend and cap, fallback order and resting models (`cognition`) |
 | `GET /v1/world/terrain`, `/entities`, `/entities/{id}` | Current authoritative state |
 | `GET /v1/world/events?after=&limit=` | Persisted history |
 | `GET /v1/world/chronicle` | Community memory: the world's most notable events |
@@ -240,7 +257,8 @@ Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`) require `Authorizati
 | `POST /v1/world/pause`, `resume`, `speed`, `step`, `checkpoint` | Clock controls |
 | `POST /v1/world/intervention-mode` `{"mode":"nature"}` | Raise the intervention mode (never lowered; marks the world influenced) |
 | `POST /v1/world/interventions` `{"act":"drought","days":10}` | Nature acts: `drought`, `bounty`, `spawn_resource`, `spawn_animals`; 409 in observer mode |
-| `GET /v1/cognition/models` | Model registry: id, provider, model name, availability, default (no keys) |
+| `GET /v1/cognition/models` | Model registry: id, provider, model name, availability, whether priced, default and fallback order (no keys) |
+| `POST /v1/cognition/spend-cap` `{"monthly_cap_inr":250}` | Set the monthly ₹ cap at runtime (`0` = no cap, `null` = back to config); admin token |
 | `GET /v1/world/llm-calls?entity=&outcome=&before=&limit=` | Model call audit log, newest first, without text; page with `next_before` (limit up to 200) |
 | `GET /v1/world/llm-calls/{id}` | One call with its system prompt, prompt and reply |
 | `GET /v1/agents/{id}/llm-calls` | One person's calls, same paging |

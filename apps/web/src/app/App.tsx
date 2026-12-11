@@ -6,6 +6,7 @@ import { Inspector } from "../ui/Inspector";
 import { Interventions } from "../ui/Interventions";
 import { LlmCalls } from "../ui/LlmCalls";
 import { Roster } from "../ui/Roster";
+import { Spend } from "../ui/Spend";
 import { StatusBar } from "../ui/StatusBar";
 import { WorldSound } from "../ui/WorldSound";
 import { controller } from "../world3d/controller";
@@ -31,6 +32,7 @@ export function App() {
           <Roster />
           <EventFeed />
           <Chronicle />
+          <Spend />
           <LlmCalls />
           <Interventions />
         </aside>

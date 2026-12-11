@@ -57,6 +57,26 @@ async fn contract<R: WorldRepository>(repo: &R) {
     events_and_retention(repo).await;
     huge_seed_round_trips(repo).await;
     llm_call_audit(repo).await;
+    llm_budget(repo).await;
+}
+
+async fn llm_budget<R: WorldRepository>(repo: &R) {
+    let (_, record, cp0) = new_world();
+    repo.create_world(&record, &cp0).await.unwrap();
+    let w = &record.id;
+    assert_eq!(repo.llm_budget(w).await.unwrap(), None);
+    let mut b = LlmBudget {
+        month: "2026-12".into(),
+        spent_micro_inr: u64::from(u32::MAX) * 4,
+        cap_micro_inr: Some(500_000_000),
+    };
+    repo.save_llm_budget(w, &b).await.unwrap();
+    assert_eq!(repo.llm_budget(w).await.unwrap().as_ref(), Some(&b));
+    b.month = "2027-01".into();
+    b.spent_micro_inr = 7;
+    b.cap_micro_inr = None;
+    repo.save_llm_budget(w, &b).await.unwrap();
+    assert_eq!(repo.llm_budget(w).await.unwrap(), Some(b));
 }
 
 fn call(entity: u64, outcome: CallOutcome, text: bool) -> LlmCall {
@@ -89,6 +109,9 @@ fn call(entity: u64, outcome: CallOutcome, text: bool) -> LlmCall {
         attempts: 2,
         from_reasoning: false,
         redacted: !text,
+        cost_inr: 0.25,
+        answered_by: Some("rules-v2".into()),
+        fallback_from: Some("or.first".into()),
     }
 }
 
