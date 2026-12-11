@@ -127,6 +127,36 @@ fn main() {
             c.knowledge, c.structures, c.sites, c.stored_food, c.ruins, c.roles
         );
         {
+            let all = sim.entities();
+            let people: Vec<_> = all
+                .iter()
+                .filter_map(|e| e.human.as_ref().map(|h| (e.position, &h.social.lexicon)))
+                .collect();
+            let (mut near, mut nn, mut far, mut nf) = (0.0, 0, 0.0, 0);
+            for (i, a) in people.iter().enumerate() {
+                for b in &people[i + 1..] {
+                    let u = srishti_simulation::language::understanding(a.1, b.1);
+                    let d = a.0.distance(b.0);
+                    if d <= 15.0 {
+                        near += u;
+                        nn += 1;
+                    } else if d >= 40.0 {
+                        far += u;
+                        nf += 1;
+                    }
+                }
+            }
+            let mut wolf: Vec<&String> = people.iter().filter_map(|p| p.1.get("wolf")).collect();
+            wolf.sort();
+            wolf.dedup();
+            println!(
+                "          words: shared near {:.2} ({nn} pairs), far {:.2} ({nf} pairs) | words for wolf {:?}",
+                if nn > 0 { near / nn as f32 } else { 0.0 },
+                if nf > 0 { far / nf as f32 } else { 0.0 },
+                wolf.iter().take(6).collect::<Vec<_>>()
+            );
+        }
+        {
             let hs: Vec<_> = sim.entities().into_iter().filter_map(|e| e.human).collect();
             let n = hs.len().max(1) as f32;
             let warnings: u32 = hs.iter().map(|h| h.life.stats.warnings).sum();

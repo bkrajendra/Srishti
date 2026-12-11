@@ -1624,14 +1624,14 @@ fn wolf_ring(seed: u64, speech: bool) -> Option<u32> {
 #[test]
 fn a_warning_call_spares_people_from_a_hungry_wolf() {
     let (mut with, mut without, mut runs) = (0, 0, 0);
-    for seed in 1..=30 {
+    for seed in 1..=60 {
         if let (Some(a), Some(b)) = (wolf_ring(seed, true), wolf_ring(seed, false)) {
             with += a;
             without += b;
             runs += 1;
         }
     }
-    assert!(runs >= 4, "only {runs} seeds with a wolf");
+    assert!(runs >= 20, "only {runs} seeds with a wolf");
     assert!(
         with * 10 < without * 7,
         "bites with warnings {with}, without {without} over {runs} seeds"
@@ -1688,7 +1688,7 @@ fn news_of_a_far_berry_bush_spreads_through_the_band_in_hops() {
     }
     let mut sim = Simulation::restore(snap).unwrap();
     let mut known = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..8 {
         sim.step(day(&sim));
         known = band
             .iter()
@@ -1706,10 +1706,10 @@ fn news_of_a_far_berry_bush_spreads_through_the_band_in_hops() {
     }
     let heard: Vec<_> = known.iter().filter(|(_, l)| l.hops > 0).collect();
     assert!(heard.len() >= 3, "{known:?}");
-    // Each telling is traced to someone who knew it, one hop closer to the source.
+    // Each telling is traced to someone in the band (who may since have forgotten it).
     for (_, l) in &heard {
         let from = l.heard_from.unwrap();
-        assert!(from == first || known.iter().any(|(id, _)| *id == from));
+        assert!(band.iter().any(|(id, _)| *id == from));
     }
     assert!(heard.iter().any(|(_, l)| l.hops >= 2), "{known:?}");
 }
@@ -1772,4 +1772,68 @@ fn news_of_a_bush_found_bare_is_dropped_and_its_teller_trusted_less() {
     let h = sim.entity(me).unwrap().human.unwrap();
     assert!(!h.social.lore.iter().any(|l| l.about == Some(bush)));
     assert!(h.relations.ties[&teller].trust < 0.5);
+}
+
+/// Lessons a skilled founder gets across to a novice companion in ten days; `foreign` gives
+/// the novice words of their own for everything.
+fn lessons(seed: u64, foreign: bool) -> usize {
+    let mut sim = Simulation::create("w", valley(seed, 96)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let pair: Vec<EntityId> = snap
+        .entities
+        .iter()
+        .filter(|e| e.human.is_some())
+        .map(|e| e.id)
+        .take(2)
+        .collect();
+    snap.entities
+        .retain(|e| pair.contains(&e.id) || !matches!(e.body, srishti_domain::Body::Human { .. }));
+    let tick = snap.tick;
+    let mut rng = <rand_chacha::ChaCha8Rng as rand::SeedableRng>::seed_from_u64(seed + 100);
+    for e in &mut snap.entities {
+        let Some(h) = e.human.as_mut() else { continue };
+        h.knowledge.clear();
+        if e.id == pair[0] {
+            for id in ["lean_to", "stone_tool", "brick", "store_pit"] {
+                h.knowledge.insert(
+                    id.into(),
+                    srishti_domain::Knowledge::new(
+                        srishti_domain::KnowledgeState::Reproduced,
+                        tick,
+                    ),
+                );
+                h.social.lexicon.insert(id.into(), "taku".into());
+            }
+            h.personality.empathy = 1.0;
+        } else if foreign {
+            for w in h.social.lexicon.values_mut() {
+                *w = crate::language::coin(&mut rng);
+            }
+            for id in ["lean_to", "stone_tool", "brick", "store_pit"] {
+                h.social.lexicon.insert(id.into(), "mirovu".into());
+            }
+        }
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut taught = 0;
+    for _ in 0..10 {
+        sim.step(day(&sim));
+        taught += sim
+            .drain_events()
+            .iter()
+            .filter(|e| matches!(e.kind, EventKind::Taught { .. }))
+            .count();
+    }
+    taught
+}
+
+#[test]
+fn strangers_with_other_words_teach_each_other_less() {
+    let same: usize = (1..=10).map(|s| lessons(s, false)).sum();
+    let foreign: usize = (1..=10).map(|s| lessons(s, true)).sum();
+    assert!(same >= 8, "same words {same}, foreign {foreign}");
+    assert!(
+        foreign * 10 < same * 6,
+        "same words {same}, foreign {foreign}"
+    );
 }

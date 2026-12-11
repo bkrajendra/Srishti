@@ -1172,7 +1172,11 @@ fn socialise<'w, 's>(
                 .goal
                 .as_ref()
                 .is_some_and(|g| g.kind == GoalKind::TeachOthers);
-            let boost = (0.5 + t.social.0.reputation) * if wants { 1.5 } else { 1.0 };
+            // Teaching goes by words: the fewer they share, the less gets across (M5c).
+            let shared = crate::language::understanding(&t.social.0.lexicon, &l.social.0.lexicon);
+            let boost = (0.5 + t.social.0.reputation)
+                * if wants { 1.5 } else { 1.0 }
+                * (0.3 + 0.7 * shared);
             if let Some((recipe, faithful)) = craft::teach(
                 &t.mind,
                 teacher,
@@ -1199,6 +1203,28 @@ fn socialise<'w, 's>(
         // A spare tool goes to a companion who has none; the maker is remembered for it.
         if !give_tool(a, b, tick, log) {
             give_tool(b, a, tick, log);
+        }
+        // Words: each picks up a couple of the other's, more readily from someone trusted.
+        for first in [true, false] {
+            let (speaker, listener) = if first {
+                (&*a, &mut *b)
+            } else {
+                (&*b, &mut *a)
+            };
+            let trust = listener
+                .relations
+                .0
+                .ties
+                .get(&speaker.id.0)
+                .map_or(0.3, |t| t.trust);
+            crate::language::hear(
+                &speaker.social.0.lexicon,
+                &mut listener.social.0.lexicon,
+                2,
+                crate::language::ADULT_SLIP,
+                crate::language::ACCOMMODATE * f64::from(0.5 + trust),
+                &mut rng.0,
+            );
         }
         // News: each passes on a food place the other does not know of (M5c).
         if speech {

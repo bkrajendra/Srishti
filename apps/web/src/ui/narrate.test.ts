@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryEvent, Lore } from "../net/protocol";
-import { isNotable, knowsOf, narrate, recall, recipeName, warnedBy } from "./narrate";
+import { isNotable, knowsOf, narrate, recall, recipeName, someWords, warnedBy } from "./narrate";
 
 const who = (id: number) => ["Asha", "Devan", "Mira"][id] ?? `#${id}`;
 
@@ -175,5 +175,12 @@ describe("what people know of places (M5c)", () => {
     const lore: Lore[] = [{ topic: "danger", pos: at, seen_tick: 100, heard_from: 4, hops: 1, confidence: 0.8 }];
     expect(warnedBy(lore, 120, 60, who)).toBe("warned of a wolf by #4");
     expect(warnedBy(lore, 200, 60, who)).toBeUndefined();
+  });
+});
+
+describe("words (M5c part 2)", () => {
+  it("shows a few everyday words in a fixed order", () => {
+    expect(someWords(undefined)).toBe("no words yet");
+    expect(someWords({ water: "mika", wolf: "tesu", clay: "bodo", berries: "kalo" }, 3)).toBe("wolf: tesu, water: mika, berries: kalo");
   });
 });

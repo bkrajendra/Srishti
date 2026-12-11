@@ -110,6 +110,7 @@ pub fn perceive(
     clock: Res<Clock>,
     config: Res<Config>,
     index: Res<Index>,
+    mut rng: ResMut<SimRng>,
     mut q: Query<(
         Entity,
         &Id,
@@ -119,6 +120,7 @@ pub fn perceive(
         &mut Social,
         &mut Relations,
         &mut Life,
+        &Mind,
     )>,
 ) {
     let tick = clock.tick;
@@ -127,8 +129,10 @@ pub fn perceive(
     let order = sorted(q.iter().map(|(e, id, ..)| (e, id)));
     // Who calls out, about which predator, from where.
     let mut shouts: Vec<(EntityId, Position, EntityId, Position)> = Vec::new();
+    // Children picking up words from a parent nearby: (child, parent).
+    let mut lessons: Vec<(Entity, Entity)> = Vec::new();
     for &e in &order {
-        let Ok((_, id, pos, human, act, mut social, mut rel, mut life)) = q.get_mut(e) else {
+        let Ok((_, id, pos, human, act, mut social, mut rel, mut life, mind)) = q.get_mut(e) else {
             continue;
         };
         let (id, pos) = (id.0, pos.0);
@@ -169,6 +173,25 @@ pub fn perceive(
         }
         // Looking around: food seen is remembered, food that is gone is forgotten.
         if awake && (tick + id.0).is_multiple_of(every) {
+            // Words: something new to this person gets a name of their own making; a child
+            // near a parent picks up words from them.
+            for recipe in mind.0.keys() {
+                if !social.0.lexicon.contains_key(recipe) {
+                    let word = crate::language::coin(&mut rng.0);
+                    social.0.lexicon.insert(recipe.clone(), word);
+                }
+            }
+            let age = clock.age_years(human.birth_tick);
+            if (1.0..12.0).contains(&age) {
+                let parent = [rel.0.mother, rel.0.father]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|p| index.human(p))
+                    .find(|p| p.pos.distance(pos) <= 6.0);
+                if let Some(p) = parent {
+                    lessons.push((e, p.entity));
+                }
+            }
             let mut gone: Vec<Option<EntityId>> = Vec::new();
             social.0.lore.retain(|l| {
                 if l.topic != Topic::Food || l.pos.distance(pos) > FOOD_SIGHT {
@@ -224,11 +247,26 @@ pub fn perceive(
             }
         }
     }
+    for (child, parent) in lessons {
+        let Ok(words) = q.get(parent).map(|p| p.5.0.lexicon.clone()) else {
+            continue;
+        };
+        if let Ok(mut c) = q.get_mut(child) {
+            crate::language::hear(
+                &words,
+                &mut c.5.0.lexicon,
+                3,
+                crate::language::CHILD_SLIP,
+                0.5,
+                &mut rng.0,
+            );
+        }
+    }
     // Warnings are heard by everyone in earshot, asleep or awake, and believed as far as the
     // one calling is trusted (a warning is never ignored outright).
     for (speaker, from, wolf, at) in shouts {
         for &e in &order {
-            let Ok((_, id, pos, _, _, mut social, rel, _)) = q.get_mut(e) else {
+            let Ok((_, id, pos, _, _, mut social, rel, _, _)) = q.get_mut(e) else {
                 continue;
             };
             if id.0 == speaker || pos.0.distance(from) > SHOUT_RANGE {

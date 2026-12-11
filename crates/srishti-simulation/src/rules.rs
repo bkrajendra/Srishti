@@ -269,4 +269,4 @@ pub const HEARD_MIN_CONFIDENCE: f32 = 0.25;
 pub const STALE_TRUST: f32 = 0.03;
 pub const TRUE_TRUST: f32 = 0.01;
 /// A warning about a predator within this many tiles sends people away early.
-pub const WARNED_FLEE: f32 = 12.0;
+pub const WARNED_FLEE: f32 = 20.0;

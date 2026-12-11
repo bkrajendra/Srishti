@@ -146,6 +146,10 @@ pub struct SocialState {
     /// Places and dangers this person knows of, seen or heard (M5c).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lore: Vec<Lore>,
+    /// The words this person uses, by concept (a resource, animal, recipe or kin term). Coined,
+    /// copied from others and changed a little in the copying (M5c part 2).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub lexicon: BTreeMap<String, String>,
 }
 
 /// What a piece of lore is about (M5c).

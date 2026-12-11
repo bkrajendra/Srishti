@@ -10,6 +10,7 @@
 pub mod cognition;
 mod components;
 mod genetics;
+pub mod language;
 pub mod nav;
 pub mod recipes;
 mod rules;

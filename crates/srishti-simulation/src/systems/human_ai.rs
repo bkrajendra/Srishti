@@ -186,8 +186,26 @@ pub fn decide(
             let len = (dx * dx + dy * dy).sqrt();
             let away =
                 (len > 0.1).then(|| Position::new(pos.x + dx / len * 8.0, pos.y + dy / len * 8.0));
-            // Run directly away when possible, otherwise anywhere that is further from the wolf.
-            let goto = away
+            // Someone who has been warned runs to the nearest person within 10 tiles (a wolf
+            // only attacks someone alone); otherwise run directly away when possible, or
+            // anywhere that is further from the wolf.
+            let together = warning
+                .filter(|w| w.heard_from.is_some())
+                .and_then(|_| {
+                    index
+                        .humans_within(pos, 10.0)
+                        .filter(|h| h.id != id)
+                        .min_by(|a, b| {
+                            a.pos
+                                .distance(pos)
+                                .total_cmp(&b.pos.distance(pos))
+                                .then(a.id.cmp(&b.id))
+                        })
+                        .map(|h| h.pos)
+                })
+                .filter(|c| c.distance(pos) > 2.5);
+            let goto = together
+                .or(away)
                 .filter(|a| terrain.0.walkable(a.x, a.y) && nav.0.reachable(pos, *a))
                 .or_else(|| {
                     (0..4)

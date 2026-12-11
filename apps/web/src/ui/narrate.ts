@@ -245,3 +245,10 @@ export function warnedBy(lore: Lore[] | undefined, now: number, ttl: number, who
     .sort((a, b) => b.seen_tick - a.seen_tick)[0];
   return w ? `warned of a wolf by ${who(w.heard_from as number)}` : undefined;
 }
+
+/** A few of someone's words, for the inspector: "wolf: tesu, water: mika, berries: kalo". */
+export function someWords(lexicon: Record<string, string> | undefined, n = 4): string {
+  const order = ["wolf", "water", "berries", "fire", "mother", "stone", "deer"];
+  const words = order.filter((c) => lexicon?.[c]).slice(0, n).map((c) => `${c}: ${lexicon![c]}`);
+  return words.length ? words.join(", ") : "no words yet";
+}

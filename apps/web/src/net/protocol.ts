@@ -169,6 +169,8 @@ export interface SocialState {
   home?: EntityId;
   /** Places and dangers known, seen or heard (M5c). */
   lore?: Lore[];
+  /** Words this person uses, by concept (M5c part 2). */
+  lexicon?: Record<string, string>;
 }
 
 export type Topic = "food" | "danger";

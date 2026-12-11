@@ -23,7 +23,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** to **M5b** and **M5c part 1** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a** to **M5c** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -48,7 +48,9 @@ Milestones **M0a** to **M5b** and **M5c part 1** are done (see [docs/plan.md](do
 
 - **M5c part 1, speech.** People go by what they see and are told. They remember food places (who told them, how many tellings from the source, how much they believe it), call out wolves to everyone in earshot so others draw together or move off, and pass on far food places in conversation. News that proves false costs the teller trust. The inspector shows what each person knows of and any warning they heard.
 
-Next: M5c part 2 (an evolving vocabulary). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M5c part 2, words.** Every person names things with words of their own language. Founders share one; new crafts get new words; children learn from their parents and sometimes mishear; adults pick up each other's words. Groups that rarely talk drift apart over generations, and people who share fewer words teach each other less.
+
+Next: M5d (beliefs, rituals and norms). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 

@@ -45,6 +45,10 @@ pub fn generate(config: &WorldConfig) -> Generated {
     let founder_ids: Vec<EntityId> = (0..u64::from(config.humans))
         .map(|k| EntityId(first_human + k))
         .collect();
+    // The founders share one language (M5c), drawn from its own stream so the rest of world
+    // generation is unchanged.
+    let words =
+        crate::language::founding(&mut ChaCha8Rng::seed_from_u64(config.seed ^ 0x5752_4453));
     for i in 0..config.humans {
         let id = next_id();
         let position = random_walkable_near(&terrain, &mut rng, home, 4.0).unwrap_or(home);
@@ -66,6 +70,7 @@ pub fn generate(config: &WorldConfig) -> Generated {
         }
         let genome = genetics::founder_genome(&mut rng);
         let mut state = genetics::new_human_state(&mut rng, genome, relations, 0);
+        state.social.lexicon = words.clone();
         let min_lifespan = ((age_years + 10) * DAYS_PER_YEAR) as u32;
         state.life.lifespan_days = state.life.lifespan_days.max(min_lifespan);
         entities.push(EntityRecord {
