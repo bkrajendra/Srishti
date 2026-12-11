@@ -706,6 +706,10 @@ impl SimLoop {
                             .map(|o| o.council.clone())
                             .unwrap_or_default(),
                         heir: s.office.as_ref().and_then(|o| o.heir),
+                        rules: s.rules.clone(),
+                        schools: s.schools.iter().map(|x| x.teacher).collect(),
+                        exiled: s.exiled.len() as u32,
+                        federation: s.federation,
                         factions: s.factions.iter().map(|f| f.members.len() as u32).collect(),
                         relations: s
                             .relations

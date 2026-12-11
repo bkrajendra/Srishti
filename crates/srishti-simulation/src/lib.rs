@@ -110,6 +110,7 @@ fn build_schedule() -> Schedule {
                 settlement::stocktake,
                 governance::govern,
                 faction::daily,   // factions, fission, relations (M5f)
+                law::daily,       // rules, hearings, schools, federations (M5g)
                 speech::perceive, // sight, warnings (M5c)
                 human_ai::decide, // 5. decisions
                 animal_ai::decide,

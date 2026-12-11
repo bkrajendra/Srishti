@@ -115,6 +115,13 @@ pub fn stocktake(
         .map(|b| (b.0, b.1))
         .collect();
     let mut home_of: BTreeMap<EntityId, EntityId> = BTreeMap::new();
+    // Nobody makes a home in a place that sent them away (M5g).
+    let barred: BTreeMap<EntityId, Vec<EntityId>> = settlements
+        .0
+        .iter()
+        .filter(|s| s.active() && !s.exiled.is_empty())
+        .flat_map(|s| s.structures.iter().map(|b| (*b, s.exiled.clone())))
+        .collect();
     for (id, pos, act, mut social) in &mut people {
         let s = &mut social.0;
         let under = (act.0.kind == K::Sleep)
@@ -129,7 +136,8 @@ pub fn stocktake(
             .filter(|r| {
                 s.bound_for
                     .is_none_or(|b| r.1.distance(b) <= crate::rules::NEW_PLACE_RADIUS)
-            });
+            })
+            .filter(|r| barred.get(&r.0).is_none_or(|x| !x.contains(&id.0)));
         match under {
             Some(r) if s.home.is_none_or(|h| h == r.0) => {
                 s.home = Some(r.0);
@@ -333,6 +341,13 @@ pub fn stocktake(
             form: Default::default(),
             past_leaders: Vec::new(),
             kin_streak: 0,
+            rules: Vec::new(),
+            cases: Vec::new(),
+            convictions: Vec::new(),
+            exiled: Vec::new(),
+            lessons: Vec::new(),
+            schools: Vec::new(),
+            federation: None,
         });
     }
 

@@ -384,6 +384,43 @@ pub enum EventKind {
         form: crate::settlement::GovernanceForm,
         reason: String,
     },
+    /// The office declared a norm the settlement's rule (M5g).
+    RuleDeclared {
+        settlement: u32,
+        name: String,
+        norm: crate::social::Norm,
+        by: EntityId,
+    },
+    /// A breach was heard by the office (M5g).
+    HearingHeld {
+        settlement: u32,
+        name: String,
+        accused: EntityId,
+        judge: EntityId,
+        norm: crate::social::Norm,
+        verdict: crate::settlement::Verdict,
+        #[serde(default)]
+        returned: u32,
+    },
+    /// A teacher's regular lessons are recognised as a school, or it passes to a new
+    /// teacher (M5g).
+    SchoolFounded {
+        settlement: u32,
+        name: String,
+        teacher: EntityId,
+        pupils: u32,
+    },
+    SchoolPassed {
+        settlement: u32,
+        name: String,
+        from: EntityId,
+        to: EntityId,
+    },
+    /// Settlements that are all allies of one another form a federation (M5g).
+    FederationFormed {
+        members: Vec<u32>,
+        names: Vec<String>,
+    },
     /// One good is now taken mostly to pass on: commodity money (M5e).
     MoneyEmerged {
         good: crate::entity::ResourceKind,
@@ -446,6 +483,11 @@ impl EventKind {
             EventKind::StanceChanged { .. } => "stance_changed",
             EventKind::Fought { .. } => "fought",
             EventKind::Succeeded { .. } => "succeeded",
+            EventKind::RuleDeclared { .. } => "rule_declared",
+            EventKind::HearingHeld { .. } => "hearing_held",
+            EventKind::SchoolFounded { .. } => "school_founded",
+            EventKind::SchoolPassed { .. } => "school_passed",
+            EventKind::FederationFormed { .. } => "federation_formed",
             EventKind::GovernanceChanged { .. } => "governance_changed",
             EventKind::DroveOff { .. } => "drove_off",
             EventKind::Raided { .. } => "raided",

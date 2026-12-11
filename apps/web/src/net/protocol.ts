@@ -192,6 +192,7 @@ export interface SocialState {
 }
 
 export type Cause = "drought" | "sickness" | "death" | "predator";
+export type Verdict = "warned" | "compensation" | "exile";
 export type GovernanceForm = "none" | "chief" | "council" | "hereditary";
 export type FightCause = "quarrel" | "grudge" | "theft" | "raid";
 export type Norm = "share_with_kin" | "leave_others_stores";
@@ -508,6 +509,11 @@ export interface SettlementSummary {
   form?: GovernanceForm;
   council?: EntityId[];
   heir?: EntityId;
+  /** Declared rules, school teachers, people sent away, federation (M5g). */
+  rules?: Norm[];
+  schools?: EntityId[];
+  exiled?: number;
+  federation?: number;
 }
 
 export type Stance = "hostile" | "wary" | "neutral" | "friendly" | "allied";
@@ -610,6 +616,11 @@ export type EventKind =
   | { kind: "fought"; a: EntityId; b: EntityId; cause: FightCause; hurt?: EntityId[]; killed?: EntityId; witnesses?: EntityId[]; x: number; y: number }
   | { kind: "drove_off"; animal: EntityId; species: string; prey: EntityId; defenders: EntityId[]; wounded: boolean; x: number; y: number }
   | { kind: "raided"; from: number; target: number; from_name: string; target_name: string; raiders: EntityId[]; store: EntityId }
+  | { kind: "rule_declared"; settlement: number; name: string; norm: Norm; by: EntityId }
+  | { kind: "hearing_held"; settlement: number; name: string; accused: EntityId; judge: EntityId; norm: Norm; verdict: Verdict; returned?: number }
+  | { kind: "school_founded"; settlement: number; name: string; teacher: EntityId; pupils: number }
+  | { kind: "school_passed"; settlement: number; name: string; from: EntityId; to: EntityId }
+  | { kind: "federation_formed"; members: number[]; names: string[] }
   | { kind: "succeeded"; settlement: number; name: string; from: EntityId; to: EntityId; reason: string }
   | { kind: "governance_changed"; settlement: number; name: string; form: GovernanceForm; reason: string }
   | { kind: "war_began"; a: number; b: number; a_name: string; b_name: string; raids: number }

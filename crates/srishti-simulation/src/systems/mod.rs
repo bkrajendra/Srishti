@@ -17,6 +17,7 @@ pub mod farming;
 pub mod governance;
 pub mod human_ai;
 pub mod index;
+pub mod law;
 pub mod life;
 pub mod movement;
 pub mod needs;

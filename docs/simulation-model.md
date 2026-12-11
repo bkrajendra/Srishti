@@ -24,6 +24,7 @@ Single-threaded `bevy_ecs` schedule, chained in this order (spec section 16.4). 
 | 3 | `index::build_index` | perception | Sorted spatial index of living entities, built from the state at the start of the tick so everyone sees the same world, and a restored world sees exactly what an uninterrupted one would (moved here in M5b; it used to run after biology, which left the first tick after a restore with an empty index) |
 | 4 | `needs::update_humans`, `update_animals`, `illness`, then daily social, weather, fields, animals, stocktake and governance | biology | Needs rise per simulated day, health damage and healing, infants nurse near their mother, emotions drift, meat spoils, old age |
 | 4 (cont.) | `faction::daily` | factions, fission, relations (M5f) | At the daily stocktake, after governance: factions per settlement, stances between settlements, a faction at odds leaving to found a new place, raids by hungry places on hostile neighbours, and war and peace (part 2) |
+| 4 (cont.) | `law::daily` | rules, hearings, schools, federations (M5g) | At the stocktake, after factions: the office declares rules its people hold, hears breaches, a teacher with regular pupils becomes a school, allies form federations |
 | 4a | `belief::daily` | beliefs, gatherings, norms (M5d) | Closes gatherings that have run their time; once a day per person (staggered), beliefs form, grow or fade, mournings and rites are called, and hoarding beside hungry kin is noticed |
 | 4a' | `exchange::daily` | trade (M5e) | Once a day: saleability fades, a season's food-for-good rates close, a spot where trade keeps happening is recognised as a market, and a good taken mostly to pass on is recognised as money |
 | 4b | `speech::perceive` | sight, warnings and words (M5c) | Each person notes berry patches in sight (every 30 min, staggered), forgets ones seen bare, coins words for new things, children pick up words from a parent nearby, and anyone calls out a wolf in sight to everyone within 25 tiles |
@@ -224,6 +225,19 @@ Code in `systems/governance.rs` (`choose_form`, `heir`); recorded on the settlem
 - **Recorded**: `GovernanceChanged` whenever an election brings a different form; every holder of the office is kept in order in `past_leaders`. Visible in `GET /v1/world/settlements` and the roster.
 
 Tests: `split_votes_make_a_council_and_kin_chosen_twice_make_a_family_office`, `when_a_leader_dies_the_heir_they_named_takes_over` (a family office survives its holder's death).
+
+## Law, schools and federations (M5g part 2)
+
+Code in `systems/law.rs`; cases are recorded where breaches happen (`act` for theft, `belief` for hoarding); constants in `rules.rs`.
+
+- **Rules**: a settlement's office declares a norm one of its rules when its adult residents hold it at 0.25 or more on average (`RuleDeclared`, `settlement.rules`).
+- **Cases**: a theft someone of the household saw is a case for the settlement the robbed home is in; hoarding beside hungry kin that someone noticed is a case for the hoarder's own settlement. With nobody in office, cases are forgotten after 30 days.
+- **Hearings**: at the stocktake the leader hears every waiting case (not their own). Breaking a norm that is not yet a rule there is a warning. Breaking a rule is a conviction: a third conviction there is exile (they lose their home and can never again make one under that settlement's roofs); before that, a thief gives back what they took, as far as the food they carry goes, to the home they took it from; any other breach is a warning. `HearingHeld` records the accused, the judge, the norm, the verdict and what was returned. Compulsion therefore needs both a rule the people hold and an office they keep trusting.
+- **Schools**: lessons given by residents are kept for 90 days. A resident who has taught 3 different pupils in 6 lessons in that time is recognised as a school (`SchoolFounded`); a school's teacher teaches half as well again. When the teacher dies or has lived elsewhere for 30 days, the adult resident who knows most carries the school on (`SchoolPassed`; every teacher is kept in `masters`); with nobody, it closes. This is the institution that outlives its founder.
+- **Federations**: settlements that are all allies of one another, both ways, form a federation recorded on each member as the lowest member id (`FederationFormed` when a group forms or grows).
+- **Not yet**: public works organised from the commons (a leader calling a shared granary, palisade or well) are left for later; the existing leader priorities and palisade rule cover part of it.
+
+Tests: `an_office_declares_a_rule_its_people_hold_and_hears_breaches_of_it` (a first theft is paid back, a third conviction exiles, and the exile does not move back in), `regular_lessons_make_a_school_that_outlives_its_teacher`, `a_school_teaches_more_than_the_same_teacher_without_one` (12 lessons against 8 over 60 days on four seeds), `settlements_that_are_all_allies_form_a_federation`.
 
 ## Deliberation (M3b)
 

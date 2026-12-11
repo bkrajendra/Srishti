@@ -113,6 +113,7 @@ pub fn daily(
     weather: Res<Weather>,
     mut rng: ResMut<SimRng>,
     mut log: ResMut<EventLog>,
+    mut settlements: ResMut<Settlements>,
     mut people: Query<Row, Without<Dead>>,
 ) {
     let tick = clock.tick;
@@ -357,6 +358,20 @@ pub fn daily(
         }
     }
     for (who, seen_by) in noticed {
+        // A case for their settlement's office to hear (M5g).
+        if let Some(s) = settlements
+            .0
+            .iter_mut()
+            .find(|s| s.active() && s.residents.contains(&who))
+        {
+            s.cases.push(srishti_domain::Case {
+                accused: who,
+                norm: Norm::ShareWithKin,
+                tick,
+                home: None,
+                amount: 0,
+            });
+        }
         log.record(
             tick,
             EventKind::NormBroken {

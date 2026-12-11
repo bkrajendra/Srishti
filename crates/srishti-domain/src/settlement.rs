@@ -59,6 +59,67 @@ pub struct Settlement {
     /// Elections in a row won by kin of the leader before.
     #[serde(default)]
     pub kin_streak: u32,
+    /// Norms its office has declared its rules (M5g).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<crate::social::Norm>,
+    /// Breaches seen and waiting for a hearing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cases: Vec<Case>,
+    /// Hearings each person has lost here, and those sent away for good.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub convictions: Vec<(EntityId, u32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exiled: Vec<EntityId>,
+    /// Lessons given by its residents lately: (teacher, pupil, tick).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lessons: Vec<(EntityId, EntityId, u64)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub schools: Vec<School>,
+    /// The federation it belongs to: the lowest id among its members (M5g).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub federation: Option<u32>,
+}
+
+/// A breach of a norm, seen by others, waiting to be heard (M5g).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Case {
+    pub accused: EntityId,
+    pub norm: crate::social::Norm,
+    pub tick: u64,
+    /// The home that was robbed, and how much was taken, for a theft.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<EntityId>,
+    #[serde(default)]
+    pub amount: u32,
+}
+
+/// What a hearing decided (M5g).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    /// Not their rule yet, or a first breach of a minor one: a warning.
+    Warned,
+    /// They give back what they took, as far as they can.
+    Compensation,
+    /// They may no longer live there.
+    Exile,
+}
+
+/// A teacher with regular pupils, known as a school (M5g). It outlives its founder: when the
+/// teacher dies or leaves, their ablest pupil living there carries it on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct School {
+    pub teacher: EntityId,
+    pub founded_tick: u64,
+    pub founder: EntityId,
+    /// Everyone who has taught there, in order.
+    pub masters: Vec<EntityId>,
+    /// Lessons given there since it was recognised.
+    #[serde(default)]
+    pub lessons: u32,
+    /// Days in a row the teacher has not lived there.
+    #[serde(default)]
+    pub away_days: u16,
 }
 
 /// Residents bound by mutual trust (M5f): a connected group in which each tie is trusted both

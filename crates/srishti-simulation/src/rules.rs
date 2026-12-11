@@ -453,3 +453,17 @@ pub const PALISADE_IDEA_CHANCE: f64 = 0.3;
 pub const PALISADE_BAND: usize = 6;
 pub const PALISADE_WOLF_RANGE: f32 = 40.0;
 pub const PALISADE_SPACING: f32 = 30.0;
+
+// Law, schools and federations (M5g part 2).
+/// The office declares a norm a rule when residents hold it this firmly on average.
+pub const RULE_SUPPORT: f32 = 0.25;
+/// A third conviction for breaking a rule sends someone away for good.
+pub const EXILE_AFTER: u32 = 3;
+/// A teacher with this many different pupils in SCHOOL_DAYS is recognised as a school,
+/// which makes their teaching this much more effective.
+pub const SCHOOL_PUPILS: usize = 3;
+pub const SCHOOL_LESSONS: usize = 6;
+pub const SCHOOL_DAYS: u64 = 90;
+pub const SCHOOL_BOOST: f32 = 1.5;
+/// A school passes on when its teacher dies or has lived elsewhere this many days.
+pub const SCHOOL_AWAY_DAYS: u16 = 30;

@@ -250,4 +250,12 @@ describe("words (M5c part 2)", () => {
     const form: HistoryEvent = { seq: 2, tick: 2, kind: "governance_changed", settlement: 1, name: "Kanpur", form: "council", reason: "no one carried the vote" };
     expect(narrate(form, who)).toBe("Kanpur is led by a council: no one carried the vote");
   });
+
+  it("tells of rules, hearings, schools and federations (M5g)", () => {
+    const h: HistoryEvent = { seq: 1, tick: 1, kind: "hearing_held", settlement: 1, name: "Kanpur", accused: 1, judge: 0, norm: "leave_others_stores", verdict: "compensation", returned: 3 };
+    expect(narrate(h, who)).toContain("Asha heard how Devan went against");
+    expect(narrate(h, who)).toContain("give back 3 food");
+    const f: HistoryEvent = { seq: 2, tick: 2, kind: "federation_formed", members: [1, 2], names: ["Kanpur", "Talgaon"] };
+    expect(narrate(f, who)).toBe("Kanpur, Talgaon are now a federation of allies");
+  });
 });

@@ -74,6 +74,17 @@ fn main() {
                 EventKind::DroveOff { .. } => drove += 1,
                 EventKind::Raided { .. } => raids += 1,
                 EventKind::Succeeded { name, .. } => made.push(format!("{name}: heir took over")),
+                EventKind::RuleDeclared { name, norm, .. } => {
+                    made.push(format!("{name} rule {norm:?}"))
+                }
+                EventKind::HearingHeld { name, verdict, .. } => {
+                    made.push(format!("{name} hearing {verdict:?}"))
+                }
+                EventKind::SchoolFounded { name, .. } => made.push(format!("{name} school")),
+                EventKind::SchoolPassed { name, .. } => made.push(format!("{name} school passed")),
+                EventKind::FederationFormed { names, .. } => {
+                    made.push(format!("federation {}", names.join("+")))
+                }
                 EventKind::GovernanceChanged { name, form, .. } => {
                     made.push(format!("{name} form {form:?}"))
                 }

@@ -221,6 +221,16 @@ pub struct SettlementSummary {
     pub council: Vec<srishti_domain::EntityId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heir: Option<srishti_domain::EntityId>,
+    /// Its declared rules, its schools' teachers, those it sent away and its federation
+    /// (M5g).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<srishti_domain::Norm>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub schools: Vec<srishti_domain::EntityId>,
+    #[serde(default)]
+    pub exiled: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub federation: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

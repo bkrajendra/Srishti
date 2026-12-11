@@ -23,7 +23,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** to **M5f** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a** to **M5g** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -60,7 +60,9 @@ Milestones **M0a** to **M5f** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M5g part 1, forms of government and succession.** A clear vote makes a chief; a split vote makes a council; every leader names an heir who takes over if they die; and a place that keeps choosing the last leader's family ends up with a ruling family for life, which still falls if people stop trusting it. Each change of form and each succession is recorded.
 
-Next: M5g part 2 (customary law and hearings, public works, schools, federations). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M5g part 2, law, schools and federations.** A leader declares as rules the norms the people hold; seen breaches go to a hearing that warns, makes a thief pay back, or after a third conviction sends them away for good. A teacher with regular pupils becomes a school that teaches better and carries on after the teacher dies. Settlements that are all allies form a federation.
+
+Next: M5h (deeper research and later techniques). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 

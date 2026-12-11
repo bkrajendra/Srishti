@@ -101,6 +101,14 @@ pub fn humans(
     let mut grudges: Vec<(EntityId, EntityId)> = Vec::new();
     // (one, other, why): fights, settled after everyone has acted (M5f).
     let mut fights: Vec<(EntityId, EntityId, srishti_domain::FightCause)> = Vec::new();
+    // Lessons given, and who keeps a school (M5g).
+    let mut taught: Vec<(EntityId, EntityId)> = Vec::new();
+    let schools: BTreeSet<EntityId> = settlements
+        .0
+        .iter()
+        .filter(|s| s.active())
+        .flat_map(|s| s.schools.iter().map(|x| x.teacher))
+        .collect();
     // Settled people who saw a wolf go for someone last tick may think of a palisade.
     let alarms = std::mem::take(&mut attacks.0);
     // (subject, recognised by, role): someone saw or benefited from the subject's work.
@@ -420,6 +428,7 @@ pub fn humans(
                             &mut log,
                             config.0.speech,
                             &mut fights,
+                            (&schools, &mut taught),
                         ) {
                             let traded =
                                 trade(&mut a, &mut b, tick, &clock, book, &mut economy.0, &mut log);
@@ -709,6 +718,21 @@ pub fn humans(
                             .collect();
                         for w in &noticed_by {
                             grudges.push((*w, me.id.0));
+                        }
+                        // A seen theft is a case for the robbed home's settlement (M5g).
+                        if !noticed_by.is_empty()
+                            && let Some(s) = settlements
+                                .0
+                                .iter_mut()
+                                .find(|s| s.active() && s.structures.contains(&home_id))
+                        {
+                            s.cases.push(srishti_domain::Case {
+                                accused: me.id.0,
+                                norm: srishti_domain::Norm::LeaveOthersStores,
+                                tick,
+                                home: Some(home_id),
+                                amount: took,
+                            });
                         }
                         log.record(
                             tick,
@@ -1264,6 +1288,19 @@ pub fn humans(
             },
         );
     }
+    // Lessons count towards a school where the teacher lives (M5g).
+    for (teacher, pupil) in taught {
+        if let Some(s) = settlements
+            .0
+            .iter_mut()
+            .find(|s| s.active() && s.residents.contains(&teacher))
+        {
+            s.lessons.push((teacher, pupil, tick));
+            if let Some(x) = s.schools.iter_mut().find(|x| x.teacher == teacher) {
+                x.lessons += 1;
+            }
+        }
+    }
     settle_fights(
         fights,
         &clock,
@@ -1488,6 +1525,7 @@ fn feed(giver: &mut PersonItem, child: &mut PersonItem, tick: u64, log: &mut Eve
 
 /// Time together: a quarrel, or teaching, words, news and beliefs. Returns true when it
 /// went well.
+#[allow(clippy::too_many_arguments)]
 fn socialise<'w, 's>(
     a: &mut PersonItem<'w, 's>,
     b: &mut PersonItem<'w, 's>,
@@ -1496,6 +1534,7 @@ fn socialise<'w, 's>(
     log: &mut EventLog,
     speech: bool,
     fights: &mut Vec<(EntityId, EntityId, srishti_domain::FightCause)>,
+    (schools, taught): (&BTreeSet<EntityId>, &mut Vec<(EntityId, EntityId)>),
 ) -> bool {
     let (pa, pb) = (a.personality.0, b.personality.0);
     let tension =
@@ -1550,7 +1589,14 @@ fn socialise<'w, 's>(
                 .is_some_and(|g| g.kind == GoalKind::TeachOthers);
             // Teaching goes by words: the fewer they share, the less gets across (M5c).
             let shared = crate::language::understanding(&t.social.0.lexicon, &l.social.0.lexicon);
+            // A teacher who keeps a school teaches better (M5g).
+            let school = if schools.contains(&teacher) {
+                SCHOOL_BOOST
+            } else {
+                1.0
+            };
             let boost = (0.5 + t.social.0.reputation)
+                * school
                 * if wants { 1.5 } else { 1.0 }
                 * (0.3 + 0.7 * shared);
             if let Some((recipe, faithful)) = craft::teach(
@@ -1563,6 +1609,7 @@ fn socialise<'w, 's>(
                 tick,
                 &mut rng.0,
             ) {
+                taught.push((teacher, learner));
                 log.record(
                     tick,
                     EventKind::Taught {

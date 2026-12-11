@@ -683,6 +683,13 @@ fn votes_follow_trust_and_ties_go_to_reputation() {
         form: Default::default(),
         past_leaders: Vec::new(),
         kin_streak: 0,
+        rules: Vec::new(),
+        cases: Vec::new(),
+        convictions: Vec::new(),
+        exiled: Vec::new(),
+        lessons: Vec::new(),
+        schools: Vec::new(),
+        federation: None,
     };
     // 1 and 2 stand; 3, 4 and 5 trust 2 far more than 1.
     let mut people = BTreeMap::new();
@@ -2862,4 +2869,259 @@ fn when_a_leader_dies_the_heir_they_named_takes_over() {
     assert_eq!(o.leader, heir);
     assert!(o.hereditary, "a family office stays in the family");
     assert_eq!(s.past_leaders.last(), Some(&heir));
+}
+
+/// A settlement with an office held by its first adult, ready for law (M5g).
+fn governed(seed: u64) -> (WorldSnapshot, u32, Vec<EntityId>) {
+    let (mut sim, place, adults) = settled(seed).expect("a settlement within 400 days");
+    let mut snap = sim.snapshot().unwrap();
+    let tick = snap.tick;
+    let s = snap.settlements.iter_mut().find(|s| s.id == place).unwrap();
+    s.office = Some(srishti_domain::Office {
+        leader: adults[0],
+        since_tick: tick,
+        term_ends_tick: tick + 3650 * 96,
+        acceptance: 0.8,
+        low_days: 0,
+        away_days: 0,
+        priority: None,
+        priority_tick: None,
+        council: Vec::new(),
+        heir: None,
+        hereditary: false,
+    });
+    set_trust(&mut snap, &adults, &[adults[0]], 0.8, 0.8);
+    (snap, place, adults)
+}
+
+#[test]
+fn an_office_declares_a_rule_its_people_hold_and_hears_breaches_of_it() {
+    let (mut snap, place, adults) = governed(3);
+    for e in &mut snap.entities {
+        if let Some(h) = e.human.as_mut()
+            && adults.contains(&e.id)
+        {
+            h.social
+                .norms
+                .insert(srishti_domain::Norm::LeaveOthersStores, 0.6);
+        }
+    }
+    let (first, repeat) = (adults[1], adults[2]);
+    let tick = snap.tick;
+    let s = snap.settlements.iter_mut().find(|s| s.id == place).unwrap();
+    let home = s.structures[0];
+    for who in [first, repeat] {
+        s.cases.push(srishti_domain::Case {
+            accused: who,
+            norm: srishti_domain::Norm::LeaveOthersStores,
+            tick,
+            home: Some(home),
+            amount: 3,
+        });
+    }
+    // The repeat offender has lost two hearings here already.
+    s.convictions.push((repeat, 2));
+    for e in &mut snap.entities {
+        if e.id == first {
+            let h = e.human.as_mut().unwrap();
+            h.inventory = Default::default();
+            h.inventory.add(ResourceKind::Berries, 3, 40);
+        }
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut declared = false;
+    let mut verdicts = BTreeMap::new();
+    for _ in 0..2 {
+        sim.step(day(&sim));
+        for e in sim.drain_events() {
+            match e.kind {
+                EventKind::RuleDeclared { norm, by, .. } => {
+                    assert_eq!(norm, srishti_domain::Norm::LeaveOthersStores);
+                    assert_eq!(by, adults[0]);
+                    declared = true;
+                }
+                EventKind::HearingHeld {
+                    accused,
+                    verdict,
+                    judge,
+                    ..
+                } => {
+                    assert_eq!(judge, adults[0]);
+                    verdicts.insert(accused, verdict);
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(declared, "no rule declared");
+    assert_eq!(
+        verdicts.get(&first),
+        Some(&srishti_domain::Verdict::Compensation)
+    );
+    assert_eq!(verdicts.get(&repeat), Some(&srishti_domain::Verdict::Exile));
+    let s = sim.settlements().iter().find(|s| s.id == place).unwrap();
+    assert!(s.exiled.contains(&repeat));
+    assert!(!s.residents.contains(&repeat));
+    // A week on, the exile has not made a home there again.
+    for _ in 0..7 {
+        sim.step(day(&sim));
+    }
+    let s = sim
+        .settlements()
+        .iter()
+        .find(|s| s.id == place)
+        .unwrap()
+        .clone();
+    if let Some(h) = sim.entity(repeat).and_then(|e| e.human) {
+        assert!(h.social.home.is_none_or(|x| !s.structures.contains(&x)));
+    }
+}
+
+/// Lessons a teacher gives in `days`, with or without a school recorded for them.
+fn lessons_given(seed: u64, school: bool, days: u64) -> usize {
+    let (mut snap, place, adults) = governed(seed);
+    let teacher = adults[1];
+    let tick = snap.tick;
+    for e in &mut snap.entities {
+        if e.id == teacher {
+            let h = e.human.as_mut().unwrap();
+            for r in ["stone_tool", "brick", "lean_to", "cord", "store_pit"] {
+                h.knowledge.insert(
+                    r.into(),
+                    srishti_domain::Knowledge::new(
+                        srishti_domain::KnowledgeState::Reproduced,
+                        tick,
+                    ),
+                );
+            }
+        }
+    }
+    if school {
+        let s = snap.settlements.iter_mut().find(|s| s.id == place).unwrap();
+        s.schools.push(srishti_domain::School {
+            teacher,
+            founded_tick: tick,
+            founder: teacher,
+            masters: vec![teacher],
+            lessons: 0,
+            away_days: 0,
+        });
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut n = 0;
+    for _ in 0..days {
+        sim.step(day(&sim));
+        n += sim
+            .drain_events()
+            .iter()
+            .filter(|e| matches!(e.kind, EventKind::Taught { teacher: t, .. } if t == teacher))
+            .count();
+    }
+    n
+}
+
+#[test]
+fn a_school_teaches_more_than_the_same_teacher_without_one() {
+    let (mut with, mut without) = (0, 0);
+    for seed in [3, 7, 11, 42] {
+        with += lessons_given(seed, true, 60);
+        without += lessons_given(seed, false, 60);
+    }
+    assert!(
+        with as f32 > without as f32 * 1.1,
+        "lessons with a school {with}, without {without}"
+    );
+}
+
+#[test]
+fn regular_lessons_make_a_school_that_outlives_its_teacher() {
+    let (mut snap, place, adults) = governed(3);
+    let teacher = adults[1];
+    let tick = snap.tick;
+    let s = snap.settlements.iter_mut().find(|s| s.id == place).unwrap();
+    for (i, p) in adults[2..5].iter().enumerate() {
+        for k in 0..2 {
+            s.lessons
+                .push((teacher, *p, tick - (i as u64 * 2 + k) * 96));
+        }
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.step(day(&sim));
+    let founded = sim.drain_events().into_iter().any(|e| {
+        matches!(e.kind, EventKind::SchoolFounded { teacher: t, pupils: 3, .. } if t == teacher)
+    });
+    assert!(founded, "no school recognised");
+    // The teacher dies; the school carries on under someone else.
+    let mut snap = sim.snapshot().unwrap();
+    snap.entities.retain(|e| e.id != teacher);
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.drain_events();
+    sim.step(day(&sim));
+    let passed = sim.drain_events().into_iter().find_map(|e| match e.kind {
+        EventKind::SchoolPassed { from, to, .. } => Some((from, to)),
+        _ => None,
+    });
+    let (from, to) = passed.expect("the school passed on");
+    assert_eq!(from, teacher);
+    let s = sim.settlements().iter().find(|s| s.id == place).unwrap();
+    let school = s.schools.iter().find(|x| x.founder == teacher).unwrap();
+    assert_eq!(school.teacher, to);
+    assert_eq!(school.masters, vec![teacher, to]);
+}
+
+#[test]
+fn settlements_that_are_all_allies_form_a_federation() {
+    let (snap, place, _) = governed(3);
+    let base = snap
+        .settlements
+        .iter()
+        .find(|s| s.id == place)
+        .unwrap()
+        .clone();
+    let rel = |other: u32, stance| srishti_domain::Relation {
+        other,
+        trust: 0.9,
+        trades: 50,
+        marriages: 2,
+        stance,
+        raids: 0,
+        raid_ticks: Vec::new(),
+        loot: 0,
+        at_war: false,
+    };
+    use srishti_domain::Stance::{Allied, Neutral};
+    let mut places: Vec<srishti_domain::Settlement> = (1..=4)
+        .map(|id| {
+            let mut s = base.clone();
+            s.id = id;
+            s.name = format!("P{id}");
+            s.federation = None;
+            s
+        })
+        .collect();
+    // 1, 2 and 3 are all allies; 4 is allied only with 1.
+    let stance = |a: u32, b: u32| match (a.min(b), a.max(b)) {
+        (1, 2) | (1, 3) | (2, 3) | (1, 4) => Allied,
+        _ => Neutral,
+    };
+    for s in &mut places {
+        let me = s.id;
+        s.relations = (1..=4)
+            .filter(|o| *o != me)
+            .map(|o| rel(o, stance(me, o)))
+            .collect();
+    }
+    let mut log = crate::components::EventLog::default();
+    crate::systems::law::federations(&mut places, &mut log, 1);
+    let fed: Vec<Option<u32>> = places.iter().map(|s| s.federation).collect();
+    assert_eq!(fed, vec![Some(1), Some(1), Some(1), None]);
+    let formed: Vec<_> = log
+        .pending
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::FederationFormed { members, .. } => Some(members.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(formed, vec![vec![1, 2, 3]]);
 }

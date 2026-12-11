@@ -110,6 +110,10 @@ function governance(s: SettlementSummary, ticksPerDay: number): string {
 function standing(s: SettlementSummary, all: SettlementSummary[]): string {
   const parts: string[] = [];
   if ((s.factions?.length ?? 0) > 1) parts.push(`${s.factions!.length} factions`);
+  if (s.rules?.length) parts.push(`${s.rules.length} rule${s.rules.length === 1 ? "" : "s"}`);
+  if (s.schools?.length) parts.push(`${s.schools.length} school${s.schools.length === 1 ? "" : "s"}`);
+  if (s.exiled) parts.push(`${s.exiled} sent away`);
+  if (s.federation !== undefined) parts.push(`in a federation`);
   for (const r of s.relations ?? []) {
     if (r.stance === "neutral") continue;
     const other = all.find((o) => o.id === r.other)?.name ?? "another place";

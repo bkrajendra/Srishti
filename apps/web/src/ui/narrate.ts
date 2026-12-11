@@ -264,6 +264,22 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return `${e.defenders.map(who).join(" and ")} drove off a ${e.species} going for ${who(e.prey)}${e.wounded ? ", wounding it" : ""}`;
     case "raided":
       return `${e.raiders.length} from ${e.from_name} set out to take food from ${e.target_name}`;
+    case "rule_declared":
+      return `${who(e.by)} declared "${NORM_NAMES[e.norm]}" a rule of ${e.name}`;
+    case "hearing_held": {
+      const what = e.verdict === "exile"
+        ? "and sent them away from the place"
+        : e.verdict === "compensation"
+          ? `and had them give back ${e.returned ?? 0} food`
+          : "and let them off with a warning";
+      return `${who(e.judge)} heard how ${who(e.accused)} went against "${NORM_NAMES[e.norm]}", ${what}`;
+    }
+    case "school_founded":
+      return `${who(e.teacher)} teaches ${e.pupils} pupils so regularly in ${e.name} that it is known as a school`;
+    case "school_passed":
+      return `${who(e.to)} took over the school in ${e.name} from ${who(e.from)}`;
+    case "federation_formed":
+      return `${e.names.join(", ")} are now a federation of allies`;
     case "succeeded":
       return `${who(e.to)} took over from ${who(e.from)} in ${e.name}: ${e.reason}`;
     case "governance_changed":
