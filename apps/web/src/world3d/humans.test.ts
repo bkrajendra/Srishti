@@ -55,7 +55,7 @@ describe("chooseClip", () => {
   it("maps every standing activity to a baked clip", () => {
     const kinds: ActivityKind[] = [
       "idle", "wander", "drink", "forage", "eat", "sleep", "flee", "socialise", "hunt", "feed", "court",
-      "follow", "graze", "gather", "craft", "build", "store", "fetch", "tend", "harvest", "tame",
+      "follow", "graze", "gather", "craft", "build", "store", "fetch", "tend", "harvest", "tame", "salvage",
     ];
     for (const k of kinds) expect(BAKED_CLIPS).toContain(chooseClip(look(k)).clip);
     expect(chooseClip(look("sleep")).clip).toBe("sleeping");

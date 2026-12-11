@@ -24,16 +24,10 @@ import type { ActivityKind, EntityId, EntityRecord, MoverDto, ServerMessage, Ter
 import { HUMAN_COLOUR, RESOURCE_COLOURS, SELECTION_COLOUR, SETTLEMENT_COLOUR, SPECIES_COLOURS, STRUCTURE_COLOURS } from "./palette";
 import { FrameClock, MAX_SLIDE_TILES } from "./interp";
 import { HeightField, tileColour } from "./terrain";
-import {
-  ageScale,
-  chooseClip,
-  HUMAN_SCALE,
-  loadHumanModel,
-  vatLocal,
-  vatOffsetFor,
-  type ClipName,
-  type HumanModel,
-} from "./humans";
+import { ageScale, chooseClip, HUMAN_SCALE, loadHumanModel, type ClipName } from "./humans";
+import { animalAgeScale, ANIMALS, chooseAnimalClip, loadAnimalModel, type AnimalClip } from "./animals";
+import { vatLocal, vatOffsetFor, type ClipChoice, type VatModel } from "./vat";
+import type { Species } from "../net/protocol";
 
 type Rgb = [number, number, number];
 
@@ -87,12 +81,14 @@ class InstanceGroup {
   }
 }
 
-/** Animation state of one person drawn with the human model. */
-interface HumanAnim {
+/** Animation state of one person or animal drawn with a rigged model. */
+interface FigureAnim {
+  /** Group key of the figure kind: "human" or a species. */
+  key: string;
   activity?: ActivityKind;
   injured: boolean;
   tired: boolean;
-  clip: ClipName | null;
+  clip: string | null;
   rate: number;
   offset: number;
   /** True while the chosen clip is a locomotion clip. */
@@ -101,7 +97,17 @@ interface HumanAnim {
   speed: number;
 }
 
-/** Instance attributes of the human model: VAT settings and a colour multiplier. */
+/** A kind of figure drawn from a baked model: people, or one animal species. */
+interface FigureKind {
+  model: VatModel;
+  /** World units per model metre for a full-grown figure. */
+  unitsPerMetre: number;
+  choose: (anim: FigureAnim, speedMetres: number, id: number) => ClipChoice;
+}
+
+const LOCOMOTION = new Set(["walk", "run", "walk_carry", "injured"]);
+
+/** Instance attributes of rigged models: VAT settings and a colour multiplier. */
 const VAT_ATTR = "bakedVertexAnimationSettingsInstanced";
 
 interface MoverState {
@@ -111,7 +117,7 @@ interface MoverState {
   to: Vector3;
   yaw: number;
   scale: number;
-  human?: HumanAnim;
+  anim?: FigureAnim;
 }
 
 interface ResourceState {
@@ -150,8 +156,8 @@ export class WorldScene {
   private daylight = 1;
   private targetDaylight = 1;
   private readonly tmp = new Matrix();
-  /** The rigged human model once loaded; humans are capsules until then or if it fails. */
-  private humanModel: HumanModel | null = null;
+  /** Rigged models by group key, once loaded; until then (or if one fails) the simple shape stays. */
+  private readonly figures = new Map<string, FigureKind>();
   private lastEntities: EntityRecord[] = [];
   private worldTick = 0;
   private ticksPerDay = 1440;
@@ -189,8 +195,27 @@ export class WorldScene {
 
     this.createGroups();
     loadHumanModel(this.scene)
-      .then((model) => this.useHumanModel(model))
+      .then((model) =>
+        this.useFigure("human", {
+          model: model as VatModel,
+          unitsPerMetre: HUMAN_SCALE,
+          choose: (h, speed, id) =>
+            chooseClip({ activity: h.activity, speed, injured: h.injured, tired: h.tired, id, current: h.clip as ClipName | null }),
+        }),
+      )
       .catch((err: unknown) => console.warn("[srishti] human model unavailable, keeping simple figures:", err));
+    for (const species of Object.keys(ANIMALS) as Species[]) {
+      const spec = ANIMALS[species];
+      loadAnimalModel(this.scene, species)
+        .then((model) =>
+          this.useFigure(species, {
+            model: model as VatModel,
+            unitsPerMetre: spec.unitsPerMetre,
+            choose: (h, speed) => chooseAnimalClip(spec, { activity: h.activity, speed, current: h.clip as AnimalClip | null }),
+          }),
+        )
+        .catch((err: unknown) => console.warn(`[srishti] ${species} model unavailable, keeping simple figures:`, err));
+    }
 
     this.scene.onPointerObservable.add((info) => {
       if (info.type !== PointerEventTypes.POINTERTAP) return;
@@ -296,13 +321,13 @@ export class WorldScene {
     add("site", site, STRUCTURE_COLOURS.site!);
   }
 
-  /** Swap the capsule for the rigged model and redraw the people already shown. */
-  private useHumanModel(model: HumanModel): void {
+  /** Swap a simple shape for its rigged model and redraw the figures already shown. */
+  private useFigure(key: string, kind: FigureKind): void {
     if (this.scene.isDisposed) return;
-    this.humanModel = model;
-    const old = this.groups.get("human");
-    const group = new InstanceGroup(model.mesh, { [VAT_ATTR]: 4, color: 4 });
-    this.groups.set("human", group);
+    this.figures.set(key, kind);
+    const old = this.groups.get(key);
+    const group = new InstanceGroup(kind.model.mesh, { [VAT_ATTR]: 4, color: 4 });
+    this.groups.set(key, group);
     old?.mesh.dispose(false, true);
     if (this.lastEntities.length) {
       this.populate(this.lastEntities);
@@ -315,23 +340,17 @@ export class WorldScene {
     return 1000 + ((performance.now() / 1000) % 3600);
   }
 
-  /** Pick and apply a clip for one person; keeps the pose when only the speed changes. */
-  private animateHuman(s: MoverState, speedUnits: number): void {
-    const h = s.human;
-    const model = this.humanModel;
-    if (!h || !model) return;
+  /** Pick and apply a clip for one figure; keeps the pose when only the speed changes. */
+  private animateFigure(s: MoverState, speedUnits: number): void {
+    const h = s.anim;
+    const kind = h ? this.figures.get(h.key) : undefined;
+    if (!h || !kind) return;
+    const model = kind.model;
     const id = s.group.ids[s.slot]!;
-    const choice = chooseClip({
-      activity: h.activity,
-      speed: speedUnits / (HUMAN_SCALE * s.scale),
-      injured: h.injured,
-      tired: h.tired,
-      id,
-      current: h.clip,
-    });
+    const choice = kind.choose(h, speedUnits / (kind.unitsPerMetre * s.scale), id);
     const rate = Math.round(choice.rate * 10) / 10;
     if (choice.clip === h.clip && Math.abs(rate - h.rate) < 0.15) return;
-    const range = model.clips[choice.clip];
+    const range = model.clips[choice.clip]!;
     const t = this.vatTime();
     const fps = model.fps * rate;
     let offset: number;
@@ -345,7 +364,7 @@ export class WorldScene {
     h.clip = choice.clip;
     h.rate = rate;
     h.offset = offset;
-    h.moving = choice.clip === "walk" || choice.clip === "run" || choice.clip === "walk_carry" || choice.clip === "injured";
+    h.moving = LOCOMOTION.has(choice.clip);
     s.group.setAttr(VAT_ATTR, s.slot, [range.start, range.end, offset, fps]);
   }
 
@@ -375,7 +394,7 @@ export class WorldScene {
       const reached = this.clock.frame(this.lastFrameAt);
       this.worldTick = msg.tick;
       for (const m of msg.movers) this.moveTo(m, reached);
-      if (this.humanModel) this.groups.get("human")?.flush();
+      for (const key of this.figures.keys()) this.groups.get(key)?.flush();
     }
     if (msg.resources) {
       for (const [id, q] of msg.resources) {
@@ -466,7 +485,7 @@ export class WorldScene {
   /** Test and diagnostics hook: the clip each person drawn with the human model is playing. */
   humanClips(): Record<number, string> {
     const out: Record<number, string> = {};
-    for (const [id, s] of this.movers) if (s.human?.clip) out[id] = s.human.clip;
+    for (const [id, s] of this.movers) if (s.anim?.clip) out[id] = s.anim.clip;
     return out;
   }
 
@@ -589,24 +608,26 @@ export class WorldScene {
           const target = e.locomotion?.target;
           const to = target ? this.ground(target.x, target.y) : pos;
           const mover: MoverState = { group, slot, from: pos, to: pos.clone(), yaw: Math.atan2(to.x - pos.x, to.z - pos.z), scale: 1 };
-          if (e.body.type === "human" && this.humanModel && group.mesh === this.humanModel.mesh) {
+          const kind = this.figures.get(key);
+          if (kind && group.mesh === kind.model.mesh && (e.body.type === "human" || e.body.type === "animal")) {
             const years = Math.max(0, (this.worldTick - e.body.birth_tick) / this.ticksPerDay / 365);
-            const strength = e.human?.genome.strength ?? 0.5;
-            // Stronger people are a little larger; age scales children down.
-            mover.scale = ageScale(years) * (0.94 + 0.12 * strength);
-            mover.human = {
-              activity: e.human?.activity.kind,
-              injured: (e.human?.vitals.health ?? 1) < 0.4,
-              tired: (e.human?.needs.fatigue ?? 0) > 0.8,
-              clip: null,
-              rate: 1,
-              offset: 0,
-              moving: false,
-              speed: 0,
-            };
-            group.setAttr("color", slot, humanTint(e.id));
+            const anim: FigureAnim = { key, injured: false, tired: false, clip: null, rate: 1, offset: 0, moving: false, speed: 0 };
+            if (e.body.type === "human") {
+              const strength = e.human?.genome.strength ?? 0.5;
+              // Stronger people are a little larger; age scales children down.
+              mover.scale = ageScale(years) * (0.94 + 0.12 * strength);
+              anim.activity = e.human?.activity.kind;
+              anim.injured = (e.human?.vitals.health ?? 1) < 0.4;
+              anim.tired = (e.human?.needs.fatigue ?? 0) > 0.8;
+              group.setAttr("color", slot, humanTint(e.id));
+            } else {
+              mover.scale = animalAgeScale(ANIMALS[e.body.species], years) * (0.93 + ((e.id * 2654435761) % 1000) / 1000 * 0.14);
+              anim.activity = e.animal?.activity.kind;
+              group.setAttr("color", slot, animalTint(e.id));
+            }
+            mover.anim = anim;
             this.movers.set(e.id, mover);
-            this.animateHuman(mover, 0);
+            this.animateFigure(mover, 0);
           } else this.movers.set(e.id, mover);
         }
       });
@@ -630,13 +651,13 @@ export class WorldScene {
     const dx = s.to.x - s.from.x;
     const dz = s.to.z - s.from.z;
     if (dx * dx + dz * dz > 1e-4) s.yaw = Math.atan2(dx, dz);
-    if (s.human) {
-      if (m.a) s.human.activity = m.a;
+    if (s.anim) {
+      if (m.a) s.anim.activity = m.a;
       // Stopped means the host's position did not change this tick. Frame gaps jitter, so
       // smooth the speed while walking rather than trusting a single frame.
       const raw = Math.hypot(dx, dz) / (this.clock.interval() / 1000);
-      s.human.speed = raw < 1e-3 ? 0 : s.human.moving ? s.human.speed * 0.5 + raw * 0.5 : raw;
-      this.animateHuman(s, s.human.speed);
+      s.anim.speed = raw < 1e-3 ? 0 : s.anim.moving ? s.anim.speed * 0.5 + raw * 0.5 : raw;
+      this.animateFigure(s, s.anim.speed);
     }
   }
 
@@ -657,19 +678,21 @@ export class WorldScene {
     const q = new Quaternion();
     const size = new Vector3(1, 1, 1);
     const touched = new Set<InstanceGroup>();
-    if (this.humanModel) this.humanModel.manager.time = this.vatTime();
+    const vt = this.vatTime();
+    for (const k of this.figures.values()) k.model.manager.time = vt;
     const now = performance.now();
     for (const s of this.movers.values()) {
       const p = Vector3.Lerp(s.from, s.to, a);
       Quaternion.RotationYawPitchRollToRef(s.yaw, 0, 0, q);
-      if (s.human) {
-        size.setAll(HUMAN_SCALE * s.scale);
+      const kind = s.anim ? this.figures.get(s.anim.key) : undefined;
+      if (s.anim && kind) {
+        size.setAll(kind.unitsPerMetre * s.scale);
         // No new tick for well over a frame interval (paused or stalled): stop walking. Do not
         // stop just because a slide ended; the next frame is usually a moment away, and
         // stopping in between makes walkers flicker into their work pose every tick.
-        if (s.human.moving && now - this.lastFrameAt > Math.max(1500, 2.5 * this.clock.interval())) {
-          s.human.speed = 0;
-          this.animateHuman(s, 0);
+        if (s.anim.moving && now - this.lastFrameAt > Math.max(1500, 2.5 * this.clock.interval())) {
+          s.anim.speed = 0;
+          this.animateFigure(s, 0);
         }
       } else size.setAll(1);
       Matrix.ComposeToRef(size, q, p, this.tmp);
@@ -701,4 +724,11 @@ export function humanTint(id: number): [number, number, number, number] {
   const tone = 0.8 + ((h & 0xff) / 255) * 0.35;
   const warm = (((h >>> 8) & 0xff) / 255 - 0.5) * 0.08;
   return [tone * (1 + warm), tone, tone * (1 - warm), 1];
+}
+
+/** A slight per-animal variation in coat brightness. */
+export function animalTint(id: number): [number, number, number, number] {
+  const h = Math.imul(id ^ 0x85ebca6b, 2654435761) >>> 0;
+  const tone = 0.85 + ((h & 0xff) / 255) * 0.3;
+  return [tone, tone, tone, 1];
 }
