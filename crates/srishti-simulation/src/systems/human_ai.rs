@@ -23,6 +23,7 @@ pub struct Me {
     human: &'static Human,
     personality: &'static Personality,
     needs: &'static Needs,
+    vitals: &'static Vitals,
     inventory: &'static Inventory,
     mind: &'static Mind,
     social: &'static Social,
@@ -45,6 +46,18 @@ struct Peer {
     /// Prey this person is hunting, so friends can join.
     hunting: Option<EntityId>,
     has_food: bool,
+    illness: f32,
+}
+
+/// A gathering someone is hosting, as others nearby know of it.
+struct Called {
+    host: EntityId,
+    kind: srishti_domain::RitualKind,
+    pos: Position,
+    until: u64,
+    belief: Option<String>,
+    for_whom: Option<EntityId>,
+    attendees: Vec<EntityId>,
 }
 
 pub fn decide(
@@ -74,6 +87,22 @@ pub fn decide(
                 .then_some(m.act.0.target)
                 .flatten(),
             has_food: m.inventory.0.food().is_some(),
+            illness: m.vitals.0.illness,
+        })
+        .collect();
+    let called: Vec<Called> = q
+        .iter()
+        .filter_map(|m| {
+            let g = m.social.0.hosting.as_ref()?;
+            (tick < g.until_tick).then(|| Called {
+                host: m.id.0,
+                kind: g.kind,
+                pos: g.pos,
+                until: g.until_tick,
+                belief: g.belief.clone(),
+                for_whom: g.for_whom,
+                attendees: g.attendees.clone(),
+            })
         })
         .collect();
     peers.sort_unstable_by_key(|p| p.id);
@@ -611,6 +640,90 @@ pub fn decide(
             }
         }
 
+        // Gatherings (M5d). A mourning draws those close to the dead or to the host; a rite
+        // draws those who share its belief, or who like the one calling it.
+        let kin = |who: EntityId| {
+            rel.partner == Some(who)
+                || rel.mother == Some(who)
+                || rel.father == Some(who)
+                || rel.children.contains(&who)
+        };
+        for g in &called {
+            if age < SPEAKING_AGE || g.pos.distance(pos) > GATHERING_RANGE {
+                continue;
+            }
+            let hosting = g.host == id;
+            if !hosting && g.attendees.contains(&id) {
+                continue;
+            }
+            let fondness = |who: EntityId| rel.ties.get(&who).map_or(0.0, |t| t.affinity);
+            let (pull, why) = if hosting {
+                (0.8, "calls people together")
+            } else {
+                match g.kind {
+                    srishti_domain::RitualKind::Mourning => {
+                        let close = g
+                            .for_whom
+                            .is_some_and(|w| kin(w) || fondness(w) > 0.2 || kin(g.host));
+                        if close {
+                            (0.6, "comes to mourn")
+                        } else if fondness(g.host) > 0.2 {
+                            (0.3 + 0.3 * fondness(g.host), "comes to mourn with a friend")
+                        } else {
+                            (0.0, "")
+                        }
+                    }
+                    srishti_domain::RitualKind::Rite => {
+                        let held = g
+                            .belief
+                            .as_ref()
+                            .and_then(|b| me.social.0.beliefs.get(b))
+                            .map_or(0.0, |b| b.strength);
+                        if held > 0.0 {
+                            (0.3 + 0.4 * held, "joins the rite")
+                        } else if fondness(g.host) > 0.3 {
+                            (0.2 + 0.2 * fondness(g.host), "joins a friend's rite")
+                        } else {
+                            (0.0, "")
+                        }
+                    }
+                }
+            };
+            if pull <= 0.0 {
+                continue;
+            }
+            let stay = if hosting {
+                (g.until - tick) as u32
+            } else {
+                clock.minutes(RITUAL_MINUTES)
+            };
+            let mut plan = Plan::new(K::Ritual, why)
+                .to(gathering_spot(&terrain.0, g.pos, id, hosting))
+                .work(stay);
+            plan.target = Some(g.host);
+            consider(pull * leisure, plan, &mut rng);
+        }
+
+        // Caring for the sick: the kind, and kin, sit with them.
+        if age >= ADULT_AGE
+            && let Some(o) = peers
+                .iter()
+                .filter(|o| {
+                    o.id != id && o.illness > CARE_ILLNESS && o.pos.distance(pos) <= CARE_RANGE
+                })
+                .max_by(|a, b| a.illness.total_cmp(&b.illness).then(b.id.cmp(&a.id)))
+        {
+            let family = if kin(o.id) { 0.2 } else { 0.0 };
+            let plan = Plan::new(K::Care, "tends someone who is sick")
+                .at(o.id, o.pos)
+                .work(clock.minutes(60));
+            consider(
+                (0.15 + 0.35 * p.empathy + family) * o.illness * leisure,
+                plan,
+                &mut rng,
+            );
+        }
+
         // Courtship and partnership.
         let fertile = |sex: Sex, age: f32| {
             let (lo, hi) = if sex == Sex::Female {
@@ -741,6 +854,30 @@ fn sleeping_spot(
         spot
     } else {
         shelter
+    }
+}
+
+/// Where someone stands at a gathering: the host at its centre, others in a loose ring.
+fn gathering_spot(
+    terrain: &srishti_domain::TerrainGrid,
+    centre: Position,
+    who: EntityId,
+    host: bool,
+) -> Position {
+    if host {
+        return centre;
+    }
+    let h = who.0.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let angle = (h % 6283) as f32 / 1000.0;
+    let radius = 1.5 + ((h >> 16) % 1500) as f32 / 1000.0;
+    let spot = Position::new(
+        centre.x + angle.cos() * radius,
+        centre.y + angle.sin() * radius,
+    );
+    if terrain.walkable(spot.x, spot.y) {
+        spot
+    } else {
+        centre
     }
 }
 

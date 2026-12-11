@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use bevy_ecs::prelude::*;
 use srishti_domain::cognition::clean_text;
 use srishti_domain::{
-    AgentContext, DeliberationOutcome, DeliberationRequest, EntityId, EventKind, Goal, GoalKind,
-    GoalSource, KnowledgeState, MemoryBrief, PRIORITIES, PersonBrief, Position, SettlementBrief,
-    Thought, Trigger,
+    AgentContext, BeliefBrief, DeliberationOutcome, DeliberationRequest, EntityId, EventKind, Goal,
+    GoalKind, GoalSource, KnowledgeState, MemoryBrief, PRIORITIES, PersonBrief, Position,
+    SettlementBrief, Thought, Trigger,
 };
 
 use crate::components::*;
@@ -33,6 +33,7 @@ struct Brief {
 pub fn allowed_goals(
     mind: &Mind,
     rel: &Relations,
+    social: &srishti_domain::SocialState,
     recipes: &crate::recipes::Book,
 ) -> Vec<GoalKind> {
     let mut out = Vec::new();
@@ -56,6 +57,13 @@ pub fn allowed_goals(
     }
     out.push(GoalKind::BeWithPeople);
     out.push(GoalKind::Explore);
+    if social
+        .beliefs
+        .values()
+        .any(|b| b.strength >= crate::rules::HONOUR_BELIEF_MIN)
+    {
+        out.push(GoalKind::HonourBelief);
+    }
     out
 }
 
@@ -312,9 +320,26 @@ impl Simulation {
                     allowed_goals: if leads.is_some() {
                         PRIORITIES.to_vec()
                     } else {
-                        allowed_goals(mind, rel, recipes)
+                        allowed_goals(mind, rel, &social.0, recipes)
                     },
                     leads,
+                    beliefs: {
+                        let mut b: Vec<BeliefBrief> = social
+                            .0
+                            .beliefs
+                            .iter()
+                            .map(|(name, b)| BeliefBrief {
+                                name: name.clone(),
+                                cause: b.cause,
+                                strength: round2(b.strength),
+                            })
+                            .collect();
+                        b.sort_by(|x, y| {
+                            y.strength.total_cmp(&x.strength).then(x.name.cmp(&y.name))
+                        });
+                        b.truncate(3);
+                        b
+                    },
                 },
             });
         }
@@ -494,25 +519,25 @@ impl Simulation {
         let clock = *self.world.resource::<Clock>();
         let mut q = self
             .world
-            .query_filtered::<(&Id, &Human, &Mind, &Relations), Without<Dead>>();
+            .query_filtered::<(&Id, &Human, &Mind, &Relations, &Social), Without<Dead>>();
         let mut me = None;
         let mut target_alive = false;
-        for (id, h, mind, rel) in q.iter(&self.world) {
+        for (id, h, mind, rel, social) in q.iter(&self.world) {
             if id.0 == entity {
-                me = Some((clock.age_years(h.birth_tick), mind, rel));
+                me = Some((clock.age_years(h.birth_tick), mind, rel, social));
             }
             if Some(id.0) == p.target {
                 target_alive = true;
             }
         }
-        let Some((age, mind, rel)) = me else {
+        let Some((age, mind, rel, social)) = me else {
             return Err("no longer alive".into());
         };
         if age < MIN_AGE_YEARS {
             return Err("too young to set their own goals".into());
         }
         let recipes = &self.world.resource::<Recipes>().0;
-        if !allowed_goals(mind, rel, recipes).contains(&p.goal) {
+        if !allowed_goals(mind, rel, &social.0, recipes).contains(&p.goal) {
             return Err(format!(
                 "goal {} is not open to them",
                 crate::enum_name(&p.goal)

@@ -93,6 +93,16 @@ pub struct AgentContext {
     /// The settlement they lead, when they are choosing its priority.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leads: Option<SettlementBrief>,
+    /// What they believe, by name, cause and strength (M5d).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beliefs: Vec<BeliefBrief>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BeliefBrief {
+    pub name: String,
+    pub cause: crate::social::Cause,
+    pub strength: f32,
 }
 
 /// The settlement a leader is thinking for, as its residents' circumstances show it.

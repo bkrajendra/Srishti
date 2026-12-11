@@ -36,6 +36,8 @@ pub enum MemoryKind {
     WasHelped,
     /// Someone took food from their home (M5b).
     Robbed,
+    /// They took part in a mourning or a rite (M5d).
+    Gathered,
 }
 
 /// Medium-term aim that biases routine choices (spec 7.5).
@@ -48,6 +50,8 @@ pub enum GoalKind {
     TeachOthers,
     BeWithPeople,
     Explore,
+    /// Keep faith with something they believe: hold or join its rites (M5d).
+    HonourBelief,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -83,10 +87,14 @@ pub enum Role {
     Teacher,
     Researcher,
     Farmer,
+    /// Sits with the sick (M5d).
+    Healer,
+    /// Calls people together for mourning and rites (M5d).
+    RitualLeader,
 }
 
 impl Role {
-    pub const ALL: [Role; 7] = [
+    pub const ALL: [Role; 9] = [
         Role::Gatherer,
         Role::Hunter,
         Role::Craftsperson,
@@ -94,6 +102,8 @@ impl Role {
         Role::Teacher,
         Role::Researcher,
         Role::Farmer,
+        Role::Healer,
+        Role::RitualLeader,
     ];
 }
 
@@ -150,6 +160,86 @@ pub struct SocialState {
     /// copied from others and changed a little in the copying (M5c part 2).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub lexicon: BTreeMap<String, String>,
+    /// What they believe causes their troubles, by the belief's name (M5d).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub beliefs: BTreeMap<String, Belief>,
+    /// How strongly they expect others to behave in certain ways, 0..=1 (M5d).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub norms: BTreeMap<Norm, f32>,
+    /// A mourning or rite they have called and are holding (M5d).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hosting: Option<Gathering>,
+}
+
+/// What a belief explains (M5d).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cause {
+    /// The land gives little: bushes stop growing back.
+    Drought,
+    /// People fall ill.
+    Sickness,
+    /// People die.
+    Death,
+    /// Wolves take people.
+    Predator,
+}
+
+impl Cause {
+    pub const ALL: [Cause; 4] = [
+        Cause::Drought,
+        Cause::Sickness,
+        Cause::Death,
+        Cause::Predator,
+    ];
+}
+
+/// A belief as one person holds it. The name is made in the world, from the words of
+/// whoever first held it; never a real religion.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Belief {
+    pub cause: Cause,
+    /// 0..=1.
+    pub strength: f32,
+    pub since_tick: u64,
+}
+
+/// Expectations that grow from what people do and how others react (M5d).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Norm {
+    /// Food is shared with one's own.
+    ShareWithKin,
+    /// What is in another household's home is theirs.
+    LeaveOthersStores,
+}
+
+/// What kind of gathering (M5d).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RitualKind {
+    /// After a death, those close come together.
+    Mourning,
+    /// A rite for a belief, in hard times.
+    Rite,
+}
+
+/// A gathering someone has called (M5d).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Gathering {
+    pub kind: RitualKind,
+    pub pos: crate::entity::Position,
+    pub start_tick: u64,
+    pub until_tick: u64,
+    /// The belief a rite is for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belief: Option<String>,
+    /// Who died, for a mourning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub for_whom: Option<EntityId>,
+    /// Who has come, in order of arrival.
+    #[serde(default)]
+    pub attendees: Vec<EntityId>,
 }
 
 /// What a piece of lore is about (M5c).

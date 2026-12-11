@@ -29,8 +29,22 @@ fn main() {
         let mut made: Vec<String> = Vec::new();
         let (mut harvested, mut slaughtered) = (0u32, 0u32);
         let (mut ruined, mut cleared, mut thefts, mut seen) = (0u32, 0u32, 0u32, 0u32);
+        let (mut formed, mut rites, mut mournings, mut came, mut cared, mut breaches) =
+            (0u32, 0u32, 0u32, 0usize, 0u32, 0u32);
         for e in &events {
             match &e.kind {
+                EventKind::BeliefFormed { .. } => formed += 1,
+                EventKind::RitualHeld {
+                    ritual, attendees, ..
+                } => {
+                    match ritual {
+                        srishti_domain::RitualKind::Rite => rites += 1,
+                        srishti_domain::RitualKind::Mourning => mournings += 1,
+                    }
+                    came += attendees.len();
+                }
+                EventKind::Cared { .. } => cared += 1,
+                EventKind::NormBroken { .. } => breaches += 1,
                 EventKind::StructureRuined { .. } => ruined += 1,
                 EventKind::RuinCleared { .. } => cleared += 1,
                 EventKind::Stole { noticed_by, .. } => {
@@ -181,6 +195,30 @@ fn main() {
                 "          speech: warnings {warnings} told {told} (living, lifetime) | lore per person {:.1}, heard {:.1}, max hops {hops}",
                 lore as f32 / n,
                 heard as f32 / n
+            );
+        }
+        {
+            let hs: Vec<_> = sim.entities().into_iter().filter_map(|e| e.human).collect();
+            let n = hs.len().max(1) as f32;
+            let mut held: std::collections::BTreeMap<String, usize> = Default::default();
+            for h in &hs {
+                for (name, b) in &h.social.beliefs {
+                    *held.entry(format!("{name}/{:?}", b.cause)).or_default() += 1;
+                }
+            }
+            let mut held: Vec<_> = held.into_iter().collect();
+            held.sort_by_key(|h| std::cmp::Reverse(h.1));
+            held.truncate(3);
+            let norm = |k: srishti_domain::Norm| {
+                hs.iter()
+                    .map(|h| h.social.norms.get(&k).copied().unwrap_or(0.0))
+                    .sum::<f32>()
+                    / n
+            };
+            println!(
+                "          beliefs: formed {formed}, rites {rites}, mournings {mournings}, came {came}, cared {cared}, breaches {breaches} | held {held:?} | norms share {:.2} stores {:.2}",
+                norm(srishti_domain::Norm::ShareWithKin),
+                norm(srishti_domain::Norm::LeaveOthersStores)
             );
         }
         let places: Vec<String> = sim

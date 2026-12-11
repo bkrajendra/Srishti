@@ -1,4 +1,4 @@
-import type { DeathCause, GoalKind, HistoryEvent, Lore, MemoryItem, Role, Trigger } from "../net/protocol";
+import type { Belief, Cause, DeathCause, GoalKind, HistoryEvent, Lore, MemoryItem, Norm, Role, Trigger } from "../net/protocol";
 
 export const ROLE_NAMES: Record<Role, string> = {
   gatherer: "gatherer",
@@ -8,6 +8,8 @@ export const ROLE_NAMES: Record<Role, string> = {
   teacher: "teacher",
   researcher: "researcher",
   farmer: "farmer",
+  healer: "healer",
+  ritual_leader: "keeper of rites",
 };
 
 export const GOAL_NAMES: Record<GoalKind, string> = {
@@ -17,6 +19,7 @@ export const GOAL_NAMES: Record<GoalKind, string> = {
   teach_others: "teach others",
   be_with_people: "be among people",
   explore: "explore",
+  honour_belief: "keep the rites",
 };
 
 /** A goal as a whole settlement's focus. */
@@ -27,6 +30,20 @@ export const PRIORITY_NAMES: Record<GoalKind, string> = {
   teach_others: "teaching skills",
   be_with_people: "time together",
   explore: "ranging further",
+  honour_belief: "the rites",
+};
+
+/** What a belief explains, as a phrase: "Tesu, who sends sickness". */
+export const CAUSE_NAMES: Record<Cause, string> = {
+  drought: "who holds back the rain and the fruit",
+  sickness: "who sends sickness",
+  death: "who takes the dead",
+  predator: "who sends the wolves",
+};
+
+export const NORM_NAMES: Record<Norm, string> = {
+  share_with_kin: "food is shared with one's own",
+  leave_others_stores: "another home's store is theirs",
 };
 
 const ENDED: Record<string, string> = {
@@ -73,6 +90,8 @@ export function recall(m: MemoryItem, who: (id: number) => string): string {
       return `${a} sharing with them`;
     case "robbed":
       return `${a} taking food from their home`;
+    case "gathered":
+      return m.detail ? `a rite for ${m.detail}` : `mourning ${a}`;
   }
 }
 
@@ -184,6 +203,19 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       const by = seen.length > 0 ? `, and ${seen.map(who).join(" and ")} saw it` : ", unseen";
       return `${who(e.thief)} took ${e.amount} food from another household's home${by}`;
     }
+    case "belief_formed":
+      return `${who(e.entity)} came to believe in ${e.name}, ${CAUSE_NAMES[e.cause]}`;
+    case "ritual_held": {
+      const came = e.attendees.length;
+      const people = came === 0 ? "nobody came" : `${came} came`;
+      return e.ritual === "mourning"
+        ? `${who(e.host)} gathered people to mourn ${e.for_whom !== undefined ? who(e.for_whom) : "the dead"}; ${people}`
+        : `${who(e.host)} held a rite for ${e.belief ?? "the unseen"}; ${people}`;
+    }
+    case "norm_broken":
+      return `${who(e.entity)} went against "${NORM_NAMES[e.norm]}", and ${e.seen_by.map(who).join(" and ")} saw it`;
+    case "cared":
+      return `${who(e.carer)} sat with ${who(e.patient)} through a sickness`;
     case "ruin_cleared":
       return `The last of ${recipeName(e.structure)} was carried away`;
     case "animals_arrived":
@@ -216,6 +248,8 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
 export function isNotable(e: HistoryEvent): boolean {
   if (e.kind === "born" || e.kind === "died") return e.name !== undefined;
   if (e.kind === "discovered") return e.first_in_world;
+  if (e.kind === "cared") return false;
+  if (e.kind === "ritual_held") return e.attendees.length > 0;
   if (e.kind === "quarrelled" || e.kind === "shared" || e.kind === "goal_adopted" || e.kind === "harvested" || e.kind === "slaughtered") return false;
   // A considered choice after a death, a quarrel or a discovery is part of the story.
   // A leader's choice is told by priority_chosen.
@@ -251,4 +285,18 @@ export function someWords(lexicon: Record<string, string> | undefined, n = 4): s
   const order = ["wolf", "water", "berries", "fire", "mother", "stone", "deer"];
   const words = order.filter((c) => lexicon?.[c]).slice(0, n).map((c) => `${c}: ${lexicon![c]}`);
   return words.length ? words.join(", ") : "no words yet";
+}
+
+/** Someone's beliefs, strongest first: "Tesu, who sends sickness (strong)". */
+export function believes(beliefs: Record<string, Belief> | undefined): string | undefined {
+  const all = Object.entries(beliefs ?? {}).sort((a, b) => b[1].strength - a[1].strength);
+  if (all.length === 0) return undefined;
+  const how = (s: number) => (s >= 0.7 ? "strong" : s >= 0.35 ? "firm" : "faint");
+  return all.map(([name, b]) => `${name}, ${CAUSE_NAMES[b.cause]} (${how(b.strength)})`).join("; ");
+}
+
+/** Norms held at least moderately, in words. */
+export function holdsTo(norms: Partial<Record<Norm, number>> | undefined): string | undefined {
+  const held = (Object.entries(norms ?? {}) as [Norm, number][]).filter(([, v]) => v >= 0.2);
+  return held.length ? held.map(([n]) => NORM_NAMES[n]).join("; ") : undefined;
 }

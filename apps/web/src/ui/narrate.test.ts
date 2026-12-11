@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryEvent, Lore } from "../net/protocol";
-import { isNotable, knowsOf, narrate, recall, recipeName, someWords, warnedBy } from "./narrate";
+import { believes, holdsTo, isNotable, knowsOf, narrate, recall, recipeName, someWords, warnedBy } from "./narrate";
 
 const who = (id: number) => ["Asha", "Devan", "Mira"][id] ?? `#${id}`;
 
@@ -182,5 +182,34 @@ describe("words (M5c part 2)", () => {
   it("shows a few everyday words in a fixed order", () => {
     expect(someWords(undefined)).toBe("no words yet");
     expect(someWords({ water: "mika", wolf: "tesu", clay: "bodo", berries: "kalo" }, 3)).toBe("wolf: tesu, water: mika, berries: kalo");
+  });
+
+  it("tells of beliefs, rites, norms and care (M5d)", () => {
+    const formed: HistoryEvent = { seq: 1, tick: 1, kind: "belief_formed", entity: 0, name: "Tesu", cause: "sickness" };
+    expect(narrate(formed, who)).toBe("Asha came to believe in Tesu, who sends sickness");
+    const rite: HistoryEvent = { seq: 2, tick: 2, kind: "ritual_held", host: 0, ritual: "rite", belief: "Tesu", attendees: [1, 2] };
+    expect(narrate(rite, who)).toBe("Asha held a rite for Tesu; 2 came");
+    expect(isNotable(rite)).toBe(true);
+    const mourning: HistoryEvent = { seq: 3, tick: 3, kind: "ritual_held", host: 1, ritual: "mourning", for_whom: 2, attendees: [] };
+    expect(narrate(mourning, who)).toBe("Devan gathered people to mourn Mira; nobody came");
+    expect(isNotable(mourning)).toBe(false);
+    const broken: HistoryEvent = { seq: 4, tick: 4, kind: "norm_broken", entity: 1, norm: "leave_others_stores", seen_by: [0] };
+    expect(narrate(broken, who)).toBe('Devan went against "another home\'s store is theirs", and Asha saw it');
+    const cared: HistoryEvent = { seq: 5, tick: 5, kind: "cared", carer: 2, patient: 0 };
+    expect(narrate(cared, who)).toBe("Mira sat with Asha through a sickness");
+    expect(isNotable(cared)).toBe(false);
+    expect(recall({ tick: 1, kind: "gathered", about: 0, detail: "Tesu", salience: 0.5 }, who)).toBe("a rite for Tesu");
+  });
+
+  it("lists beliefs strongest first and norms that are held", () => {
+    expect(believes(undefined)).toBeUndefined();
+    expect(
+      believes({
+        Tesu: { cause: "sickness", strength: 0.3, since_tick: 0 },
+        Mora: { cause: "predator", strength: 0.9, since_tick: 0 },
+      }),
+    ).toBe("Mora, who sends the wolves (strong); Tesu, who sends sickness (faint)");
+    expect(holdsTo({ share_with_kin: 0.5, leave_others_stores: 0.1 })).toBe("food is shared with one's own");
+    expect(holdsTo({})).toBeUndefined();
   });
 });

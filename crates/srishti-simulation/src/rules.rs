@@ -270,3 +270,50 @@ pub const STALE_TRUST: f32 = 0.03;
 pub const TRUE_TRUST: f32 = 0.01;
 /// A warning about a predator within this many tiles sends people away early.
 pub const WARNED_FLEE: f32 = 20.0;
+
+// Beliefs, rituals and norms (M5d).
+/// Youngest age that explains hardship to itself.
+pub const BELIEF_AGE: f32 = 8.0;
+/// Hunger above this is a hardship even outside a drought.
+pub const HARDSHIP_HUNGER: f32 = 0.75;
+/// A death or attack weighs on someone for this many days.
+pub const PRESSURE_DAYS: u64 = 3;
+/// Daily chance, scaled by curiosity and fearfulness, that an unexplained hardship gets a belief.
+pub const BELIEF_FORM_CHANCE: f64 = 0.08;
+pub const BELIEF_FORMED: f32 = 0.5;
+/// Daily growth under the hardship a belief explains; daily decay without it.
+pub const BELIEF_GROWTH: f32 = 0.03;
+pub const BELIEF_DECAY: f32 = 0.99;
+pub const BELIEF_FORGET: f32 = 0.05;
+pub const MAX_BELIEFS: usize = 4;
+/// Belief strength passed on in a conversation, times the teller's strength, trust and
+/// how well they understand each other.
+pub const BELIEF_SPREAD: f32 = 0.15;
+/// A belief this strong, with its hardship present, calls a rite.
+pub const RITE_STRENGTH: f32 = 0.6;
+pub const RITE_EVERY_DAYS: u64 = 3;
+/// A belief this strong opens the goal to honour it.
+pub const HONOUR_BELIEF_MIN: f32 = 0.5;
+/// How long a gathering lasts, and how far it draws people and keeps others from starting.
+pub const GATHERING_MINUTES: u32 = 180;
+pub const GATHERING_RANGE: f32 = 30.0;
+/// Time spent at a gathering, and what it does for those who come.
+pub const RITUAL_MINUTES: u32 = 60;
+pub const RITUAL_AFFINITY: f32 = 0.03;
+pub const RITUAL_BELIEF_GAIN: f32 = 0.05;
+/// Caring for the sick: who gets visited, from how far, and how much it helps.
+pub const CARE_ILLNESS: f32 = 0.3;
+pub const CARE_RANGE: f32 = 15.0;
+pub const CARE_RELIEF: f32 = 0.1;
+/// Norms: learned from sharing and from seeing theft, copied in conversation, and costly to
+/// break in front of those who hold them.
+pub const SHARE_NORM: f32 = 0.03;
+pub const THEFT_NORM: f32 = 0.3;
+pub const NORM_SPREAD: f32 = 0.1;
+pub const NORM_NOTICE: f32 = 0.2;
+pub const NORM_TRUST: f32 = 0.1;
+/// Carrying this much food while kin nearby are this hungry is hoarding.
+pub const HOARD_FOOD: u32 = 4;
+pub const HUNGRY_KIN: f32 = 0.75;
+/// Extra trust and liking lost in a thief, times how firmly the witness holds the norm.
+pub const NORM_THEFT_TRUST: f32 = 0.3;

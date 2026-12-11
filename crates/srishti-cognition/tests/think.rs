@@ -66,6 +66,7 @@ fn request(trigger: Trigger) -> DeliberationRequest {
                 GoalKind::Explore,
             ],
             leads: None,
+            beliefs: Vec::new(),
         },
     }
 }

@@ -6,7 +6,7 @@ import { controller } from "../world3d/controller";
 import { ageYears, lifeStage, pct } from "./format";
 import { Mind } from "./Mind";
 import { LlmCalls } from "./LlmCalls";
-import { GOAL_NAMES, PRIORITY_NAMES, ROLE_NAMES, knowsOf, recall, recipeName, someWords, warnedBy } from "./narrate";
+import { GOAL_NAMES, PRIORITY_NAMES, ROLE_NAMES, believes, holdsTo, knowsOf, recall, recipeName, someWords, warnedBy } from "./narrate";
 
 /** Details for the selected entity, fetched on demand from the host. */
 export function Inspector() {
@@ -212,6 +212,19 @@ function Person({ id, h, status }: { id: EntityId; h: HumanState; status: WorldS
             ...(() => {
               const w = warnedBy(h.social?.lore, status.tick, status.ticks_per_day / 24, who);
               return w ? ([["Alert", w]] as [string, string][]) : [];
+            })(),
+            ...(() => {
+              const rows: [string, string][] = [];
+              const b = believes(h.social?.beliefs);
+              if (b) rows.push(["Believes in", b]);
+              const n = holdsTo(h.social?.norms);
+              if (n) rows.push(["Holds that", n]);
+              const g = h.social?.hosting;
+              if (g && status.tick < g.until_tick) {
+                const what = g.kind === "mourning" ? `a mourning${g.for_whom !== undefined ? ` for ${who(g.for_whom)}` : ""}` : `a rite for ${g.belief ?? "the unseen"}`;
+                rows.push(["Gathering", `has called ${what}; ${g.attendees.length} came so far`]);
+              }
+              return rows;
             })(),
           ]}
         />

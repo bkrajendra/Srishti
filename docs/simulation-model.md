@@ -23,6 +23,7 @@ Single-threaded `bevy_ecs` schedule, chained in this order (spec section 16.4). 
 | 2 | `environment::regenerate_resources` | environment | Renewable nodes regrow; drought 20 %, bounty 300 % |
 | 3 | `index::build_index` | perception | Sorted spatial index of living entities, built from the state at the start of the tick so everyone sees the same world, and a restored world sees exactly what an uninterrupted one would (moved here in M5b; it used to run after biology, which left the first tick after a restore with an empty index) |
 | 4 | `needs::update_humans`, `update_animals`, `illness`, then daily social, weather, fields, animals, stocktake and governance | biology | Needs rise per simulated day, health damage and healing, infants nurse near their mother, emotions drift, meat spoils, old age |
+| 4a | `belief::daily` | beliefs, gatherings, norms (M5d) | Closes gatherings that have run their time; once a day per person (staggered), beliefs form, grow or fade, mournings and rites are called, and hoarding beside hungry kin is noticed |
 | 4b | `speech::perceive` | sight, warnings and words (M5c) | Each person notes berry patches in sight (every 30 min, staggered), forgets ones seen bare, coins words for new things, children pick up words from a parent nearby, and anyone calls out a wolf in sight to everyone within 25 tiles |
 | 5 | `human_ai::decide`, `animal_ai::decide` | decisions | Humans: utility scores from needs and personality plus small noise, with hysteresis; survival outranks leisure. Animals: ordered instincts |
 | 6 | `movement::move_entities` | movement | Speed in tiles per simulated minute, sub-steps of 0.5 tile, never into water. When the straight line is blocked, A* (`nav.rs`) plans waypoints; unreachable goals end the activity. Chasers track moving targets |
@@ -135,6 +136,23 @@ Each person has a lexicon (`social.lexicon`): a word for each concept they have 
 - **Understanding** between two people is the share of concepts both name where the words match (a word one sound off counts half; with nothing to compare, 0.5). Teaching chance is multiplied by 0.3 + 0.7 x understanding.
 
 Tests: `isolated_bands_drift_apart_over_generations` (two bands of 8 with one founding language, each teaching its children and talking only among itself: after 40 generations about 0.9 of words are shared within a band and under 0.65 between bands), `strangers_with_other_words_teach_each_other_less` (a skilled founder and a novice over ten days on ten seeds: 16 lessons when they share words, 6 when the novice has words of their own), `words_slip_by_one_sound`.
+
+## Beliefs, rituals and norms (M5d)
+
+Code in `systems/belief.rs`, with talk in `act::socialise`, gatherings and care in `human_ai` and `act`. Constants in `rules.rs`. All of it is engine data; names are coined words, never real religions.
+
+- **Hardship** (checked once a day per person aged 8 or more): *drought* (a Nature-mode drought while hungry or thirsty above 0.4, or hunger above 0.75 at any time), *sickness* (they or close kin are ill), *death* (a bereavement in the last 3 days), *predator* (hurt in the last 3 days).
+- **Forming**: a hardship nobody has explained to them gets a belief with daily chance 0.08 x (curiosity + (1 - courage)) / 2. Its name is a newly coined word; it starts at strength 0.5. A person holds at most one belief per cause, and at most 4.
+- **Strength**: +0.03 a day while its hardship lasts, x0.99 a day without it, forgotten below 0.05. This is the only "contradiction" modelled: a belief whose hardship stops fades.
+- **Spreading**: in conversation each tells the other their strongest belief, worth 0.15 x strength x trust x understanding (shared words). It strengthens the same belief, or is adopted if the listener has no explanation of that hardship; a rival explanation blocks it. Attending a rite adopts or strengthens its belief by 0.15.
+- **Gatherings** live on the host (`social.hosting`) for 3 hours and only one runs within 30 tiles. A *mourning* is called by someone bereaved in the last 3 days who has not yet mourned that person. A *rite* is called by a believer at 0.6 or more while its hardship is present, at most every 3 days; once someone nearby is recognised as a keeper of rites, others leave rites to them.
+- **Going**: anyone aged 4 or more within 30 tiles may go. A mourning draws kin and friends of the dead or the host (score 0.6, or 0.3 + 0.3 x affinity to the host); a rite draws its believers (0.3 + 0.4 x strength) and friends of the host. Attending takes an hour in a ring around the host; at the end joy rises, sadness falls, everyone else there within 6 tiles gains 0.03 affinity and 0.01 trust both ways, and the host gains ritual-leader evidence. The host's belief gains 0.05 when the gathering closes. `RitualHeld` records who came; everyone there remembers it (`gathered`).
+- **Care**: adults go to the most ill person within 15 tiles whose illness is above 0.3 (score (0.15 + 0.35 x empathy + 0.2 for kin) x illness). An hour beside them takes 0.1 off the illness and gives healer evidence (`Cared` event).
+- **Norms** (`social.norms`, 0 to 1): *share with kin* grows 0.03 each time someone is fed; *leave others' stores* grows 0.3 when someone sees their home robbed. In conversation each norm moves a tenth of the way up to the speaker's. A thief seen by someone holding the store norm at 0.2 or more loses an extra 0.3 x strength of that person's trust and liking, and `NormBroken` is recorded. Once a day, anyone carrying 4 or more food while a child, partner or parent within 10 tiles has hunger above 0.75 loses 0.1 x strength of trust and liking with everyone within 10 tiles who holds the sharing norm.
+- **Roles**: healer (floor 3) and keeper of rites (`ritual_leader`, floor 4) are recognised from this evidence like the M3 roles.
+- **Deliberation**: the context lists up to 3 beliefs with strength. A belief at 0.5 or more opens the goal `honour_belief`, which favours going to and calling rites. The scripted mind picks it for a strong believer (0.7 or more) who is caring or fearful.
+
+Tests: `a_belief_about_sickness_spreads_through_a_sick_band`, `rites_bring_those_who_come_closer`, `recurring_droughts_give_rise_to_a_shared_belief`, `a_thief_loses_more_with_those_who_hold_the_norm`, and the theft test now checks the owner learns the norm.
 
 ## Property (M5b)
 

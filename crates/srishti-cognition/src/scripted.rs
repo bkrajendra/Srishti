@@ -147,6 +147,21 @@ fn decide(trigger: Trigger, ctx: &AgentContext) -> String {
             "My family needs food before anything else.".into(),
         );
     }
+    // A strong belief under the pressure it explains asks for its rite.
+    if can(GoalKind::HonourBelief)
+        && let Some(b) = ctx
+            .beliefs
+            .iter()
+            .max_by(|a, b| a.strength.total_cmp(&b.strength))
+        && b.strength >= 0.7
+        && p.empathy + (1.0 - p.courage) > 1.0
+    {
+        return answer(
+            GoalKind::HonourBelief,
+            None,
+            format!("{} must be honoured, or worse will come.", b.name),
+        );
+    }
     if can(GoalKind::BuildShelter) && !ctx.shelter_nearby {
         return answer(
             GoalKind::BuildShelter,

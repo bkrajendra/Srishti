@@ -67,6 +67,8 @@ pub fn role_floor(role: Role) -> f32 {
         Role::Teacher => 3.0,
         Role::Researcher => 6.0,
         Role::Farmer => 6.0,
+        Role::Healer => 3.0,
+        Role::RitualLeader => 4.0,
     }
 }
 
@@ -292,15 +294,55 @@ pub fn digest_events(
                     item(t, MemoryKind::WasHelped, Some(*giver), None, 0.3)
                 ));
             }
+            EventKind::Cared { carer, patient } => {
+                with!(*patient, |m, _, _| remember(
+                    m,
+                    item(t, MemoryKind::WasHelped, Some(*carer), None, 0.4)
+                ));
+            }
+            EventKind::BeliefFormed { cause, .. } => {
+                chronicle_it = !chronicle.entries.iter().any(
+                    |c| matches!(&c.kind, EventKind::BeliefFormed { cause: k, .. } if k == cause),
+                );
+            }
+            EventKind::RitualHeld {
+                host,
+                ritual,
+                belief,
+                for_whom,
+                attendees,
+            } => {
+                for who in std::iter::once(host).chain(attendees) {
+                    with!(*who, |m, _, _| remember(
+                        m,
+                        item(
+                            t,
+                            MemoryKind::Gathered,
+                            for_whom.or(Some(*host)),
+                            belief.as_deref(),
+                            0.5,
+                        )
+                    ));
+                }
+                chronicle_it = !attendees.is_empty()
+                    && !chronicle.entries.iter().any(|c| {
+                        matches!(&c.kind, EventKind::RitualHeld { ritual: k, attendees: a, .. } if k == ritual && !a.is_empty())
+                    });
+            }
             EventKind::Stole {
                 thief, noticed_by, ..
             } => {
                 for w in noticed_by {
                     ponder.want(*w, Trigger::Quarrel, t);
-                    with!(*w, |m, _, _| remember(
-                        m,
-                        item(t, MemoryKind::Robbed, Some(*thief), None, 0.7)
-                    ));
+                    with!(*w, |m, s, _| {
+                        remember(m, item(t, MemoryKind::Robbed, Some(*thief), None, 0.7));
+                        // Being robbed teaches that others' stores are theirs (M5d).
+                        super::belief::learn_norm(
+                            &mut s.0,
+                            srishti_domain::Norm::LeaveOthersStores,
+                            crate::rules::THEFT_NORM,
+                        );
+                    });
                 }
             }
             EventKind::RoleRecognised { entity, role, .. } => {
@@ -628,6 +670,7 @@ pub fn goal_bonus(goal: Option<GoalKind>, kind: srishti_domain::ActivityKind) ->
         GoalKind::BuildShelter => matches!(kind, K::Build | K::Gather),
         GoalKind::TeachOthers | GoalKind::BeWithPeople => matches!(kind, K::Socialise),
         GoalKind::Explore => matches!(kind, K::Wander | K::Hunt),
+        GoalKind::HonourBelief => matches!(kind, K::Ritual),
     };
     if fits { 0.12 } else { 0.0 }
 }

@@ -4,6 +4,7 @@
 
 pub mod act;
 pub mod animal_ai;
+pub mod belief;
 pub mod craft;
 pub mod craft_ai;
 pub mod crowd;
@@ -125,6 +126,7 @@ pub fn chases(kind: ActivityKind) -> bool {
             | ActivityKind::Feed
             | ActivityKind::Socialise
             | ActivityKind::Court
+            | ActivityKind::Care
             | ActivityKind::Follow
             | ActivityKind::Tame
     )

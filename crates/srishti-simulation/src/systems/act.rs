@@ -105,6 +105,30 @@ pub fn humans(
         .filter_map(|p| p.act.0.target.map(|t| (p.id.0, t, p.pos.0)))
         .collect();
     let mut killed: BTreeSet<EntityId> = BTreeSet::new();
+    // Gatherings being held (host, belief and its cause) and who is at each (M5d).
+    let called: Vec<(EntityId, Option<(String, srishti_domain::Cause)>)> = people
+        .iter()
+        .filter_map(|p| {
+            let g = p
+                .social
+                .0
+                .hosting
+                .as_ref()
+                .filter(|g| tick < g.until_tick)?;
+            let belief = g
+                .belief
+                .as_ref()
+                .and_then(|n| p.social.0.beliefs.get(n).map(|b| (n.clone(), b.cause)));
+            Some((p.id.0, belief))
+        })
+        .collect();
+    let at_rites: Vec<(EntityId, EntityId, srishti_domain::Position)> = people
+        .iter()
+        .filter(|p| p.act.0.kind == K::Ritual && p.loco.0.target.is_none())
+        .filter_map(|p| p.act.0.target.map(|h| (h, p.id.0, p.pos.0)))
+        .collect();
+    let mut joined: Vec<(EntityId, EntityId)> = Vec::new();
+    let mut bonds: Vec<(EntityId, EntityId)> = Vec::new();
     let pregnancies = people
         .iter()
         .filter(|p| p.life.0.pregnancy.is_some())
@@ -346,7 +370,7 @@ pub fn humans(
                     finish(&mut me.act);
                 }
             }
-            K::Feed | K::Socialise | K::Court => {
+            K::Feed | K::Socialise | K::Court | K::Care => {
                 let Some(other_id) = target else {
                     finish(&mut me.act);
                     continue;
@@ -364,6 +388,7 @@ pub fn humans(
                 };
                 match kind {
                     K::Feed => feed(&mut a, &mut b, tick, &mut log),
+                    K::Care => care(&mut a, &mut b, tick, &mut log),
                     K::Socialise => {
                         socialise(&mut a, &mut b, tick, &mut rng, &mut log, config.0.speech)
                     }
@@ -1009,6 +1034,61 @@ pub fn humans(
                 }
             }
             K::Graze => finish(&mut me.act),
+            K::Ritual => {
+                if !arrived {
+                    continue;
+                }
+                let Some(host) = target else {
+                    finish(&mut me.act);
+                    continue;
+                };
+                let Some(g) = called.iter().find(|g| g.0 == host) else {
+                    finish(&mut me.act);
+                    continue;
+                };
+                if !work_done(&mut me.act) {
+                    continue;
+                }
+                finish(&mut me.act);
+                if host == me.id.0 {
+                    continue;
+                }
+                // Those who came grieve less and feel closer to everyone else there.
+                bump(&mut me.emotions.0.joy, 0.1);
+                me.emotions.0.sadness = (me.emotions.0.sadness - 0.15).max(0.0);
+                for (h, other, at) in &at_rites {
+                    if *h == host && *other != me.id.0 && at.distance(pos) <= 6.0 {
+                        bonds.push((me.id.0, *other));
+                    }
+                }
+                if let Some((name, cause)) = &g.1 {
+                    super::belief::hear_belief(&mut me.social.0, name, *cause, BELIEF_SPREAD, tick);
+                }
+                joined.push((host, me.id.0));
+            }
+        }
+    }
+    // Gatherings: the host is credited and told who came; those there grow closer.
+    for (host, who) in joined {
+        if let Some(&e) = index.by_id.get(&host)
+            && let Ok(mut p) = people.get_mut(e)
+        {
+            if let Some(g) = p.social.0.hosting.as_mut()
+                && !g.attendees.contains(&who)
+            {
+                g.attendees.push(who);
+            }
+            p.social.0.evidence.add(Role::RitualLeader, 1.0);
+            p.social.0.evidence.recognise(Role::RitualLeader, who, tick);
+        }
+    }
+    for (a, b) in bonds {
+        for (x, y) in [(a, b), (b, a)] {
+            if let Some(&e) = index.by_id.get(&x)
+                && let Ok(mut p) = people.get_mut(e)
+            {
+                tie(&mut p.relations, y, tick, RITUAL_AFFINITY, 0.01);
+            }
         }
     }
 
@@ -1058,13 +1138,38 @@ pub fn humans(
         }
     }
     // Seen stealing from someone's home: they trust and like the thief less, and are angry.
+    // Those who hold that others' stores are theirs take it harder (M5d).
+    let mut broken: std::collections::BTreeMap<EntityId, Vec<EntityId>> = Default::default();
     for (witness, thief) in grudges {
         if let Some(&e) = index.by_id.get(&witness)
             && let Ok(mut p) = people.get_mut(e)
         {
-            tie(&mut p.relations, thief, tick, -THEFT_AFFINITY, -THEFT_TRUST);
+            let held = super::belief::norm(&p.social.0, srishti_domain::Norm::LeaveOthersStores);
+            let extra = if held >= NORM_NOTICE {
+                broken.entry(thief).or_default().push(witness);
+                NORM_THEFT_TRUST * held
+            } else {
+                0.0
+            };
+            tie(
+                &mut p.relations,
+                thief,
+                tick,
+                -THEFT_AFFINITY - extra,
+                -THEFT_TRUST - extra,
+            );
             bump(&mut p.emotions.0.anger, 0.3);
         }
+    }
+    for (thief, seen_by) in broken {
+        log.record(
+            tick,
+            EventKind::NormBroken {
+                entity: thief,
+                norm: srishti_domain::Norm::LeaveOthersStores,
+                seen_by,
+            },
+        );
     }
     // Watching someone succeed plants the idea, with part of the method.
     watched.sort_by(|a, b| a.1.cmp(&b.1));
@@ -1119,6 +1224,12 @@ fn feed(giver: &mut PersonItem, child: &mut PersonItem, tick: u64, log: &mut Eve
         );
     }
     giver.inventory.0.take(f, 1);
+    // Being fed teaches that one's own share food (M5d).
+    super::belief::learn_norm(
+        &mut child.social.0,
+        srishti_domain::Norm::ShareWithKin,
+        SHARE_NORM,
+    );
     child.needs.0.hunger = (child.needs.0.hunger - food_value(f)).max(0.0);
     child.life.0.stats.meals += 1;
     bump(&mut giver.emotions.0.joy, 0.1);
@@ -1225,6 +1336,9 @@ fn socialise<'w, 's>(
                 crate::language::ACCOMMODATE * f64::from(0.5 + trust),
                 &mut rng.0,
             );
+            if speech {
+                pass_on_beliefs(&speaker.social.0, &mut listener.social.0, trust, tick);
+            }
         }
         // News: each passes on a food place the other does not know of (M5c).
         if speech {
@@ -1253,6 +1367,56 @@ fn socialise<'w, 's>(
             me.needs.0.social = (me.needs.0.social - 0.6).max(0.0);
         }
     }
+}
+
+/// Beliefs and norms travel in talk (M5d): the speaker's strongest belief, scaled by how
+/// firmly they hold it, how far they are trusted and how well they are understood; and each
+/// norm the speaker holds more firmly than the listener, a tenth of the gap.
+fn pass_on_beliefs(
+    speaker: &srishti_domain::SocialState,
+    listener: &mut srishti_domain::SocialState,
+    trust: f32,
+    tick: u64,
+) {
+    let shared = crate::language::understanding(&speaker.lexicon, &listener.lexicon);
+    if let Some((name, b)) = speaker
+        .beliefs
+        .iter()
+        .max_by(|x, y| x.1.strength.total_cmp(&y.1.strength).then(y.0.cmp(x.0)))
+    {
+        let amount = BELIEF_SPREAD * b.strength * trust * shared;
+        super::belief::hear_belief(listener, name, b.cause, amount, tick);
+    }
+    for (&n, &v) in &speaker.norms {
+        let gap = v - super::belief::norm(listener, n);
+        if gap > 0.0 {
+            super::belief::learn_norm(listener, n, gap * NORM_SPREAD);
+        }
+    }
+}
+
+/// Sitting with someone who is sick eases the illness (M5d).
+fn care(carer: &mut PersonItem, patient: &mut PersonItem, tick: u64, log: &mut EventLog) {
+    if patient.vitals.0.illness <= 0.0 {
+        return;
+    }
+    patient.vitals.0.illness = (patient.vitals.0.illness - CARE_RELIEF).max(0.0);
+    carer.social.0.evidence.add(Role::Healer, 1.0);
+    carer
+        .social
+        .0
+        .evidence
+        .recognise(Role::Healer, patient.id.0, tick);
+    bump(&mut patient.emotions.0.affection, 0.1);
+    tie(&mut patient.relations, carer.id.0, tick, 0.05, 0.05);
+    tie(&mut carer.relations, patient.id.0, tick, 0.02, 0.0);
+    log.record(
+        tick,
+        EventKind::Cared {
+            carer: carer.id.0,
+            patient: patient.id.0,
+        },
+    );
 }
 
 fn give_tool<'w, 's>(

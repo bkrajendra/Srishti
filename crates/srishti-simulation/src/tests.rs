@@ -1424,8 +1424,20 @@ fn a_neglected_building_falls_to_ruin_and_is_salvaged() {
     }
 }
 
-#[test]
-fn taking_from_another_home_is_remembered_by_those_who_see_it() {
+/// A hungry thief and a home-owner beside a full home with no other food about. The owner
+/// holds the norm that others' stores are theirs at `norm`. Returns the thief, the owner,
+/// the owner's (affinity, trust) in the thief before, the theft event, the events of that
+/// tick and the next, and the owner then.
+fn robbery(
+    norm: f32,
+) -> (
+    EntityId,
+    EntityId,
+    (f32, f32),
+    srishti_domain::HistoryEvent,
+    Vec<srishti_domain::HistoryEvent>,
+    srishti_domain::HumanState,
+) {
     let sim = Simulation::create("w", valley(42, 96)).unwrap();
     let mut snap = {
         let mut s = sim;
@@ -1480,6 +1492,11 @@ fn taking_from_another_home_is_remembered_by_those_who_see_it() {
             } else {
                 h.social.home = Some(home);
                 h.needs.hunger = 0.0;
+                if norm > 0.0 {
+                    h.social
+                        .norms
+                        .insert(srishti_domain::Norm::LeaveOthersStores, norm);
+                }
             }
         }
     }
@@ -1494,34 +1511,43 @@ fn taking_from_another_home_is_remembered_by_those_who_see_it() {
         .map_or((0.0, 0.3), |t| (t.affinity, t.trust));
     let mut sim = Simulation::restore(snap).unwrap();
     let mut stole = None;
+    let mut after = Vec::new();
     for _ in 0..(day(&sim) * 2) {
         sim.step(1);
-        if let Some(e) = sim
-            .drain_events()
-            .into_iter()
+        let events = sim.drain_events();
+        if let Some(e) = events
+            .iter()
             .find(|e| matches!(e.kind, EventKind::Stole { .. }))
         {
-            stole = Some(e);
+            stole = Some(e.clone());
+            after = events;
             break;
         }
     }
     let Some(ev) = stole else {
         panic!("nobody took food from the home");
     };
+    sim.step(1);
+    after.extend(sim.drain_events());
+    let o = sim.entity(owner).unwrap().human.unwrap();
+    (thief, owner, before, ev, after, *o)
+}
+
+#[test]
+fn taking_from_another_home_is_remembered_by_those_who_see_it() {
+    let (thief, owner, before, ev, _, o) = robbery(0.0);
     let EventKind::Stole {
         thief: t,
-        home: h,
         noticed_by,
         amount,
+        ..
     } = ev.kind
     else {
         unreachable!()
     };
-    assert_eq!((t, h), (thief, home));
+    assert_eq!(t, thief);
     assert!(amount > 0);
     assert_eq!(noticed_by, vec![owner]);
-    sim.step(1);
-    let o = sim.entity(owner).unwrap().human.unwrap();
     let tie = o
         .relations
         .ties
@@ -1535,6 +1561,40 @@ fn taking_from_another_home_is_remembered_by_those_who_see_it() {
         o.memory
             .iter()
             .any(|m| m.kind == srishti_domain::MemoryKind::Robbed && m.about == Some(thief))
+    );
+    // Being robbed teaches the norm (M5d).
+    let learned = o
+        .social
+        .norms
+        .get(&srishti_domain::Norm::LeaveOthersStores)
+        .copied()
+        .unwrap_or(0.0);
+    assert!(learned >= 0.3, "norm after a theft {learned}");
+}
+
+#[test]
+fn a_thief_loses_more_with_those_who_hold_the_norm() {
+    let (thief, owner, before, _, after, o) = robbery(1.0);
+    let tie = o.relations.ties.get(&thief).unwrap();
+    // The plain loss (0.3 trust) plus the norm's (0.3 at full strength).
+    assert!(
+        tie.trust <= (before.1 - 0.55_f32).max(0.0) && tie.affinity <= before.0 - 0.5,
+        "{before:?} -> {tie:?}"
+    );
+    let broken: Vec<_> = after
+        .iter()
+        .filter_map(|e| match &e.kind {
+            EventKind::NormBroken {
+                entity,
+                norm,
+                seen_by,
+            } => Some((*entity, *norm, seen_by.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        broken,
+        vec![(thief, srishti_domain::Norm::LeaveOthersStores, vec![owner])]
     );
 }
 
@@ -1836,4 +1896,164 @@ fn strangers_with_other_words_teach_each_other_less() {
         foreign * 10 < same * 6,
         "same words {same}, foreign {foreign}"
     );
+}
+
+/// A founding band where the first founder holds the belief "Tesu" about sickness at
+/// `strength`, everyone else holds `others` of it, and everyone starts ill at `ill`.
+/// Runs `days` and returns the world and its events.
+fn believers(
+    seed: u64,
+    strength: f32,
+    others: f32,
+    ill: f32,
+    days: u64,
+) -> (Simulation, Vec<srishti_domain::HistoryEvent>) {
+    let mut sim = Simulation::create("w", valley(seed, 96)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let tick = snap.tick;
+    let first = snap.entities.iter().find(|e| e.human.is_some()).unwrap().id;
+    for e in &mut snap.entities {
+        let Some(h) = e.human.as_mut() else { continue };
+        let s = if e.id == first { strength } else { others };
+        if s > 0.0 {
+            h.social.beliefs.insert(
+                "Tesu".into(),
+                srishti_domain::Belief {
+                    cause: srishti_domain::Cause::Sickness,
+                    strength: s,
+                    since_tick: tick,
+                },
+            );
+        }
+        h.vitals.illness = ill;
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut events = Vec::new();
+    for _ in 0..days {
+        sim.step(day(&sim));
+        events.extend(sim.drain_events());
+    }
+    (sim, events)
+}
+
+#[test]
+fn a_belief_about_sickness_spreads_through_a_sick_band() {
+    let (mut holders, mut band, mut rites) = (0, 0, 0);
+    let seeds: usize = 5;
+    for seed in 1..=seeds as u64 {
+        let (mut sim, events) = believers(seed, 1.0, 0.0, 0.6, 40);
+        for e in sim.entities() {
+            let (Some(h), srishti_domain::Body::Human { birth_tick, .. }) = (e.human, e.body)
+            else {
+                continue;
+            };
+            let age = (sim.tick() as i64 - birth_tick) as f32 / (96.0 * 365.0);
+            if age < crate::rules::BELIEF_AGE {
+                continue;
+            }
+            band += 1;
+            holders += usize::from(h.social.beliefs.contains_key("Tesu"));
+        }
+        rites += events
+            .iter()
+            .filter(|e| {
+                matches!(&e.kind, EventKind::RitualHeld { belief: Some(b), attendees, .. }
+                    if b == "Tesu" && !attendees.is_empty())
+            })
+            .count();
+    }
+    // From one believer per band to three or more, through talk and rites, while the
+    // sickness lasts (it wears off in days here, so adoption stays partial).
+    assert!(
+        holders >= 3 * seeds,
+        "holders {holders} of {band}, rites {rites}"
+    );
+}
+
+/// Mean liking between people old enough to hold beliefs.
+fn closeness(sim: &mut Simulation) -> f32 {
+    let people: Vec<_> = sim.entities().into_iter().filter_map(|e| e.human).collect();
+    let ids: Vec<EntityId> = sim
+        .entities()
+        .into_iter()
+        .filter(|e| e.human.is_some())
+        .map(|e| e.id)
+        .collect();
+    let (mut sum, mut n) = (0.0, 0);
+    for h in &people {
+        for id in &ids {
+            if let Some(t) = h.relations.ties.get(id) {
+                sum += t.affinity;
+                n += 1;
+            }
+        }
+    }
+    sum / n.max(1) as f32
+}
+
+#[test]
+fn rites_bring_those_who_come_closer() {
+    let (mut with, mut without) = (0.0, 0.0);
+    for seed in 1..=5 {
+        let (mut a, events) = believers(seed, 1.0, 0.8, 0.6, 10);
+        let (mut b, _) = believers(seed, 0.0, 0.0, 0.6, 10);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(&e.kind, EventKind::RitualHeld { attendees, .. } if attendees.len() >= 3)),
+            "seed {seed}: no rite drew three people"
+        );
+        with += closeness(&mut a);
+        without += closeness(&mut b);
+    }
+    assert!(
+        with > without + 0.1,
+        "with rites {with:.3}, without {without:.3}"
+    );
+}
+
+#[test]
+fn recurring_droughts_give_rise_to_a_shared_belief() {
+    let (mut formed, mut majority) = (0, 0);
+    for seed in 1..=3 {
+        let mut sim = Simulation::create("w", valley(seed, 96)).unwrap();
+        sim.set_intervention_mode(InterventionMode::Nature).unwrap();
+        let mut events = Vec::new();
+        for _ in 0..4 {
+            sim.intervene(Intervention::Drought { days: 20 }).unwrap();
+            for _ in 0..25 {
+                sim.step(day(&sim));
+                events.extend(sim.drain_events());
+            }
+        }
+        let names: Vec<String> = events
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::BeliefFormed {
+                    name,
+                    cause: srishti_domain::Cause::Drought,
+                    ..
+                } => Some(name.clone()),
+                _ => None,
+            })
+            .collect();
+        formed += usize::from(!names.is_empty());
+        let people: Vec<_> = sim.entities().into_iter().filter_map(|e| e.human).collect();
+        let best = names
+            .iter()
+            .map(|n| {
+                people
+                    .iter()
+                    .filter(|h| h.social.beliefs.contains_key(n))
+                    .count()
+            })
+            .max()
+            .unwrap_or(0);
+        majority += usize::from(best * 2 > people.len());
+    }
+    assert!(
+        formed >= 2,
+        "a drought belief formed on {formed} of 3 seeds"
+    );
+    assert!(majority >= 1, "held by a majority on {majority} of 3 seeds");
 }

@@ -21,8 +21,9 @@ pub use agent::{
     Tie, Vitals,
 };
 pub use cognition::{
-    AgentContext, CallOutcome, DeliberationOutcome, DeliberationRequest, LlmCall, MemoryBrief,
-    PRIORITIES, PROPOSAL_SCHEMA_VERSION, PersonBrief, Proposal, SettlementBrief, Thought, Trigger,
+    AgentContext, BeliefBrief, CallOutcome, DeliberationOutcome, DeliberationRequest, LlmCall,
+    MemoryBrief, PRIORITIES, PROPOSAL_SCHEMA_VERSION, PersonBrief, Proposal, SettlementBrief,
+    Thought, Trigger,
 };
 pub use config::{ConfigError, GovernanceConfig, WorldConfig};
 pub use entity::{Body, EntityId, EntityRecord, Locomotion, Position, ResourceKind, Sex, Species};
@@ -33,14 +34,14 @@ pub use snapshot::{
     WorldStats,
 };
 pub use social::{
-    Goal, GoalKind, GoalSource, Lore, MemoryItem, MemoryKind, Role, RoleEvidence, SocialState,
-    Topic,
+    Belief, Cause, Gathering, Goal, GoalKind, GoalSource, Lore, MemoryItem, MemoryKind, Norm,
+    RitualKind, Role, RoleEvidence, SocialState, Topic,
 };
 pub use terrain::{Terrain, TerrainGrid};
 pub use time::{DAYS_PER_YEAR, Season, WorldTime};
 
 /// Version of the simulation rules. Bump when a rule change alters outcomes for the same seed.
-pub const SIM_VERSION: &str = "0.13.0";
+pub const SIM_VERSION: &str = "0.14.0";
 
 /// Stable identifier of a persisted world.
 pub type WorldId = String;

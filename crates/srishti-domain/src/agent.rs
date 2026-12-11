@@ -257,6 +257,10 @@ pub enum ActivityKind {
     Tame,
     /// Take materials from a ruin (M5b).
     Salvage,
+    /// Attending a mourning or rite (M5d).
+    Ritual,
+    /// Sitting with someone who is ill (M5d).
+    Care,
 }
 
 /// What the agent is doing now and why. `reason` is a short, human-readable explanation.

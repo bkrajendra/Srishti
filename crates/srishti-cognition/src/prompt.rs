@@ -5,7 +5,7 @@ use serde::Deserialize;
 use srishti_domain::{AgentContext, DeliberationRequest, EntityId, GoalKind, Proposal, Trigger};
 
 /// Bump when the prompt changes in a way that could change answers.
-pub const PROMPT_VERSION: u32 = 2;
+pub const PROMPT_VERSION: u32 = 3;
 /// Largest reply accepted before parsing.
 const MAX_REPLY_BYTES: usize = 8 * 1024;
 
@@ -17,6 +17,7 @@ pub fn goal_name(g: GoalKind) -> &'static str {
         GoalKind::TeachOthers => "teach_others",
         GoalKind::BeWithPeople => "be_with_people",
         GoalKind::Explore => "explore",
+        GoalKind::HonourBelief => "honour_belief",
     }
 }
 
@@ -28,6 +29,7 @@ fn goal_meaning(g: GoalKind) -> &'static str {
         GoalKind::TeachOthers => "teach what you know (target: whom to teach)",
         GoalKind::BeWithPeople => "spend time with others (target: whom to be with)",
         GoalKind::Explore => "roam, hunt and look for new places",
+        GoalKind::HonourBelief => "keep the rites of what you believe and gather others to them",
     }
 }
 
@@ -54,6 +56,7 @@ fn priority_meaning(g: GoalKind) -> &'static str {
         GoalKind::TeachOthers => "those who know a skill teach those who do not",
         GoalKind::BeWithPeople => "people spend time together",
         GoalKind::Explore => "people range further afield",
+        GoalKind::HonourBelief => "people gather for the rites",
     }
 }
 

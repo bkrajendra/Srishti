@@ -259,6 +259,33 @@ pub enum EventKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         noticed_by: Vec<EntityId>,
     },
+    /// Someone came to believe something new explains their troubles (M5d).
+    BeliefFormed {
+        entity: EntityId,
+        name: String,
+        cause: crate::social::Cause,
+    },
+    /// A mourning or rite ended (M5d).
+    RitualHeld {
+        host: EntityId,
+        ritual: crate::social::RitualKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        belief: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        for_whom: Option<EntityId>,
+        attendees: Vec<EntityId>,
+    },
+    /// Someone acted against what others expect, and was seen (M5d).
+    NormBroken {
+        entity: EntityId,
+        norm: crate::social::Norm,
+        seen_by: Vec<EntityId>,
+    },
+    /// Someone sat with a person who was ill (M5d).
+    Cared {
+        carer: EntityId,
+        patient: EntityId,
+    },
     /// An observer chose which model thinks for this person (None: the world default).
     ModelAssigned {
         entity: EntityId,
@@ -306,6 +333,10 @@ impl EventKind {
             EventKind::StructureRuined { .. } => "structure_ruined",
             EventKind::RuinCleared { .. } => "ruin_cleared",
             EventKind::Stole { .. } => "stole",
+            EventKind::BeliefFormed { .. } => "belief_formed",
+            EventKind::RitualHeld { .. } => "ritual_held",
+            EventKind::NormBroken { .. } => "norm_broken",
+            EventKind::Cared { .. } => "cared",
         }
     }
 }

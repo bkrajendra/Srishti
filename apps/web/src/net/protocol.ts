@@ -122,12 +122,16 @@ export interface Tie {
   quarrels?: number;
 }
 
-export type Role = "gatherer" | "hunter" | "craftsperson" | "builder" | "teacher" | "researcher" | "farmer";
-export type GoalKind = "provide_family" | "master_craft" | "build_shelter" | "teach_others" | "be_with_people" | "explore";
+export type Role =
+  | "gatherer" | "hunter" | "craftsperson" | "builder" | "teacher" | "researcher" | "farmer"
+  | "healer" | "ritual_leader";
+export type GoalKind =
+  | "provide_family" | "master_craft" | "build_shelter" | "teach_others" | "be_with_people" | "explore"
+  | "honour_belief";
 export type GoalSource = "routine" | "deliberated";
 export type MemoryKind =
   | "child_born" | "bereaved" | "partnered" | "discovered" | "was_taught" | "taught"
-  | "built" | "quarrel" | "injured" | "hunted_well" | "was_helped" | "robbed";
+  | "built" | "quarrel" | "injured" | "hunted_well" | "was_helped" | "robbed" | "gathered";
 
 export interface MemoryItem {
   tick: number;
@@ -171,6 +175,32 @@ export interface SocialState {
   lore?: Lore[];
   /** Words this person uses, by concept (M5c part 2). */
   lexicon?: Record<string, string>;
+  /** What they believe, by name (M5d). */
+  beliefs?: Record<string, Belief>;
+  /** How firmly they hold each norm, 0..1 (M5d). */
+  norms?: Partial<Record<Norm, number>>;
+  /** A gathering they have called (M5d). */
+  hosting?: Gathering;
+}
+
+export type Cause = "drought" | "sickness" | "death" | "predator";
+export type Norm = "share_with_kin" | "leave_others_stores";
+export type RitualKind = "mourning" | "rite";
+
+export interface Belief {
+  cause: Cause;
+  strength: number;
+  since_tick: number;
+}
+
+export interface Gathering {
+  kind: RitualKind;
+  pos: Position;
+  start_tick: number;
+  until_tick: number;
+  belief?: string;
+  for_whom?: EntityId;
+  attendees: EntityId[];
 }
 
 export type Topic = "food" | "danger";
@@ -198,7 +228,8 @@ export interface Relations {
 export type ActivityKind =
   | "idle" | "wander" | "drink" | "forage" | "eat" | "sleep" | "flee"
   | "socialise" | "hunt" | "feed" | "court" | "follow" | "graze"
-  | "gather" | "craft" | "build" | "store" | "fetch" | "tend" | "harvest" | "tame" | "salvage";
+  | "gather" | "craft" | "build" | "store" | "fetch" | "tend" | "harvest" | "tame" | "salvage"
+  | "ritual" | "care";
 
 export interface Activity {
   kind: ActivityKind;
@@ -545,6 +576,10 @@ export type EventKind =
   | { kind: "structure_ruined"; entity: EntityId; structure: string }
   | { kind: "ruin_cleared"; entity: EntityId; structure: string }
   | { kind: "stole"; thief: EntityId; home: EntityId; amount: number; noticed_by?: EntityId[] }
+  | { kind: "belief_formed"; entity: EntityId; name: string; cause: Cause }
+  | { kind: "ritual_held"; host: EntityId; ritual: RitualKind; belief?: string; for_whom?: EntityId; attendees: EntityId[] }
+  | { kind: "norm_broken"; entity: EntityId; norm: Norm; seen_by: EntityId[] }
+  | { kind: "cared"; carer: EntityId; patient: EntityId }
   | { kind: "animals_arrived"; species: Species; count: number; x: number; y: number }
   | { kind: "settlement_founded"; settlement: number; name: string; x: number; y: number; residents: number; structures: number }
   | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string }

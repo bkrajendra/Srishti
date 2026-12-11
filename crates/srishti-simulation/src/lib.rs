@@ -101,6 +101,7 @@ fn build_schedule() -> Schedule {
                 needs::update_animals,
                 needs::illness,
                 social::daily,
+                belief::daily, // beliefs, gatherings, norms (M5d)
                 social::weather_structures,
                 farming::grow_fields,
                 farming::keep_animals,
