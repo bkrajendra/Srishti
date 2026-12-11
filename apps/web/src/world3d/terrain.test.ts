@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { HeightField, tint } from "./terrain";
+import { HeightField, tileColour, tint } from "./terrain";
+import { SNOW_COLOUR } from "./palette";
 import type { TerrainGrid } from "../net/protocol";
 
 const grid: TerrainGrid = {
@@ -47,5 +48,19 @@ describe("HeightField", () => {
     expect(tint(3, 4)).toBe(tint(3, 4));
     expect(tint(3, 4)).toBeGreaterThanOrEqual(0.92);
     expect(tint(3, 4)).toBeLessThanOrEqual(1.08);
+  });
+});
+
+describe("tileColour", () => {
+  it("caps high mountains with snow and keeps lower ones rocky", () => {
+    expect(tileColour("mountain", 300, 0, 0)).toEqual(SNOW_COLOUR);
+    expect(tileColour("mountain", 200, 0, 0)).not.toEqual(SNOW_COLOUR);
+  });
+
+  it("lightens land with height but not water", () => {
+    const low = tileColour("grass", 10, 3, 4);
+    const high = tileColour("grass", 150, 3, 4);
+    expect(high[1]).toBeGreaterThan(low[1]);
+    expect(tileColour("water", 10, 3, 4)).toEqual(tileColour("water", 150, 3, 4));
   });
 });

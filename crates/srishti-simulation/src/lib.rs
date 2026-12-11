@@ -501,8 +501,8 @@ impl Simulation {
                 let t = self.terrain();
                 let ok = match kind {
                     ResourceKind::Water => {
-                        t.index(x.floor() as i64, y.floor() as i64).is_some()
-                            && !walkable(t, *x, *y)
+                        t.get(x.floor() as i64, y.floor() as i64)
+                            == Some(srishti_domain::Terrain::Water)
                     }
                     ResourceKind::Meat => false,
                     _ => walkable(t, *x, *y),

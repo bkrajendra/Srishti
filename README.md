@@ -85,7 +85,7 @@ cargo run --release -p srishti-host -- init --seed 42
 cargo run --release -p srishti-host -- run
 ```
 
-`--seed` fixes how the world is generated: the same seed gives the same valley, the same starting people and animals. 42 is just the default used in examples and tests; pick any number for a different world. `init` adds a new world each time, so if a database holds more than one, `run` asks you to choose with `--world <id>` (`srishti-host worlds` lists them). Use `--release`: a debug build is much slower.
+`--seed` fixes how the world is generated: the same seed gives the same valley (a river valley between hills, with impassable snow-capped mountain ranges on most seeds), the same starting people and animals. Terrain is saved with the world, so a world created before 2026-12-11 keeps its older, flatter land; run `init` again for the new relief. `cargo run -p srishti-simulation --example terrain -- <seed>` previews a seed's map as text. 42 is just the default used in examples and tests; pick any number for a different world. `init` adds a new world each time, so if a database holds more than one, `run` asks you to choose with `--world <id>` (`srishti-host worlds` lists them). Use `--release`: a debug build is much slower.
 
 **3. Config file.** The host reads `--config <path>` or `SRISHTI_CONFIG` if set, otherwise `srishti.toml` in the folder you start it from, otherwise built-in defaults. Copy `srishti.example.toml` to `srishti.toml` in the repo root and start the host from there. The first log line names the file it loaded, or warns that it found none. Check `[database] url`: it must point at the database you ran `init` against (default `sqlite://./data/srishti.db`), otherwise the host looks for your world in a different, empty database.
 

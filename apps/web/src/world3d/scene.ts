@@ -21,9 +21,9 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Scene } from "@babylonjs/core/scene";
 import type { EntityId, EntityRecord, MoverDto, ServerMessage, TerrainGrid, WorldStatus } from "../net/protocol";
-import { HUMAN_COLOUR, RESOURCE_COLOURS, SELECTION_COLOUR, SETTLEMENT_COLOUR, SPECIES_COLOURS, STRUCTURE_COLOURS, TERRAIN_COLOURS } from "./palette";
+import { HUMAN_COLOUR, RESOURCE_COLOURS, SELECTION_COLOUR, SETTLEMENT_COLOUR, SPECIES_COLOURS, STRUCTURE_COLOURS } from "./palette";
 import { FrameClock, MAX_SLIDE_TILES } from "./interp";
-import { HeightField, tint } from "./terrain";
+import { HeightField, tileColour } from "./terrain";
 
 type Rgb = [number, number, number];
 
@@ -371,9 +371,8 @@ export class WorldScene {
           [x, y + 1],
         ];
         corners.forEach(([cx, cy], k) => positions.set([cx, hf.corner(cx, cy), cy], t * 12 + k * 3));
-        const base = TERRAIN_COLOURS[grid.tiles[t] ?? "grass"];
-        const f = tint(x, y);
-        for (let k = 0; k < 4; k++) colours.set([base[0] * f, base[1] * f, base[2] * f, 1], t * 16 + k * 4);
+        const [r, g, b] = tileColour(grid.tiles[t] ?? "grass", grid.elevation[t] ?? 0, x, y);
+        for (let k = 0; k < 4; k++) colours.set([r, g, b, 1], t * 16 + k * 4);
         const v = t * 4;
         indices.set([v, v + 2, v + 1, v, v + 3, v + 2], t * 6);
       }

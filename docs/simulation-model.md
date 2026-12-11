@@ -138,4 +138,8 @@ Thresholds live in the world config under `governance`; defaults in brackets.
 | Animal | `Id`, `Pos`, `Animal`, `Loco`, `Needs`, `Vitals`, `Activity`, `Life`, optional `Mother` | deer, rabbit, boar; one wolf per 12 starting animals (max 2) |
 | Resource | `Id`, `Pos`, `ResourceNode` | water (shore), berries, fibre, wood, stone (finite), clay (slow) |
 
-Terrain: tile grid with grass, forest, water, rock, clay and hill, plus per-tile elevation for rendering. A meandering river guarantees fresh water.
+Terrain: tile grid with grass, forest, water, rock, clay, hill and mountain, plus per-tile elevation in metres (about 4 to 320 m; one tile is 10 m across). A meandering river runs north to south along the floor of a broad valley; rolling ground rises towards the east and west edges, and ridged mountain ranges appear where a coarse mask allows, so some regions stay open plains. Small lakes fill hollows away from the river.
+
+- Mountain tiles (the highest ground) are impassable, like water. Ranges split the land and funnel travel through passes; founders always start in a region holding at least a fifth of the walkable land.
+- Climbing slows walkers: every metre gained costs 0.15 tiles of flat walking (`CLIMB_TILES_PER_M` in `nav.rs`), and descending is free. A* uses the same cost, so routes prefer valleys and passes, and path smoothing never shortcuts over a ridge the route went around.
+- Worlds store their terrain in the snapshot, so worlds made before this change keep their old, flat terrain; only new worlds get the relief. `cargo run -p srishti-simulation --example terrain -- <seed>` prints a map and its terrain mix.

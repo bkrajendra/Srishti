@@ -8,7 +8,12 @@ export const TERRAIN_COLOURS: Record<Terrain, [number, number, number]> = {
   rock: [0.55, 0.53, 0.5],
   clay: [0.66, 0.45, 0.3],
   hill: [0.58, 0.56, 0.38],
+  mountain: [0.48, 0.46, 0.45],
 };
+
+/** Mountain tops above this elevation (metres) are drawn snow-capped. */
+export const SNOW_LINE_M = 240;
+export const SNOW_COLOUR: [number, number, number] = [0.93, 0.94, 0.96];
 
 export const RESOURCE_COLOURS: Record<ResourceKind, [number, number, number]> = {
   water: [0.3, 0.6, 0.9],

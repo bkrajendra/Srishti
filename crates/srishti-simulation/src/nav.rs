@@ -125,6 +125,13 @@ impl Regions {
     }
 }
 
+/// Extra effort of climbing, in tiles of flat walking per metre gained. One tile is 10 m, so a
+/// 1-in-10 grade takes about 2.5 times as long as flat ground. Descending costs nothing extra.
+pub const CLIMB_TILES_PER_M: f32 = 0.15;
+
+/// A smoothed path segment may not rise more than this above both of its ends.
+const SMOOTH_RISE_M: f32 = 4.0;
+
 /// A* from `from` to the tile of `goal` (or a walkable neighbour if the goal tile is not
 /// walkable). Returns waypoints at tile centres, smoothed, ending with `goal` itself when it is
 /// walkable. `None` when unreachable within `budget` expanded nodes.
@@ -183,8 +190,11 @@ pub fn find_path(
             if !walk(nx, ny) || (dx != 0 && dy != 0 && (!walk(x + dx, y) || !walk(x, y + dy))) {
                 continue;
             }
-            let cost = g[i as usize] + if dx != 0 && dy != 0 { 1.414 } else { 1.0 };
             let j = idx(nx, ny);
+            let climb = (t.elevation[j] - t.elevation[i as usize]).max(0.0);
+            let cost = g[i as usize]
+                + if dx != 0 && dy != 0 { 1.414 } else { 1.0 }
+                + climb * CLIMB_TILES_PER_M;
             if cost < g[j] {
                 g[j] = cost;
                 came[j] = i;
@@ -212,14 +222,18 @@ pub fn find_path(
     Some(smooth(t, from, tiles))
 }
 
-/// Drop waypoints that can be skipped in a straight, walkable line.
+/// Drop waypoints that can be skipped in a straight, walkable line that does not climb over a
+/// ridge the route went around.
 fn smooth(t: &TerrainGrid, from: Position, pts: Vec<Position>) -> Vec<Position> {
     let mut out = Vec::new();
     let mut anchor = from;
     let mut k = 0;
     while k < pts.len() {
         let mut far = k;
-        while far + 1 < pts.len() && walkable_line(t, anchor, pts[far + 1]) {
+        while far + 1 < pts.len()
+            && walkable_line(t, anchor, pts[far + 1])
+            && !crosses_rise(t, anchor, pts[far + 1])
+        {
             far += 1;
         }
         out.push(pts[far]);
@@ -227,6 +241,15 @@ fn smooth(t: &TerrainGrid, from: Position, pts: Vec<Position>) -> Vec<Position> 
         k = far + 1;
     }
     out
+}
+
+fn crosses_rise(t: &TerrainGrid, a: Position, b: Position) -> bool {
+    let limit = t.elevation_at(a.x, a.y).max(t.elevation_at(b.x, b.y)) + SMOOTH_RISE_M;
+    let steps = (a.distance(b) / 0.5).ceil().max(1.0) as u32;
+    (1..steps).any(|i| {
+        let f = i as f32 / steps as f32;
+        t.elevation_at(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f) > limit
+    })
 }
 
 pub fn walkable_line(t: &TerrainGrid, a: Position, b: Position) -> bool {
@@ -287,6 +310,54 @@ mod tests {
             );
             prev = *p;
         }
+    }
+
+    #[test]
+    fn prefers_a_pass_over_a_peak() {
+        // Open 21 x 11 map with a mountain wall at x = 10 that has a gap at y = 10, and a
+        // tall walkable hill in front of the wall's middle.
+        let (w, h) = (21i64, 11i64);
+        let mut t = TerrainGrid {
+            width: w as u32,
+            height: h as u32,
+            tiles: vec![Terrain::Grass; (w * h) as usize],
+            elevation: vec![0.0; (w * h) as usize],
+        };
+        for y in 0..h - 1 {
+            t.tiles[(y * w + 10) as usize] = Terrain::Mountain;
+        }
+        for y in 0..h {
+            for x in 0..w {
+                let d = ((x - 5).abs()).max((y - 5).abs()) as f32;
+                t.elevation[(y * w + x) as usize] = (60.0 - d * 15.0).max(0.0);
+            }
+        }
+        let r = Regions::build(&t);
+        assert!(r.reachable(Position::new(1.5, 5.5), Position::new(19.5, 5.5)));
+        let path = find_path(
+            &t,
+            &r,
+            Position::new(1.5, 5.5),
+            Position::new(19.5, 5.5),
+            5000,
+        )
+        .unwrap();
+        assert!(
+            path.iter().any(|p| p.y > 9.0),
+            "goes through the pass: {path:?}"
+        );
+        let mut prev = Position::new(1.5, 5.5);
+        for p in &path {
+            assert!(
+                walkable_line(&t, prev, *p),
+                "{prev:?} -> {p:?} crosses the range"
+            );
+            prev = *p;
+        }
+        assert!(
+            path.iter().all(|p| t.elevation_at(p.x, p.y) < 50.0),
+            "skirts the hill top: {path:?}"
+        );
     }
 
     #[test]

@@ -8,7 +8,7 @@ export type Sex = "female" | "male";
 export type Species = "deer" | "rabbit" | "boar" | "wolf";
 export type ResourceKind =
   | "water" | "berries" | "wood" | "stone" | "clay" | "fibre" | "meat" | "brick" | "stone_tool";
-export type Terrain = "grass" | "forest" | "water" | "rock" | "clay" | "hill";
+export type Terrain = "grass" | "forest" | "water" | "rock" | "clay" | "hill" | "mountain";
 
 export interface Position {
   x: number;

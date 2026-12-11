@@ -3,14 +3,14 @@ use srishti_domain::{ActivityKind as K, Position};
 
 use super::{chases, finish};
 use crate::components::*;
-use crate::nav::{find_path, walkable_line};
+use crate::nav::{CLIMB_TILES_PER_M, find_path, walkable_line};
 use crate::rules::REACH;
 
 /// Search limit for one A* query, in expanded tiles.
 const PATH_BUDGET: usize = 6000;
 
-/// Phase 7: chase moving targets, then step towards the destination. Movement never enters
-/// water; a blocked step slides along one axis, and a blocked agent next to its target
+/// Phase 7: chase moving targets, then step towards the destination. Climbing slows walkers
+/// (see [`CLIMB_TILES_PER_M`]). Movement never enters water or mountains; a blocked step slides along one axis, and a blocked agent next to its target
 /// (such as water at the shore) counts as arrived.
 pub fn move_entities(
     clock: Res<Clock>,
@@ -90,7 +90,29 @@ pub fn move_entities(
                 .into_iter()
                 .find(|c| terrain.0.walkable(c.x, c.y) && c.distance(target) < d)
             {
-                Some(next) => pos.0 = next,
+                Some(next) => {
+                    // Climbing eats into this tick's walking; a step it cannot afford is
+                    // taken in part.
+                    let rise = terrain.0.elevation_at(next.x, next.y)
+                        - terrain.0.elevation_at(pos.0.x, pos.0.y);
+                    let extra = rise.max(0.0) * CLIMB_TILES_PER_M;
+                    let cost = stride + extra;
+                    let left = budget + stride;
+                    if cost <= left {
+                        budget = left - cost;
+                        pos.0 = next;
+                    } else {
+                        let f = left / cost;
+                        let part = Position::new(
+                            pos.0.x + (next.x - pos.0.x) * f,
+                            pos.0.y + (next.y - pos.0.y) * f,
+                        );
+                        if terrain.0.walkable(part.x, part.y) {
+                            pos.0 = part;
+                        }
+                        break;
+                    }
+                }
                 None => {
                     loco.0.target = None;
                     loco.0.path.clear();

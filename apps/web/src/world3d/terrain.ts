@@ -1,4 +1,5 @@
-import type { TerrainGrid } from "../net/protocol";
+import type { Terrain, TerrainGrid } from "../net/protocol";
+import { SNOW_COLOUR, SNOW_LINE_M, TERRAIN_COLOURS } from "./palette";
 
 /** Vertical exaggeration: elevation metres to scene units (1 unit = 1 tile = 10 m). */
 const HEIGHT_SCALE = 0.05;
@@ -89,4 +90,16 @@ export function tint(x: number, y: number): number {
   let h = (x * 374761393 + y * 668265263) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return 0.92 + ((h >>> 0) % 1000) / 1000 * 0.16;
+}
+
+/**
+ * Flat colour for one tile: its terrain colour, lightened with height so ridges and valley
+ * floors read at a glance, and snow on the highest mountain tops.
+ */
+export function tileColour(kind: Terrain, elevation: number, x: number, y: number): [number, number, number] {
+  if (kind === "mountain" && elevation >= SNOW_LINE_M) return SNOW_COLOUR;
+  const base = TERRAIN_COLOURS[kind] ?? TERRAIN_COLOURS.grass;
+  const lift = kind === "water" ? 1 : 0.88 + Math.min(Math.max(elevation, 0), 320) / 320 * 0.3;
+  const f = tint(x, y) * lift;
+  return [Math.min(base[0] * f, 1), Math.min(base[1] * f, 1), Math.min(base[2] * f, 1)];
 }

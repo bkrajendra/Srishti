@@ -171,41 +171,85 @@ fn fractal(seed: u64, x: f32, y: f32) -> f32 {
         + 0.15 * value_noise(seed ^ 0x5A, x, y, 4.0)
 }
 
+/// Highest peak, in metres. Lowlands sit around 10-40 m, hills 80-150 m, ranges above that.
+pub const MAX_ELEVATION_M: f32 = 320.0;
+
+fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Sharp-crested noise for mountain ranges: 1 on the crest line, falling off either side.
+fn ridged(seed: u64, x: f32, y: f32) -> f32 {
+    let r = |s: u64, cell: f32| 1.0 - (2.0 * value_noise(s, x, y, cell) - 1.0).abs();
+    let v = 0.65 * r(seed, 22.0) + 0.35 * r(seed ^ 0x3C, 9.0);
+    v * v * v
+}
+
 fn generate_terrain(config: &WorldConfig, rng: &mut ChaCha8Rng) -> TerrainGrid {
     let (w, h) = (config.width as i64, config.height as i64);
     let elev_seed: u64 = rng.random();
     let moist_seed: u64 = rng.random();
-    let mut elevation = Vec::with_capacity((w * h) as usize);
-    let mut moisture = Vec::with_capacity((w * h) as usize);
+    let ridge_seed: u64 = rng.random();
+
+    // A meandering river from north to south guarantees fresh water in every world. It is
+    // laid out first so the land can be shaped into a valley around it.
+    let mut river = Vec::with_capacity(h as usize);
+    let mut rx = w / 2 + rng.random_range(-(w / 6)..=(w / 6));
+    for _ in 0..h {
+        river.push(rx);
+        rx = (rx + rng.random_range(-1..=1)).clamp(2, w - 3);
+    }
+
+    let n = (w * h) as usize;
+    let mut raw = Vec::with_capacity(n);
+    let mut moisture = Vec::with_capacity(n);
+    let mut hollow = Vec::with_capacity(n);
     for y in 0..h {
         for x in 0..w {
-            // Valley shape: lower in the middle column band, higher towards east and west edges.
-            let edge = ((x as f32 / w as f32) - 0.5).abs() * 0.5;
-            elevation.push((fractal(elev_seed, x as f32, y as f32) * 0.8 + edge).clamp(0.0, 1.0));
-            moisture.push(fractal(moist_seed, x as f32, y as f32));
+            let (fx, fy) = (x as f32, y as f32);
+            // Rolling ground everywhere, rising towards the east and west edges.
+            let edge = ((fx / w as f32) - 0.5).abs() * 2.0;
+            let rolling = fractal(elev_seed, fx, fy);
+            // Mountain ranges only where a broad mask allows, so some regions stay open.
+            let mask = smoothstep(0.35, 0.62, value_noise(ridge_seed ^ 0x77, fx, fy, 36.0));
+            let range = ridged(ridge_seed, fx, fy) * mask * (0.55 + 0.45 * edge);
+            // The river valley: a broad floor that climbs to the surrounding hills.
+            let d = (x - river[y as usize]).abs() as f32;
+            let valley = smoothstep(1.5, 16.0, d);
+            let e = (0.45 * rolling + 0.25 * edge + 0.9 * range) * (0.3 + 0.7 * valley);
+            raw.push(e);
+            hollow.push(rolling < 0.2 && d > 6.0);
+            moisture.push(fractal(moist_seed, fx, fy));
         }
     }
+    // Normalise so every seed spans the full relief, then bend the curve so lowlands are
+    // broad and peaks are sharp.
+    let (lo, hi) = raw
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(a, b), e| (a.min(*e), b.max(*e)));
+    let span = (hi - lo).max(f32::EPSILON);
+    let elevation: Vec<f32> = raw.iter().map(|e| ((e - lo) / span).powf(1.35)).collect();
 
     let mut tiles: Vec<Terrain> = elevation
         .iter()
         .zip(&moisture)
-        .map(|(&e, &m)| match () {
-            _ if e < 0.2 => Terrain::Water,
-            _ if e > 0.74 && m < 0.45 => Terrain::Rock,
-            _ if e > 0.68 => Terrain::Hill,
-            _ if m > 0.58 => Terrain::Forest,
+        .zip(&hollow)
+        .map(|((&e, &m), &hollow)| match () {
+            // Ponds and lakes collect in hollows of the rolling ground.
+            _ if hollow && e < 0.3 => Terrain::Water,
+            _ if e > 0.6 => Terrain::Mountain,
+            _ if e > 0.42 && m < 0.5 => Terrain::Rock,
+            _ if e > 0.3 => Terrain::Hill,
+            _ if m > 0.56 => Terrain::Forest,
             _ => Terrain::Grass,
         })
         .collect();
-
-    // A meandering river from north to south guarantees fresh water in every world.
-    let mut rx = w / 2 + rng.random_range(-(w / 6)..=(w / 6));
-    for y in 0..h {
+    for (y, &rx) in river.iter().enumerate() {
         for dx in 0..2 {
             let x = (rx + dx).clamp(0, w - 1);
-            tiles[(y * w + x) as usize] = Terrain::Water;
+            tiles[y * w as usize + x as usize] = Terrain::Water;
         }
-        rx = (rx + rng.random_range(-1..=1)).clamp(2, w - 3);
     }
 
     // Clay forms on damp banks next to water.
@@ -234,7 +278,7 @@ fn generate_terrain(config: &WorldConfig, rng: &mut ChaCha8Rng) -> TerrainGrid {
 
     let elevation_m = elevation
         .iter()
-        .map(|e| (e * 60.0 * 10.0).round() / 10.0)
+        .map(|e| (4.0 + e * (MAX_ELEVATION_M - 4.0)).round())
         .collect();
     TerrainGrid {
         width: config.width,
@@ -307,9 +351,12 @@ fn place_resources(
     }
 }
 
-/// Pick a walkable starting area within a few tiles of water, preferring the map centre.
+/// Pick a walkable starting area within a few tiles of water, preferring the map centre and
+/// avoiding small pockets walled in by mountains and water.
 fn choose_home(terrain: &TerrainGrid, rng: &mut ChaCha8Rng) -> Position {
     let (w, h) = (terrain.width as i64, terrain.height as i64);
+    let regions = crate::nav::Regions::build(terrain);
+    let roomy = regions.land() / 5;
     let near_water = |x: i64, y: i64| {
         (-4..=4).any(|dy| (-4..=4).any(|dx| terrain.get(x + dx, y + dy) == Some(Terrain::Water)))
     };
@@ -317,8 +364,12 @@ fn choose_home(terrain: &TerrainGrid, rng: &mut ChaCha8Rng) -> Position {
         for _ in 0..400 {
             let x = w / 2 + rng.random_range(-radius..=radius);
             let y = h / 2 + rng.random_range(-radius..=radius);
-            if terrain.get(x, y).is_some_and(Terrain::walkable) && near_water(x, y) {
-                return Position::new(x as f32 + 0.5, y as f32 + 0.5);
+            let p = Position::new(x as f32 + 0.5, y as f32 + 0.5);
+            if terrain.get(x, y).is_some_and(Terrain::walkable)
+                && near_water(x, y)
+                && regions.size(regions.at(p)) >= roomy
+            {
+                return p;
             }
         }
     }

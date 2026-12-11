@@ -257,6 +257,8 @@ All four species were alive at year 30 on every seed; a species at zero in a qua
 
 Known gaps: winter food is still short on crowded seeds (7 and 99) once people pass about 45, as in the control; thirst deaths in those famine winters are slightly up (fixed bug: people chased penned animals across water while thirsty). Herbivore numbers sit low under wolves (3 to 10 per species). Planting time varies widely by seed (year 1 to 16). Pens can outnumber herds (6 to 9 per world). Winter storage (pots, spoilage) is M5b.
 
+**Terrain relief (2026-12-11, sim 0.10.0).** Owner asked for valleys and mountains. Worldgen now shapes a river valley, rolling hills rising to the east and west, ridged mountain ranges (impassable `mountain` tiles, snow-capped above 240 m in the viewer) and lakes in hollows; elevation spans about 4 to 320 m. Climbing costs 0.15 tiles per metre in movement and A*. Old worlds keep their saved terrain. 30-year quarterly soak, same five seeds (people at 30 / starvation / thirst deaths, before in brackets): 42: 35 / 7 / 6 (41 / 3 / 2); 7: 37 / 15 / 5 (48 / 12 / 5); 11: 41 / 10 / 10 (54 / 0 / 0); 3: 63 / 0 / 0 (46 / 0 / 0); 99: 66 / 0 / 0 (48 / 7 / 2). All bands grew and all species were alive at year 30. Harder seeds (11 especially) now lose people to thirst in famine winters; likely cause is uphill water trips from settlements on valley sides. Follow-up: weigh climb cost when choosing a water source and a settlement site.
+
 #### M5b: Production chains, upkeep and property (spec 10.3, 10.4, 15; carries M2 follow-ups)
 
 Scope:
