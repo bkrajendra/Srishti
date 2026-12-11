@@ -23,7 +23,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** to **M5h** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a** to **M5i** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -64,7 +64,9 @@ Milestones **M0a** to **M5h** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M5h, research and later techniques.** Curious people run deliberate experiments, trying two materials together and keeping notes of what they have tried; that is how copper smelting is found, from ore at the foot of the mountains heated in a kiln. Wheels and carts let one person haul far more, a copper axe outlasts stone ones, and a full store gives someone the idea of a tally stick. Crafts marked into a record house can be learned from it later, even after everyone who knew them has died.
 
-Next: M5i (deity mode). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M5i, deity mode.** The third intervention mode sends messages, never miracles: a dream or vision to one person, urging a goal or explaining a hardship, and omens during a drought or a time of plenty. People with faith may take it to heart; the curious and patient dismiss it. A believed goal is checked exactly as a deliberation's would be, and every message is recorded with what came of it.
+
+Next: M6a (simulation scale), as the owner chose; the big-population check for M5f waits on it. The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 
@@ -283,8 +285,8 @@ Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`, `POST /v1/cognition/
 | `GET /v1/world/settlements` | Every settlement, abandoned ones included: centre, radius, homes, residents, stored food, pressure, leader's office and priority, pending vote |
 | `GET /v1/world/economy` | Trade record: exchange count, units traded per good, food-per-unit rates per good per season, recognised markets, and the money good if one has emerged |
 | `POST /v1/world/pause`, `resume`, `speed`, `step`, `checkpoint` | Clock controls |
-| `POST /v1/world/intervention-mode` `{"mode":"nature"}` | Raise the intervention mode (never lowered; marks the world influenced) |
-| `POST /v1/world/interventions` `{"act":"drought","days":10}` | Nature acts: `drought`, `bounty`, `spawn_resource`, `spawn_animals`; 409 in observer mode |
+| `POST /v1/world/intervention-mode` `{"mode":"nature"}` | Raise the intervention mode to `nature` or `deity` (never lowered; marks the world influenced) |
+| `POST /v1/world/interventions` `{"act":"drought","days":10}` | Nature acts: `drought`, `bounty`, `spawn_resource`, `spawn_animals`; 409 in observer mode. Deity acts: `{"act":"message","entity":7,"revelation":{"type":"goal","goal":"explore"}}` (or `{"type":"belief","cause":"drought"}`) and `{"act":"omen"}`; 409 below deity mode |
 | `GET /v1/cognition/models` | Model registry: id, provider, model name, availability, whether priced, default and fallback order (no keys) |
 | `POST /v1/cognition/spend-cap` `{"monthly_cap_inr":250}` | Set the monthly ₹ cap at runtime (`0` = no cap, `null` = back to config); admin token |
 | `GET /v1/world/llm-calls?entity=&outcome=&before=&limit=` | Model call audit log, newest first, without text; page with `next_before` (limit up to 200) |

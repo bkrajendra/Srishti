@@ -193,9 +193,19 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return e.success ? `${who(e.hunter)} hunted a ${e.species}` : `${who(e.hunter)} was hurt hunting a ${e.species}`;
     case "intervened": {
       const i = e.intervention;
+      if (i.act === "message") return `Observer intervention: a message to ${who(i.entity)}`;
+      if (i.act === "omen") return "Observer intervention: an omen";
       const days = "days" in i ? ` for ${i.days} days` : "";
       return `Observer intervention: ${i.act.replace("_", " ")}${days}`;
     }
+    case "revealed": {
+      const what = e.revelation.type === "goal"
+        ? `urging them to ${GOAL_NAMES[e.revelation.goal]}`
+        : `about ${e.revelation.cause === "drought" ? "the failing land" : e.revelation.cause}`;
+      return `${e.name} had ${e.vision ? "a vision" : "a dream"} ${what}, and ${e.why}`;
+    }
+    case "omen_seen":
+      return `A sign in the sky during the ${e.during === "drought" ? "drought" : "time of plenty"}: ${e.saw} saw it, and it moved ${e.moved}`;
     case "intervention_mode_changed":
       return `Intervention mode raised from ${e.from} to ${e.to}; this world is now marked as influenced`;
     case "discovered":

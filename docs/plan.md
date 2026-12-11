@@ -405,6 +405,8 @@ Scope: the third intervention mode. Acts are messages, not miracles: a dream or 
 
 Depends on M5d. Acceptance: a dream changes behaviour only through belief and goals (validated like a deliberation); a sceptical person ignores it; mode gating and recording tests as for nature mode.
 
+**M5i status: done 2026-12-11 (sim 0.21.0).** Rules in [simulation-model.md](simulation-model.md#deity-mode-m5i); code in `deity.rs`. Two new acts, allowed only in deity mode: `message` (a dream if the person is asleep, a vision if awake) carrying a goal or a belief about a hardship, and `omen` (only during a drought or bounty, read by everyone awake). Whether a person believes depends on the faith they already hold, their curiosity and patience, and whether the message speaks to a hardship they live through. A believed goal goes through the same check as a deliberation (`judge`) and is adopted with source `revealed`; a believed belief strengthens or forms one, which then spreads like any other. `Revealed` and `OmenSeen` record every act and its outcome; the viewer has a deity panel for the selected person. Tests: `dreams_and_omens_need_deity_mode_and_are_recorded` (refused in observer and nature mode, mode cannot be lowered, every act recorded), `a_sceptic_dismisses_a_dream_that_a_believer_acts_on` (0 of 6 against at least 1 of 6, the goal adopted as revealed), `a_believed_dream_is_still_checked_like_a_deliberation`, `an_omen_in_a_drought_gives_the_willing_a_belief`. No soak: deity acts only happen when an observer sends them, so long runs are unchanged.
+
 #### M6a: Simulation scale (spec 24.1, decision 2; carries M3 and risk items)
 
 Scope: benchmark at 10, 50, 100, 500 and 1,000 entities (CPU per tick, memory, snapshot size and time, LLM calls, tokens and cost per simulated day); a spatial grid index shared by all systems; parallel systems only where replay tests still pass; incremental snapshots when a full snapshot passes 50 ms or 5 MB (plan §5); a population-aware deliberation ceiling and priority (open since M3); max population editable from the admin UI (decision 2).
@@ -489,7 +491,7 @@ Model fallback: an ordered `fallback` list (config or `SRISHTI_COGNITION_FALLBAC
 | 20 Browser application | Done for MVP; world management M6e, scale and assets M6b, settlement development indicators M6c |
 | 21 Persistence, history, replay | Persistence done; history viewer and replay M6c; interrupted-write tests M6e |
 | 22 Interfaces | Done; deltas and interest filtering M6b |
-| 23 Observer and interventions | Observer and Nature done; Deity M5i |
+| 23 Observer and interventions | Observer, Nature and Deity (M5i) done |
 | 24 Non-functional | Reliability and security done; scale M6a; observability gaps M6c |
 | 30 Open decisions | All decided (2a) except the open choices below |
 

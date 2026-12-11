@@ -444,6 +444,25 @@ pub enum EventKind {
         records: EntityId,
         recovered: bool,
     },
+    /// A dream or vision came to someone (M5i), and whether they believed it. `why` says
+    /// what came of it, or why it came to nothing.
+    Revealed {
+        entity: EntityId,
+        name: String,
+        /// A vision (awake) rather than a dream (asleep).
+        vision: bool,
+        revelation: crate::agent::Revelation,
+        believed: bool,
+        why: String,
+    },
+    /// A sign in the sky during a drought or a time of plenty (M5i): how many saw it and
+    /// how many it moved.
+    OmenSeen {
+        /// `drought` or `bounty`.
+        during: String,
+        saw: u32,
+        moved: u32,
+    },
     /// One good is now taken mostly to pass on: commodity money (M5e).
     MoneyEmerged {
         good: crate::entity::ResourceKind,
@@ -519,6 +538,8 @@ impl EventKind {
             EventKind::Insight { .. } => "insight",
             EventKind::Recorded { .. } => "recorded",
             EventKind::Studied { .. } => "studied",
+            EventKind::Revealed { .. } => "revealed",
+            EventKind::OmenSeen { .. } => "omen_seen",
         }
     }
 }

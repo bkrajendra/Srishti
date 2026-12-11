@@ -259,6 +259,13 @@ describe("words (M5c part 2)", () => {
     expect(narrate(f, who)).toBe("Kanpur, Talgaon are now a federation of allies");
   });
 
+  it("tells of dreams and omens (M5i)", () => {
+    const r: HistoryEvent = { seq: 1, tick: 1, kind: "revealed", entity: 0, name: "Asha", vision: false, revelation: { type: "goal", goal: "explore" }, believed: false, why: "put a dream down to nothing" };
+    expect(narrate(r, who)).toBe("Asha had a dream urging them to explore, and put a dream down to nothing");
+    const o: HistoryEvent = { seq: 2, tick: 2, kind: "omen_seen", during: "drought", saw: 9, moved: 4 };
+    expect(narrate(o, who)).toBe("A sign in the sky during the drought: 9 saw it, and it moved 4");
+  });
+
   it("tells of experiments and records (M5h)", () => {
     const i: HistoryEvent = { seq: 1, tick: 1, kind: "insight", entity: 0, name: "Asha", recipe: "copper", tried: ["wood", "ore"] };
     expect(narrate(i, who)).toBe("Asha tried wood with ore and thought of making copper from ore");

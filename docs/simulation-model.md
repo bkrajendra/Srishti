@@ -263,7 +263,20 @@ Tests: `trying_ore_with_wood_at_a_kiln_leads_to_smelted_copper`, `trying_cord_wi
 
 ## Interventions
 
-`intervention_mode` is `observer` (default), `nature` or `deity` (reserved). It can only be raised. Raising it sets `influenced = true` for good. In nature mode the observer can cause a drought or bounty, add a resource node, or bring a small herd. Every act is a history event.
+`intervention_mode` is `observer` (default), `nature` or `deity`. It can only be raised. Raising it sets `influenced = true` for good. In nature mode the observer can cause a drought or bounty, add a resource node, or bring a small herd. Deity mode adds messages (below). Every act is a history event.
+
+### Deity mode (M5i)
+
+Code in `deity.rs`; constants in `rules.rs`. Acts are messages, never miracles: nothing in the world changes but what a person who believes a message then does.
+
+- **Dream or vision** (`message`, to one living person; a dream if they are asleep, a vision if awake). It carries a revelation: a **goal** (with an optional person it is about) or a **belief** explaining a hardship (drought, sickness, death, predators).
+- **Believed or dismissed**: the chance is 0.2 + 0.6 × the strongest belief they already hold − 0.4 × the mean of their curiosity and patience (those who test things against what they have seen), plus 0.2 when it speaks to a hardship they are living through or already explain, kept within 0 to 0.95. A curious, patient person with no beliefs never takes one to heart.
+- **A believed goal** is checked exactly as a deliberation's proposal (`judge`: old enough, the goal open to them, a target who is alive and known to them). If it passes it becomes their goal with source `revealed` (`GoalAdopted`); if not, they believed it but nothing comes of it.
+- **A believed belief** strengthens the one they hold about that hardship (+0.3), or forms a new one with a newly coined name (`BeliefFormed`), which then spreads in talk and at rites like any other (M5d).
+- **Omen** (`omen`): only while a drought or bounty is under way. Everyone awake sees it and reads it with the same chance. In a drought those who take it to heart find or strengthen a belief about the failing land; in plenty, those who already believe something hold to it more firmly and are gladdened. `OmenSeen` records how many saw it and how many it moved.
+- `Revealed` records every message: who, dream or vision, what it said, whether it was believed, and what came of it.
+
+Tests: `dreams_and_omens_need_deity_mode_and_are_recorded`, `a_sceptic_dismisses_a_dream_that_a_believer_acts_on`, `a_believed_dream_is_still_checked_like_a_deliberation`, `an_omen_in_a_drought_gives_the_willing_a_belief`.
 
 ## Determinism
 

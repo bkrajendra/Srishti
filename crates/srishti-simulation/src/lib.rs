@@ -9,6 +9,7 @@
 
 pub mod cognition;
 mod components;
+pub mod deity;
 pub mod economy;
 mod genetics;
 pub mod language;
@@ -477,11 +478,6 @@ impl Simulation {
                 enum_name(&from)
             )));
         }
-        if mode == InterventionMode::Deity {
-            return Err(SimError::NotAllowed(
-                "deity mode is not implemented yet".into(),
-            ));
-        }
         if mode == from {
             return Ok(());
         }
@@ -501,10 +497,19 @@ impl Simulation {
                 "this world is in observer mode".into(),
             ));
         }
+        if matches!(act, Intervention::Message { .. } | Intervention::Omen)
+            && self.config().intervention_mode < InterventionMode::Deity
+        {
+            return Err(SimError::NotAllowed(
+                "dreams, visions and omens need deity mode".into(),
+            ));
+        }
         let tick = self.tick();
         let tpd = u64::from(self.config().ticks_per_day);
         let walkable = |t: &TerrainGrid, x: f32, y: f32| t.walkable(x, y);
         match &act {
+            Intervention::Message { entity, revelation } => self.reveal(*entity, revelation)?,
+            Intervention::Omen => self.omen()?,
             Intervention::Drought { days } | Intervention::Bounty { days } => {
                 if !(1..=365).contains(days) {
                     return Err(SimError::InvalidIntervention("days must be 1..=365".into()));

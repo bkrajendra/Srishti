@@ -488,7 +488,7 @@ impl Simulation {
         (accepted && alive, text)
     }
 
-    fn judge(
+    pub(crate) fn judge(
         &mut self,
         entity: EntityId,
         trigger: Trigger,

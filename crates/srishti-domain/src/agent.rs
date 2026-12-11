@@ -454,6 +454,30 @@ pub enum Intervention {
         x: f32,
         y: f32,
     },
+    /// Deity mode (M5i): a dream, if they are asleep, or a vision sent to one person. They
+    /// may believe it or dismiss it; nothing happens to the world but what they then do.
+    Message {
+        entity: EntityId,
+        revelation: Revelation,
+    },
+    /// Deity mode (M5i): a sign in the sky while a drought or a time of plenty is under way.
+    /// Everyone awake sees it; each reads it, or not, in their own way.
+    Omen,
+}
+
+/// What a dream or vision tells someone (M5i). Messages, never miracles.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Revelation {
+    /// Urges them to a goal. Believed, it must still be a goal open to them, checked as a
+    /// deliberation's would be.
+    Goal {
+        goal: crate::social::GoalKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<EntityId>,
+    },
+    /// Explains a hardship: the seed of a belief, or strength for one already held.
+    Belief { cause: crate::social::Cause },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
@@ -464,7 +488,7 @@ pub enum InterventionMode {
     Observer,
     /// Environmental acts only.
     Nature,
-    /// Reserved: influence on agents (dreams, visions). Not implemented yet.
+    /// Environmental acts, and messages to people: dreams, visions and omens (M5i).
     Deity,
 }
 

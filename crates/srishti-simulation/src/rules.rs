@@ -496,3 +496,10 @@ pub const ORE_UNITS: f32 = 60.0;
 /// How far from home someone still walks back to sleep there rather than under the nearest
 /// roof (was 40 before M5h; people who had moved to a new place drifted back to the old one).
 pub const HOME_RANGE: f32 = 60.0;
+
+// Deity mode (M5i).
+/// Credulity added when a message speaks to a hardship the person is living through.
+pub const REVEAL_HARDSHIP: f32 = 0.2;
+/// Strength a believed message or omen adds to a belief already held.
+pub const REVEAL_STRENGTHEN: f32 = 0.3;
+pub const OMEN_STRENGTHEN: f32 = 0.2;

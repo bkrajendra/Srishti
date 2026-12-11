@@ -134,7 +134,7 @@ export type Role =
 export type GoalKind =
   | "provide_family" | "master_craft" | "build_shelter" | "teach_others" | "be_with_people" | "explore"
   | "honour_belief";
-export type GoalSource = "routine" | "deliberated";
+export type GoalSource = "routine" | "deliberated" | "revealed";
 export type MemoryKind =
   | "child_born" | "bereaved" | "partnered" | "discovered" | "was_taught" | "taught"
   | "built" | "quarrel" | "injured" | "hunted_well" | "was_helped" | "robbed" | "gathered"
@@ -531,7 +531,14 @@ export type Intervention =
   | { act: "drought"; days: number }
   | { act: "bounty"; days: number }
   | { act: "spawn_resource"; kind: ResourceKind; x: number; y: number }
-  | { act: "spawn_animals"; species: Species; count: number; x: number; y: number };
+  | { act: "spawn_animals"; species: Species; count: number; x: number; y: number }
+  | { act: "message"; entity: EntityId; revelation: Revelation }
+  | { act: "omen" };
+
+/** What a dream or vision tells someone (deity mode, M5i). */
+export type Revelation =
+  | { type: "goal"; goal: GoalKind; target?: EntityId }
+  | { type: "belief"; cause: Cause };
 
 export interface MoverDto {
   id: EntityId;
@@ -629,6 +636,8 @@ export type EventKind =
   | { kind: "governance_changed"; settlement: number; name: string; form: GovernanceForm; reason: string }
   | { kind: "war_began"; a: number; b: number; a_name: string; b_name: string; raids: number }
   | { kind: "peace_made"; a: number; b: number; a_name: string; b_name: string }
+  | { kind: "revealed"; entity: EntityId; name: string; vision: boolean; revelation: Revelation; believed: boolean; why: string }
+  | { kind: "omen_seen"; during: "drought" | "bounty"; saw: number; moved: number }
   | { kind: "insight"; entity: EntityId; name: string; recipe: string; tried: ResourceKind[] }
   | { kind: "recorded"; entity: EntityId; name: string; recipe: string; records: EntityId }
   | { kind: "studied"; entity: EntityId; name: string; recipe: string; records: EntityId; recovered: boolean }

@@ -90,6 +90,8 @@ pub enum GoalSource {
     Routine,
     /// Adopted from a validated deliberation (tier 2).
     Deliberated,
+    /// Taken up from a dream or vision they believed (M5i), checked like a deliberation.
+    Revealed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

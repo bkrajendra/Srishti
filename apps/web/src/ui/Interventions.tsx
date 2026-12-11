@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ApiError, acts } from "../net/api";
-import type { Intervention, Species } from "../net/protocol";
+import type { Intervention, Revelation, Species } from "../net/protocol";
 import { useUi } from "../state/store";
 
 /**
@@ -67,10 +67,17 @@ export function Interventions() {
       await acts.intervene({ act: "spawn_animals", species, count: 3, x: p.x, y: p.y });
     });
 
+  const deity = status.intervention_mode === "deity";
+  const message = (revelation: Revelation) =>
+    run(async () => {
+      if (selected === null) throw new Error("Select a person first; the dream or vision goes to them.");
+      await acts.intervene({ act: "message", entity: selected, revelation });
+    });
+
   return (
     <section aria-label="Interventions" className="space-y-1.5">
       <h2 className="text-sm font-semibold text-stone-300">
-        Nature interventions <span className="font-normal text-rose-300">· world influenced</span>
+        {deity ? "Nature and deity" : "Nature"} interventions <span className="font-normal text-rose-300">· world influenced</span>
       </h2>
       <div className="flex flex-wrap gap-1.5">
         <button className={btn} onClick={() => act({ act: "drought", days: 10 })}>
@@ -86,6 +93,46 @@ export function Interventions() {
           Rabbits
         </button>
       </div>
+      {deity ? (
+        <div className="space-y-1">
+          <p className="text-xs text-stone-400">
+            Messages, not miracles: the selected person may believe a dream or vision, or dismiss it. Omens need a drought or bounty under way.
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <button className={btn} onClick={() => message({ type: "goal", goal: "honour_belief" })} title="Urge the selected person to keep faith">
+              Dream: keep faith
+            </button>
+            <button className={btn} onClick={() => message({ type: "goal", goal: "explore" })} title="Urge the selected person to go exploring">
+              Dream: explore
+            </button>
+            <button className={btn} onClick={() => message({ type: "goal", goal: "teach_others" })} title="Urge the selected person to teach">
+              Dream: teach
+            </button>
+            <button className={btn} onClick={() => message({ type: "belief", cause: "drought" })} title="A vision explaining the failing land">
+              Vision of the land
+            </button>
+            <button className={btn} onClick={() => act({ act: "omen" })}>
+              Omen
+            </button>
+          </div>
+        </div>
+      ) : confirming ? (
+        <div className="space-y-1.5 text-sm">
+          <p className="text-amber-200">Allow dreams, visions and omens? This cannot be undone and is recorded in history.</p>
+          <div className="flex gap-1.5">
+            <button className={`${btn} bg-amber-600 text-stone-950 hover:bg-amber-500`} onClick={() => run(async () => { await acts.raiseMode("deity"); setConfirming(false); })}>
+              Enable
+            </button>
+            <button className={btn} onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button className={btn} onClick={() => setConfirming(true)}>
+          Allow deity mode…
+        </button>
+      )}
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
     </section>
   );

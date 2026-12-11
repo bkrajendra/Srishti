@@ -3298,3 +3298,216 @@ fn records_bring_back_a_craft_nobody_living_knows() {
     assert!(with.iter().all(|r| *r == Some(true)), "{with:?}");
     assert!(without.iter().all(Option::is_none), "{without:?}");
 }
+
+/// A small world in deity mode with two adults: a sceptic (curious, patient, believes
+/// nothing) and a believer (holds a strong belief, neither curious nor patient).
+fn sceptic_and_believer() -> (Simulation, EntityId, EntityId) {
+    let mut sim = Simulation::create("w", small()).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let ids: Vec<EntityId> = snap
+        .entities
+        .iter()
+        .filter(|e| e.human.is_some())
+        .map(|e| e.id)
+        .take(2)
+        .collect();
+    for e in &mut snap.entities {
+        let Some(h) = e.human.as_mut() else { continue };
+        if e.id == ids[0] {
+            h.personality.curiosity = 1.0;
+            h.personality.patience = 1.0;
+            h.social.beliefs.clear();
+        } else if e.id == ids[1] {
+            h.personality.curiosity = 0.0;
+            h.personality.patience = 0.0;
+            h.social.beliefs.insert(
+                "Ama".into(),
+                srishti_domain::Belief {
+                    cause: srishti_domain::Cause::Death,
+                    strength: 1.0,
+                    since_tick: 0,
+                },
+            );
+        }
+    }
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.set_intervention_mode(InterventionMode::Deity).unwrap();
+    sim.drain_events();
+    (sim, ids[0], ids[1])
+}
+
+fn revealed(sim: &mut Simulation) -> Vec<(EntityId, bool, String)> {
+    sim.drain_events()
+        .into_iter()
+        .filter_map(|e| match e.kind {
+            EventKind::Revealed {
+                entity,
+                believed,
+                why,
+                ..
+            } => Some((entity, believed, why)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn dreams_and_omens_need_deity_mode_and_are_recorded() {
+    let mut sim = Simulation::create("w", small()).unwrap();
+    let someone = sim
+        .entities()
+        .into_iter()
+        .find(|e| e.human.is_some())
+        .unwrap()
+        .id;
+    let dream = Intervention::Message {
+        entity: someone,
+        revelation: srishti_domain::Revelation::Goal {
+            goal: GoalKind::Explore,
+            target: None,
+        },
+    };
+    for mode in [InterventionMode::Observer, InterventionMode::Nature] {
+        if mode == InterventionMode::Nature {
+            sim.set_intervention_mode(mode).unwrap();
+        }
+        assert!(matches!(
+            sim.intervene(dream.clone()),
+            Err(SimError::NotAllowed(_))
+        ));
+        assert!(matches!(
+            sim.intervene(Intervention::Omen),
+            Err(SimError::NotAllowed(_))
+        ));
+    }
+    sim.drain_events();
+    sim.set_intervention_mode(InterventionMode::Deity).unwrap();
+    assert!(sim.influenced());
+    assert!(
+        sim.set_intervention_mode(InterventionMode::Nature).is_err(),
+        "mode cannot be lowered"
+    );
+    sim.intervene(dream).unwrap();
+    // An omen needs a drought or a time of plenty under way.
+    assert!(matches!(
+        sim.intervene(Intervention::Omen),
+        Err(SimError::InvalidIntervention(_))
+    ));
+    // A message to nobody alive is refused.
+    assert!(
+        sim.intervene(Intervention::Message {
+            entity: EntityId(999_999),
+            revelation: srishti_domain::Revelation::Belief {
+                cause: srishti_domain::Cause::Death
+            },
+        })
+        .is_err()
+    );
+    let kinds: Vec<_> = sim
+        .drain_events()
+        .into_iter()
+        .map(|e| e.kind.name())
+        .collect();
+    assert_eq!(
+        kinds,
+        ["intervention_mode_changed", "revealed", "intervened"],
+        "every act is recorded"
+    );
+}
+
+#[test]
+fn a_sceptic_dismisses_a_dream_that_a_believer_acts_on() {
+    let (mut sim, sceptic, believer) = sceptic_and_believer();
+    let dream = |entity| Intervention::Message {
+        entity,
+        revelation: srishti_domain::Revelation::Goal {
+            goal: GoalKind::Explore,
+            target: None,
+        },
+    };
+    for _ in 0..6 {
+        sim.intervene(dream(sceptic)).unwrap();
+        sim.intervene(dream(believer)).unwrap();
+    }
+    let seen = revealed(&mut sim);
+    assert_eq!(seen.len(), 12);
+    assert!(
+        seen.iter()
+            .filter(|(e, ..)| *e == sceptic)
+            .all(|(_, b, _)| !b),
+        "{seen:?}"
+    );
+    assert!(
+        seen.iter()
+            .filter(|(e, ..)| *e == believer)
+            .any(|(_, b, _)| *b),
+        "{seen:?}"
+    );
+    let goal = |sim: &mut Simulation, id| sim.entity(id).unwrap().human.unwrap().social.goal;
+    let g = goal(&mut sim, believer).expect("the believer took up the goal");
+    assert_eq!(
+        (g.kind, g.source),
+        (GoalKind::Explore, GoalSource::Revealed)
+    );
+    assert!(
+        goal(&mut sim, sceptic).is_none_or(|g| g.source != GoalSource::Revealed),
+        "nothing came to the sceptic"
+    );
+}
+
+#[test]
+fn a_believed_dream_is_still_checked_like_a_deliberation() {
+    let (mut sim, sceptic, believer) = sceptic_and_believer();
+    let before = sim.entity(believer).unwrap().human.unwrap().social.goal;
+    // Urged to teach a stranger they know nothing worth teaching to: believed or not, it
+    // cannot become their goal.
+    for _ in 0..6 {
+        sim.intervene(Intervention::Message {
+            entity: believer,
+            revelation: srishti_domain::Revelation::Goal {
+                goal: GoalKind::TeachOthers,
+                target: Some(sceptic),
+            },
+        })
+        .unwrap();
+    }
+    let seen = revealed(&mut sim);
+    let believed: Vec<_> = seen.iter().filter(|(_, b, _)| *b).collect();
+    assert!(!believed.is_empty(), "{seen:?}");
+    assert!(
+        believed.iter().all(|(_, _, why)| why.contains("but")),
+        "{believed:?}"
+    );
+    assert_eq!(
+        sim.entity(believer).unwrap().human.unwrap().social.goal,
+        before
+    );
+}
+
+#[test]
+fn an_omen_in_a_drought_gives_the_willing_a_belief() {
+    let (mut sim, sceptic, believer) = sceptic_and_believer();
+    sim.intervene(Intervention::Drought { days: 5 }).unwrap();
+    sim.drain_events();
+    sim.intervene(Intervention::Omen).unwrap();
+    let events = sim.drain_events();
+    let (saw, moved) = events
+        .iter()
+        .find_map(|e| match e.kind {
+            EventKind::OmenSeen { saw, moved, .. } => Some((saw, moved)),
+            _ => None,
+        })
+        .expect("omen recorded");
+    assert!(saw >= 2 && moved >= 1, "saw {saw}, moved {moved}");
+    let beliefs = |sim: &mut Simulation, id| sim.entity(id).unwrap().human.unwrap().social.beliefs;
+    assert!(
+        beliefs(&mut sim, sceptic).is_empty(),
+        "the sceptic reads nothing into it"
+    );
+    assert!(
+        beliefs(&mut sim, believer)
+            .values()
+            .any(|b| b.cause == srishti_domain::Cause::Drought),
+        "the believer finds an explanation for the drought"
+    );
+}
