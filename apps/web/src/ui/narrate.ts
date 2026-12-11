@@ -296,6 +296,8 @@ export function isNotable(e: HistoryEvent): boolean {
   if (e.kind === "born" || e.kind === "died") return e.name !== undefined;
   if (e.kind === "discovered") return e.first_in_world;
   if (e.kind === "cared" || e.kind === "exchanged") return false;
+  // Scuffles are common; only a killing is part of the story (M5f).
+  if (e.kind === "fought") return e.killed !== undefined;
   if (e.kind === "ritual_held") return e.attendees.length > 0;
   if (e.kind === "quarrelled" || e.kind === "shared" || e.kind === "goal_adopted" || e.kind === "harvested" || e.kind === "slaughtered") return false;
   // A considered choice after a death, a quarrel or a discovery is part of the story.

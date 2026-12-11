@@ -64,4 +64,11 @@ describe("clockAlerts", () => {
     expect(clockAlerts(status({ ...fast, is_daylight: false }), status({ ...fast }))).toEqual([]);
     expect(clockAlerts(status({ max_speed: true, season: "spring" }), status({ max_speed: true, season: "summer", is_daylight: false }))).toHaveLength(1);
   });
+
+  it("announces killings, wars and drive-offs, not scuffles (M5f)", () => {
+    expect(classifyEvent(ev({ kind: "fought", a: 1, b: 2, cause: "quarrel", hurt: [2], x: 0, y: 0 }), "t")).toBeNull();
+    expect(classifyEvent(ev({ kind: "fought", a: 1, b: 2, cause: "grudge", killed: 2, x: 0, y: 0 }), "t")).toMatchObject({ kind: "loss", subject: 2 });
+    expect(classifyEvent(ev({ kind: "war_began", a: 1, b: 2, a_name: "A", b_name: "B", raids: 3 }), "t")).toMatchObject({ kind: "milestone", banner: true, title: "War" });
+    expect(classifyEvent(ev({ kind: "drove_off", animal: 9, species: "wolf", prey: 3, defenders: [1], wounded: false, x: 0, y: 0 }), "t")).toMatchObject({ kind: "achievement", subject: 3 });
+  });
 });

@@ -16,10 +16,10 @@ export interface Alert {
 }
 
 const ACHIEVEMENTS = new Set<HistoryEvent["kind"]>([
-  "born", "matured", "pair_bonded", "hunted", "role_recognised", "structure_completed", "tamed", "taught", "discovered",
+  "born", "matured", "pair_bonded", "hunted", "drove_off", "role_recognised", "structure_completed", "tamed", "taught", "discovered",
 ]);
 const LOSSES = new Set<HistoryEvent["kind"]>([
-  "died", "knowledge_lost", "settlement_abandoned", "leadership_ended", "structure_ruined", "field_went_wild",
+  "died", "fought", "raided", "knowledge_lost", "settlement_abandoned", "leadership_ended", "structure_ruined", "field_went_wild",
 ]);
 
 /** The person or thing an event is mainly about, if it has one. */
@@ -44,6 +44,12 @@ export function subjectOf(e: HistoryEvent): EntityId | undefined {
       return e.proposer;
     case "stole":
       return e.thief;
+    case "fought":
+      return e.killed ?? e.a;
+    case "drove_off":
+      return e.prey;
+    case "raided":
+      return e.raiders[0];
     case "cared":
       return e.carer;
     case "harvested":
@@ -68,6 +74,10 @@ function milestoneTitle(e: HistoryEvent): string | undefined {
       return e.first_in_world ? "A first for this world" : undefined;
     case "stance_changed":
       return e.stance === "allied" ? "An alliance" : undefined;
+    case "war_began":
+      return "War";
+    case "peace_made":
+      return "Peace";
     default:
       return undefined;
   }
