@@ -474,7 +474,7 @@ export interface MoverDto {
   y: number;
   tx?: number;
   ty?: number;
-  /** A human's current activity; absent for animals and from older hosts. */
+  /** A person's or animal's current activity; absent from older hosts. */
   a?: ActivityKind;
 }
 
