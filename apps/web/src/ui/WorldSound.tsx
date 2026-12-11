@@ -1,9 +1,12 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { alertSounds } from "../audio/alerts";
 import { music } from "../audio/music";
+import { MAX_TOASTS_CHOICES } from "../audio/settings";
 
 /** Background music for this viewer. Settings stay in this browser; the world is unaffected. */
 export function WorldSound() {
   const { settings, status } = useSyncExternalStore(music.subscribe, music.getSnapshot);
+  const alerts = useSyncExternalStore(alertSounds.subscribe, alertSounds.getSnapshot);
   useEffect(() => music.init(), []);
 
   const btn = "rounded px-2.5 py-1 text-sm bg-stone-800 hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300";
@@ -44,6 +47,34 @@ export function WorldSound() {
           data-testid="music-volume"
         />
         <span className="w-9 text-right text-xs tabular-nums text-stone-400">{settings.muted ? "muted" : `${pct}%`}</span>
+      </div>
+      <div className="flex items-center gap-3 text-xs text-stone-300">
+        <label className="flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            className="accent-amber-500"
+            checked={alerts.sounds}
+            onChange={(e) => alertSounds.update({ sounds: e.target.checked })}
+            data-testid="alert-sounds"
+          />
+          Alert sounds
+        </label>
+        <label className="flex items-center gap-1.5">
+          Notices
+          <select
+            className="rounded bg-stone-800 px-1 py-0.5 text-xs"
+            value={alerts.maxToasts}
+            onChange={(e) => alertSounds.update({ maxToasts: Number(e.target.value) })}
+            aria-label="Notices shown at once"
+            data-testid="max-toasts"
+          >
+            {MAX_TOASTS_CHOICES.map((n) => (
+              <option key={n} value={n}>
+                {n === 0 ? "off" : n}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       {status === "blocked" && (
         <p className="text-xs text-amber-300" role="status">

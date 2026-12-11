@@ -18,6 +18,7 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { CreateTube } from "@babylonjs/core/Meshes/Builders/tubeBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Scene } from "@babylonjs/core/scene";
 import type { ActivityKind, EntityId, EntityRecord, MoverDto, ServerMessage, TerrainGrid, WorldStatus } from "../net/protocol";
@@ -148,6 +149,15 @@ export class WorldScene {
   /** Buildings and sites: positions only, they never move. */
   private readonly statics = new Map<EntityId, Vector3>();
   private readonly ring: Mesh;
+  /** Floating ring above a selected person or animal; its bright arc shows health. */
+  private readonly halo: TransformNode;
+  private haloArc: Mesh | null = null;
+  private readonly haloArcMat: StandardMaterial;
+  /** Health the arc was last built for; null when unknown. */
+  private haloHealth: number | null = null;
+  private selectedHealth: number | null = null;
+  /** Top of each base mesh in its own units, to float the halo just above the head. */
+  private readonly meshTops = new WeakMap<Mesh, number>();
   private readonly clock = new FrameClock(250);
   /** Tick of the last frame whose positions were applied. */
   private lastTick = -1;
@@ -192,6 +202,24 @@ export class WorldScene {
     this.ring.material = this.material("selection", SELECTION_COLOUR, 0.6);
     this.ring.isPickable = false;
     this.ring.setEnabled(false);
+
+    this.halo = new TransformNode("halo", this.scene);
+    const back = CreateTorus("halo-back", { diameter: 2, thickness: 0.22, tessellation: 40 }, this.scene);
+    const backMat = new StandardMaterial("halo-back", this.scene);
+    backMat.disableLighting = true;
+    backMat.emissiveColor = new Color3(0.08, 0.08, 0.08);
+    backMat.alpha = 0.55;
+    back.material = backMat;
+    this.haloArcMat = new StandardMaterial("halo-arc", this.scene);
+    this.haloArcMat.disableLighting = true;
+    for (const m of [back]) {
+      m.parent = this.halo;
+      m.isPickable = false;
+      // Drawn after the world with a fresh depth buffer, so trees and hills never hide it.
+      m.renderingGroupId = 1;
+    }
+    this.halo.setEnabled(false);
+    this.buildHaloArc(null);
 
     this.createGroups();
     loadHumanModel(this.scene)
@@ -445,8 +473,61 @@ export class WorldScene {
   }
 
   setSelected(id: EntityId | null): void {
+    if (id !== this.selected) this.setSelectedHealth(null);
     this.selected = id;
-    this.ring.setEnabled(id !== null && (this.movers.has(id) || this.resources.has(id) || this.statics.has(id)));
+    const mover = id !== null && this.movers.has(id);
+    this.halo.setEnabled(mover);
+    this.ring.setEnabled(!mover && id !== null && (this.resources.has(id) || this.statics.has(id)));
+  }
+
+  /** Health of the selected person or animal (0..1), or null while unknown. */
+  setSelectedHealth(health: number | null): void {
+    this.selectedHealth = health === null || !Number.isFinite(health) ? null : Math.min(1, Math.max(0, health));
+    const h = this.selectedHealth;
+    const old = this.haloHealth;
+    if (h === null ? old !== null : old === null || Math.abs(h - old) >= 0.01 || healthBand(h) !== healthBand(old)) this.buildHaloArc(h);
+  }
+
+  /** The bright part of the halo: a full ring when health is unknown, else an arc of `health` turns. */
+  private buildHaloArc(health: number | null): void {
+    this.haloArc?.dispose(false, false);
+    this.haloArc = null;
+    this.haloHealth = health;
+    const sweep = health === null ? 1 : health;
+    this.haloArcMat.emissiveColor = new Color3(...(health === null ? SELECTION_COLOUR : HEALTH_COLOURS[healthBand(health)]));
+    if (sweep < 0.02) return;
+    const steps = Math.max(2, Math.ceil(64 * sweep));
+    const path: Vector3[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * sweep * Math.PI * 2;
+      path.push(new Vector3(Math.cos(a), 0, Math.sin(a)));
+    }
+    const arc = CreateTube("halo-arc", { path, radius: 0.15, tessellation: 8, cap: Mesh.CAP_ALL }, this.scene);
+    arc.material = this.haloArcMat;
+    arc.parent = this.halo;
+    arc.isPickable = false;
+    arc.renderingGroupId = 1;
+    this.haloArc = arc;
+  }
+
+  /** Height of a mover's head above its feet in world units, and a halo radius to match. */
+  private headOf(s: MoverState): { top: number; radius: number } {
+    const kind = s.anim ? this.figures.get(s.anim.key) : undefined;
+    let h: number;
+    if (kind && s.group.mesh === kind.model.mesh) {
+      // Baked models: a known standing height, scaled like the instance.
+      h = (FIGURE_HEIGHT_M[s.anim!.key] ?? 1) * kind.unitsPerMetre * s.scale;
+    } else {
+      let top = this.meshTops.get(s.group.mesh);
+      if (top === undefined) {
+        const pos = s.group.mesh.getVerticesData("position");
+        top = 0;
+        if (pos) for (let i = 1; i < pos.length; i += 3) top = Math.max(top, pos[i]!);
+        this.meshTops.set(s.group.mesh, top);
+      }
+      h = top;
+    }
+    return { top: h, radius: Math.min(0.4, Math.max(0.12, h * 0.28)) };
   }
 
   setFollow(follow: boolean): void {
@@ -703,6 +784,15 @@ export class WorldScene {
 
     if (this.selected !== null) {
       const p = this.positionOf(this.selected);
+      const m = this.movers.get(this.selected);
+      if (p && m) {
+        const { top, radius } = this.headOf(m);
+        const bob = Math.sin(now / 450) * radius * 0.08;
+        this.halo.position.set(p.x, p.y + top + radius * 0.35 + bob, p.z);
+        this.halo.scaling.setAll(radius);
+        // Start the arc on the far side of the ring from the camera, so it reads like a dial.
+        this.halo.rotation.y = -(this.camera.alpha + Math.PI);
+      }
       if (p) {
         this.ring.position.set(p.x, p.y + 0.08, p.z);
         if (this.follow) this.camera.target = Vector3.Lerp(this.camera.target, p, 0.1);
@@ -716,6 +806,21 @@ export class WorldScene {
     this.sun.intensity = 0.15 + 0.75 * d;
     this.scene.clearColor.set(0.1 + 0.45 * d, 0.13 + 0.57 * d, 0.22 + 0.63 * d, 1);
   }
+}
+
+/** Standing height in model metres of each rigged figure, to float the halo over the head. */
+const FIGURE_HEIGHT_M: Record<string, number> = { human: 1.75, deer: 1.35, boar: 0.85, wolf: 0.85, rabbit: 0.3 };
+
+const HEALTH_COLOURS: Record<0 | 1 | 2, Rgb> = {
+  0: [0.95, 0.28, 0.22],
+  1: [1, 0.72, 0.18],
+  2: [0.35, 0.9, 0.42],
+};
+
+/** 0 poor (under 30 %), 1 weak (under 60 %), 2 well. */
+export function healthBand(h: number | null): 0 | 1 | 2 {
+  if (h === null || h >= 0.6) return 2;
+  return h >= 0.3 ? 1 : 0;
 }
 
 /** A stable per-person colour multiplier: varies skin and cloth tone a little, never hue-shifts far. */

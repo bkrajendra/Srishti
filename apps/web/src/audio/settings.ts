@@ -71,3 +71,65 @@ export function parsePlaylist(raw: unknown, baseUrl: string): Track[] {
   }
   return out;
 }
+
+/** Live notices: sounds and how many toasts stay on screen. Also per browser. */
+export interface AlertSettings {
+  sounds: boolean;
+  /** Toasts shown at once at the bottom left; 0 hides them (banners still show). */
+  maxToasts: number;
+}
+
+export const ALERT_STORAGE_KEY = "srishti.alerts.v1";
+export const DEFAULT_ALERTS: AlertSettings = { sounds: true, maxToasts: 3 };
+export const MAX_TOASTS_CHOICES = [0, 3, 4, 5] as const;
+
+export function loadAlerts(store: KeyValueStore | undefined): AlertSettings {
+  let raw: unknown;
+  try {
+    const text = store?.getItem(ALERT_STORAGE_KEY);
+    raw = text ? JSON.parse(text) : undefined;
+  } catch {
+    raw = undefined;
+  }
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const max = typeof r.maxToasts === "number" && (MAX_TOASTS_CHOICES as readonly number[]).includes(r.maxToasts) ? r.maxToasts : DEFAULT_ALERTS.maxToasts;
+  return { sounds: typeof r.sounds === "boolean" ? r.sounds : DEFAULT_ALERTS.sounds, maxToasts: max };
+}
+
+export function saveAlerts(store: KeyValueStore | undefined, s: AlertSettings): void {
+  try {
+    store?.setItem(ALERT_STORAGE_KEY, JSON.stringify(s));
+  } catch {
+    // Not persisted; harmless.
+  }
+}
+
+/**
+ * Keeps alert sounds rare (docs/audio-plan.md section 8): one at a time, a cooldown per kind,
+ * and at most `budget` in any `windowMs`. Higher priority (lower number) may cut in early.
+ */
+export class SoundGate {
+  private last = new Map<string, number>();
+  private recent: number[] = [];
+  private busyUntil = 0;
+  private busyPriority = 9;
+
+  constructor(
+    private readonly budget = 4,
+    private readonly windowMs = 30_000,
+  ) {}
+
+  /** True if a sound of `kind` may start at `now` (ms); records it when it may. */
+  admit(kind: string, now: number, opts: { priority: number; cooldownMs: number; lengthMs: number }): boolean {
+    const last = this.last.get(kind);
+    if (last !== undefined && now - last < opts.cooldownMs) return false;
+    if (now < this.busyUntil && opts.priority >= this.busyPriority) return false;
+    this.recent = this.recent.filter((t) => now - t < this.windowMs);
+    if (this.recent.length >= this.budget && opts.priority > 1) return false;
+    this.recent.push(now);
+    this.last.set(kind, now);
+    this.busyUntil = now + opts.lengthMs;
+    this.busyPriority = opts.priority;
+    return true;
+  }
+}
