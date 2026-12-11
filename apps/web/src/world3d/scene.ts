@@ -283,6 +283,14 @@ export class WorldScene {
     const pen = CreateTorus("pen", { diameter: 3.2, thickness: 0.15, tessellation: 12 }, s);
     pen.bakeTransformIntoVertices(Matrix.Translation(0, 0.35, 0));
     add("pen", pen, STRUCTURE_COLOURS.pen!);
+    // A workshop: an open-sided shed with a flat roof on a low frame.
+    const shed = CreateBox("workshop", { width: 2.2, height: 1.4, depth: 1.6 }, s);
+    shed.bakeTransformIntoVertices(Matrix.Translation(0, 0.7, 0));
+    add("workshop", shed, STRUCTURE_COLOURS.workshop!);
+    // A kiln: a squat dome of clay with a chimney.
+    const kiln = CreateCylinder("kiln", { diameterTop: 0.5, diameterBottom: 1.6, height: 1.5, tessellation: 10 }, s);
+    kiln.bakeTransformIntoVertices(Matrix.Translation(0, 0.75, 0));
+    add("kiln", kiln, STRUCTURE_COLOURS.kiln!);
     const site = CreateBox("site", { width: 1.6, height: 0.3, depth: 1.6 }, s);
     site.bakeTransformIntoVertices(Matrix.Translation(0, 0.15, 0));
     add("site", site, STRUCTURE_COLOURS.site!);

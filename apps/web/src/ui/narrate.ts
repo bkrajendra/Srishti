@@ -71,6 +71,8 @@ export function recall(m: MemoryItem, who: (id: number) => string): string {
       return "a good hunt";
     case "was_helped":
       return `${a} sharing with them`;
+    case "robbed":
+      return `${a} taking food from their home`;
   }
 }
 
@@ -83,6 +85,12 @@ const RECIPES: Record<string, string> = {
   store_pit: "a storage pit",
   field: "a planted field",
   pen: "an animal pen",
+  cord: "cord",
+  stone_axe: "a stone axe",
+  digging_stick: "a digging stick",
+  workshop: "a workshop",
+  kiln: "a kiln",
+  pot: "fired pots",
 };
 
 export function recipeName(id: string): string {
@@ -169,6 +177,15 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
       return `${who(e.entity)} killed a ${e.species} from the pen for meat`;
     case "field_went_wild":
       return "A field nobody tended went back to wild bushes";
+    case "structure_ruined":
+      return `${recipeName(e.structure).replace(/^a /, "A ").replace(/^an /, "An ")} nobody kept up fell to ruin`;
+    case "stole": {
+      const seen = e.noticed_by ?? [];
+      const by = seen.length > 0 ? `, and ${seen.map(who).join(" and ")} saw it` : ", unseen";
+      return `${who(e.thief)} took ${e.amount} food from another household's home${by}`;
+    }
+    case "ruin_cleared":
+      return `The last of ${recipeName(e.structure)} was carried away`;
     case "animals_arrived":
       return e.count === 1
         ? `A ${e.species} wandered into the valley`

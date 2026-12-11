@@ -5,7 +5,8 @@ use crate::components::*;
 /// Phase 4 (perception): rebuild the spatial index of living entities.
 pub fn build_index(
     mut index: ResMut<Index>,
-    humans: Query<(Entity, &Id, &Pos, &Human), Without<Dead>>,
+    recipes: Res<Recipes>,
+    humans: Query<(Entity, &Id, &Pos, &Human, Option<&Social>), Without<Dead>>,
     animals: Query<(Entity, &Id, &Pos, &Animal, Option<&Tame>), Without<Dead>>,
     resources: Query<(Entity, &Id, &Pos, &ResourceNode)>,
     structures: Query<(Entity, &Id, &Pos, &Structure)>,
@@ -29,10 +30,21 @@ pub fn build_index(
             store_capacity: st.0.store_capacity,
             stored: st.0.stored_food(),
             missing: if st.0.complete {
-                if st.0.condition < crate::rules::REPAIR_BELOW {
-                    vec![(srishti_domain::ResourceKind::Wood, 1)]
-                } else {
-                    Vec::new()
+                // A building in need of repair wants one unit of its main material; a ruin
+                // is past repair.
+                let material = recipes
+                    .0
+                    .get(&st.0.kind)
+                    .and_then(|r| r.structure.as_ref())
+                    .filter(|x| !x.field)
+                    .and_then(|x| x.repair_material());
+                match material {
+                    Some(m)
+                        if st.0.condition > 0.0 && st.0.condition < crate::rules::REPAIR_BELOW =>
+                    {
+                        vec![(m, 1)]
+                    }
+                    _ => Vec::new(),
                 }
             } else {
                 st.0.needed
@@ -44,10 +56,22 @@ pub fn build_index(
             crop: st.0.crop,
             pen_capacity: st.0.pen_capacity,
             penned: 0,
+            salvage: if st.0.complete && st.0.condition <= 0.0 && st.0.crop.is_none() {
+                st.0.delivered.iter().map(|(k, n)| (*k, *n)).collect()
+            } else {
+                Vec::new()
+            },
+            household: Vec::new(),
+            pots: st
+                .0
+                .stock
+                .get(&srishti_domain::ResourceKind::Pot)
+                .copied()
+                .unwrap_or(0),
         });
     }
     idx.structures.sort_unstable_by_key(|s| s.id);
-    for (e, id, p, h) in &humans {
+    for (e, id, p, h, social) in &humans {
         idx.by_id.insert(id.0, e);
         idx.humans.push(Seen {
             id: id.0,
@@ -55,6 +79,14 @@ pub fn build_index(
             pos: p.0,
             kind: h.sex,
         });
+        if let Some(home) = social.and_then(|s| s.0.home)
+            && let Ok(i) = idx.structures.binary_search_by_key(&home, |s| s.id)
+        {
+            idx.structures[i].household.push(id.0);
+        }
+    }
+    for s in &mut idx.structures {
+        s.household.sort_unstable();
     }
     idx.animal_info.clear();
     for (e, id, p, a, tame) in &animals {

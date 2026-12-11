@@ -92,6 +92,9 @@ pub fn humans(
     let mut watched: Vec<(Entity, String)> = Vec::new();
     let mut finished_by: Vec<(Vec<EntityId>, String)> = Vec::new();
     let mut founded: Vec<srishti_domain::Position> = Vec::new();
+    let mut cleared: Vec<EntityId> = Vec::new();
+    // (witness, thief): applied after everyone has acted.
+    let mut grudges: Vec<(EntityId, EntityId)> = Vec::new();
     // (subject, recognised by, role): someone saw or benefited from the subject's work.
     let mut recognitions: Vec<(EntityId, EntityId, Role)> = Vec::new();
     let mut meat_for: Vec<(EntityId, u32)> = Vec::new();
@@ -396,6 +399,13 @@ pub fn humans(
                 }
                 if let Ok((id, _, mut r)) = resources.get_mut(node.entity) {
                     let capacity = capacity_of(&clock, me.human);
+                    super::craft_ai::drop_for(
+                        &mut me.inventory.0,
+                        capacity,
+                        book,
+                        me.act.0.recipe.as_deref(),
+                        r.kind,
+                    );
                     let room = super::craft_ai::material_room(&me.inventory.0, capacity)
                         / srishti_domain::Inventory::weight(r.kind);
                     // For a craft, take what the recipe needs; for a building, as much as fits.
@@ -409,9 +419,35 @@ pub fn humans(
                             .max(1),
                         _ => {
                             let tool = u32::from(me.inventory.0.count(ResourceKind::StoneTool) > 0);
-                            1 + (me.genome.0.strength * 2.0) as u32 + tool
+                            let axe = me.inventory.0.count(ResourceKind::StoneAxe) > 0;
+                            let stick = me.inventory.0.count(ResourceKind::DiggingStick) > 0;
+                            let extra = match r.kind {
+                                ResourceKind::Wood if axe => AXE_WOOD_BONUS,
+                                ResourceKind::Clay if stick => STICK_CLAY_BONUS,
+                                _ => 0,
+                            };
+                            1 + (me.genome.0.strength * 2.0) as u32 + tool + extra
                         }
                     };
+                    match r.kind {
+                        ResourceKind::Wood => {
+                            craft::wear(
+                                &mut me.inventory.0,
+                                ResourceKind::StoneAxe,
+                                AXE_BREAK_CHANCE,
+                                &mut rng.0,
+                            );
+                        }
+                        ResourceKind::Clay => {
+                            craft::wear(
+                                &mut me.inventory.0,
+                                ResourceKind::DiggingStick,
+                                STICK_BREAK_CHANCE,
+                                &mut rng.0,
+                            );
+                        }
+                        _ => {}
+                    }
                     let got = harvest(&mut r, *id, want.min(room) as f32, tick, &mut log) as u32;
                     me.inventory.0.add(r.kind, got, capacity);
                     me.life.0.stats.gathered += got;
@@ -456,10 +492,19 @@ pub fn humans(
                 let here = craft::Circumstances {
                     near_water: craft::water_near(&index, pos),
                     daylight: clock.is_daylight(),
-                    tool: me.inventory.0.count(ResourceKind::StoneTool) > 0,
+                    tool: craft::has_tool(&me.inventory.0),
+                    at_kiln: craft::kiln_near(&index, pos, WORKSHOP_RANGE),
                 };
+                // Working in a production area of the craft's own skill helps, and others
+                // there see how it is done.
+                let workshop =
+                    craft::workshop_at(&index, book, recipe.skill, pos, WORKSHOP_RANGE).is_some();
                 let skill = me.skills.0.get(recipe.skill);
-                let chance = recipe.success_chance(skill, here.meet(&recipe.conditions));
+                let mut chance = recipe.success_chance(skill, here.meet(&recipe.conditions));
+                if workshop && chance > 0.0 {
+                    chance = (chance + WORKSHOP_SUCCESS_BONUS).min(0.95);
+                }
+                let watch = if workshop { WORKSHOP_WATCH } else { 4.0 };
                 let experiment = me
                     .mind
                     .0
@@ -477,7 +522,7 @@ pub fn humans(
                         me.inventory.0.add(*k, *n, capacity + 4);
                     }
                     bump(&mut me.emotions.0.joy, 0.15);
-                    for h in index.humans_within(pos, 4.0) {
+                    for h in index.humans_within(pos, watch) {
                         if h.id != me.id.0 {
                             watched.push((h.entity, recipe.id.clone()));
                             recognitions.push((me.id.0, h.id, Role::Craftsperson));
@@ -508,15 +553,33 @@ pub fn humans(
                 finish(&mut me.act);
                 let Some(store) = target
                     .and_then(|t| index.structures.iter().find(|s| s.id == t))
-                    .filter(|s| s.stores() && s.pos.distance(pos) <= REACH + 1.0)
+                    .filter(|s| (s.stores() || s.pantry()) && s.pos.distance(pos) <= REACH + 1.0)
                 else {
                     continue;
                 };
+                // A home's store belongs to those who sleep there.
+                let foreign = store.pantry()
+                    && !store.household.contains(&me.id.0)
+                    && me.social.0.home != Some(store.id);
+                if kind == K::Store && foreign {
+                    continue;
+                }
+                let (home_id, household) = (store.id, store.household.clone());
                 let Ok((_, _, mut st)) = sites.get_mut(store.entity) else {
                     continue;
                 };
                 let st = &mut st.0;
                 if kind == K::Store {
+                    // A fired pot goes to a shared store: more room, slower spoiling.
+                    let pots = st.stock.get(&ResourceKind::Pot).copied().unwrap_or(0);
+                    if st.capacity == 0
+                        && pots < MAX_POTS
+                        && me.inventory.0.take(ResourceKind::Pot, 1) == 1
+                    {
+                        *st.stock.entry(ResourceKind::Pot).or_default() += 1;
+                        st.store_capacity += POT_STORE;
+                        me.social.0.evidence.add(Role::Craftsperson, 0.5);
+                    }
                     // Keep a little on hand; the rest goes to everyone.
                     let mut keep = STORE_KEEP;
                     for k in [ResourceKind::Meat, ResourceKind::Berries] {
@@ -548,6 +611,31 @@ pub fn humans(
                         }
                     }
                     st.stock.retain(|_, n| *n > 0);
+                    let took = FETCH_UNITS - want;
+                    if foreign && took > 0 {
+                        // Taken from another household. Those of it close enough see who.
+                        let noticed_by: Vec<EntityId> = household
+                            .iter()
+                            .copied()
+                            .filter(|h| {
+                                index
+                                    .human(*h)
+                                    .is_some_and(|x| x.pos.distance(pos) <= THEFT_NOTICE)
+                            })
+                            .collect();
+                        for w in &noticed_by {
+                            grudges.push((*w, me.id.0));
+                        }
+                        log.record(
+                            tick,
+                            EventKind::Stole {
+                                thief: me.id.0,
+                                home: home_id,
+                                amount: took,
+                                noticed_by,
+                            },
+                        );
+                    }
                 }
             }
             K::Build => {
@@ -583,7 +671,7 @@ pub fn humans(
                         founder: me.id.0,
                         builders: vec![me.id.0],
                         stock: Default::default(),
-                        store_capacity: spec.store,
+                        store_capacity: spec.store + spec.pantry,
                         crop: None,
                         pen_capacity: spec.pen,
                     };
@@ -611,10 +699,14 @@ pub fn humans(
                     continue;
                 }
                 if st.0.complete {
-                    // Repair: one piece of wood patches the weather damage.
+                    // Repair: one unit of the building's main material patches the weather
+                    // damage. A ruin is past repair.
                     finish(&mut me.act);
-                    if st.0.condition < REPAIR_BELOW
-                        && me.inventory.0.take(ResourceKind::Wood, 1) == 1
+                    let material = (!spec.field).then(|| spec.repair_material()).flatten();
+                    if let Some(m) = material
+                        && st.0.condition > 0.0
+                        && st.0.condition < REPAIR_BELOW
+                        && me.inventory.0.take(m, 1) == 1
                     {
                         st.0.condition = (st.0.condition + 0.3).min(1.0);
                         me.social.0.evidence.add(Role::Builder, 1.0);
@@ -647,8 +739,13 @@ pub fn humans(
                     continue;
                 }
                 let skill = me.skills.0.get(recipe.skill);
+                let axe = if me.inventory.0.count(ResourceKind::StoneAxe) > 0 {
+                    AXE_BUILD_SPEED
+                } else {
+                    1.0
+                };
                 st.0.progress +=
-                    clock.minutes_per_tick() / (spec.work_hours * 60.0) * (0.5 + skill);
+                    clock.minutes_per_tick() / (spec.work_hours * 60.0) * (0.5 + skill) * axe;
                 if st.0.progress >= 1.0 {
                     st.0.progress = 1.0;
                     st.0.complete = true;
@@ -674,6 +771,12 @@ pub fn humans(
                 } else if work_done(&mut me.act) {
                     // End of a work session: a clumsy one can undo part of the work.
                     finish(&mut me.act);
+                    craft::wear(
+                        &mut me.inventory.0,
+                        ResourceKind::StoneAxe,
+                        AXE_BREAK_CHANCE,
+                        &mut rng.0,
+                    );
                     me.social.0.evidence.add(Role::Builder, 1.0);
                     let ok = rng
                         .0
@@ -691,6 +794,77 @@ pub fn humans(
                         (me.id.0, &name),
                         &mut discoveries,
                         &mut log,
+                    );
+                }
+            }
+            K::Salvage => {
+                if !arrived {
+                    continue;
+                }
+                let ruin = target
+                    .and_then(|t| index.structures.iter().find(|s| s.id == t))
+                    .filter(|s| s.ruin() && s.pos.distance(pos) <= REACH + 1.0);
+                let Some(ruin) = ruin else {
+                    finish(&mut me.act);
+                    continue;
+                };
+                let (ruin_id, ruin_entity) = (ruin.id, ruin.entity);
+                if !work_done(&mut me.act) {
+                    continue;
+                }
+                finish(&mut me.act);
+                let Ok((_, _, mut st)) = sites.get_mut(ruin_entity) else {
+                    continue;
+                };
+                // Take what the purpose needs first, then anything else that fits.
+                let wanted: Vec<ResourceKind> = me
+                    .act
+                    .0
+                    .recipe
+                    .as_deref()
+                    .and_then(|x| book.get(x))
+                    .map(|r| match &r.structure {
+                        Some(spec) => spec.materials.keys().copied().collect(),
+                        None => r.inputs.keys().copied().collect(),
+                    })
+                    .unwrap_or_default();
+                let capacity = capacity_of(&clock, me.human);
+                let mut kinds: Vec<ResourceKind> = st.0.delivered.keys().copied().collect();
+                kinds.sort_by_key(|k| (!wanted.contains(k), *k));
+                if let Some(first) = kinds.first() {
+                    super::craft_ai::drop_for(
+                        &mut me.inventory.0,
+                        capacity,
+                        book,
+                        me.act.0.recipe.as_deref(),
+                        *first,
+                    );
+                }
+                let mut took = 0;
+                for k in kinds {
+                    let room = super::craft_ai::material_room(&me.inventory.0, capacity)
+                        / srishti_domain::Inventory::weight(k);
+                    let have = st.0.delivered.get(&k).copied().unwrap_or(0);
+                    let n = room.min(have).min(4);
+                    if n > 0 {
+                        me.inventory.0.add(k, n, capacity);
+                        *st.0.delivered.entry(k).or_default() -= n;
+                        took += n;
+                    }
+                }
+                st.0.delivered.retain(|_, n| *n > 0);
+                if took > 0 {
+                    me.social.0.evidence.add(Role::Builder, 0.5);
+                }
+                if st.0.delivered.is_empty() && !cleared.contains(&ruin_id) {
+                    cleared.push(ruin_id);
+                    commands.entity(ruin_entity).despawn();
+                    log.record(
+                        tick,
+                        EventKind::RuinCleared {
+                            entity: ruin_id,
+                            structure: st.0.kind.clone(),
+                        },
                     );
                 }
             }
@@ -717,6 +891,18 @@ pub fn humans(
                     continue;
                 };
                 crop.tended_tick = tick;
+                if me.inventory.0.count(ResourceKind::DiggingStick) > 0 {
+                    // A digging stick turns the soil deeper.
+                    if kind == K::Tend {
+                        crop.growth = (crop.growth + STICK_TEND_GROWTH).min(0.99);
+                    }
+                    craft::wear(
+                        &mut me.inventory.0,
+                        ResourceKind::DiggingStick,
+                        STICK_BREAK_CHANCE,
+                        &mut rng.0,
+                    );
+                }
                 let skill = me.skills.0.get_mut(srishti_domain::Skill::Farming);
                 *skill = (*skill + 0.02 * (1.0 - *skill)).min(1.0);
                 me.social.0.evidence.add(Role::Farmer, 1.0);
@@ -867,6 +1053,15 @@ pub fn humans(
             && let Ok(mut p) = people.get_mut(e)
         {
             tie(&mut p.relations, subject, tick, 0.02, 0.02);
+        }
+    }
+    // Seen stealing from someone's home: they trust and like the thief less, and are angry.
+    for (witness, thief) in grudges {
+        if let Some(&e) = index.by_id.get(&witness)
+            && let Ok(mut p) = people.get_mut(e)
+        {
+            tie(&mut p.relations, thief, tick, -THEFT_AFFINITY, -THEFT_TRUST);
+            bump(&mut p.emotions.0.anger, 0.3);
         }
     }
     // Watching someone succeed plants the idea, with part of the method.

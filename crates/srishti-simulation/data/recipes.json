@@ -45,7 +45,8 @@
         "fibre": 4
       },
       "work_hours": 6,
-      "capacity": 4
+      "capacity": 4,
+      "pantry": 6
     },
     "base_success": 0.5,
     "conditions": []
@@ -67,7 +68,8 @@
         "wood": 4
       },
       "work_hours": 16,
-      "capacity": 6
+      "capacity": 6,
+      "pantry": 12
     },
     "base_success": 0.6,
     "conditions": []
@@ -137,5 +139,135 @@
     },
     "base_success": 0.5,
     "conditions": []
+  },
+  {
+    "id": "cord",
+    "name": "Cord",
+    "skill": "toolmaking",
+    "requires": [
+      "lean_to"
+    ],
+    "inputs": {
+      "fibre": 3
+    },
+    "output": {
+      "cord": 1
+    },
+    "work_minutes": 30,
+    "base_success": 0.3,
+    "conditions": [],
+    "wonder": 0.0005
+  },
+  {
+    "id": "stone_axe",
+    "name": "Stone axe",
+    "skill": "toolmaking",
+    "requires": [
+      "stone_tool",
+      "cord"
+    ],
+    "inputs": {
+      "stone_tool": 1,
+      "cord": 1,
+      "wood": 1
+    },
+    "output": {
+      "stone_axe": 1
+    },
+    "work_minutes": 60,
+    "base_success": 0.25,
+    "conditions": [],
+    "wonder": 0.002
+  },
+  {
+    "id": "digging_stick",
+    "name": "Digging stick",
+    "skill": "toolmaking",
+    "requires": [
+      "field",
+      "stone_tool"
+    ],
+    "inputs": {
+      "wood": 2
+    },
+    "output": {
+      "digging_stick": 1
+    },
+    "work_minutes": 30,
+    "base_success": 0.35,
+    "conditions": [
+      "tool"
+    ],
+    "wonder": 0.002
+  },
+  {
+    "id": "workshop",
+    "name": "Workshop",
+    "skill": "building",
+    "requires": [
+      "stone_tool",
+      "lean_to"
+    ],
+    "inputs": {
+      "stone": 1,
+      "wood": 1
+    },
+    "structure": {
+      "materials": {
+        "wood": 6,
+        "stone": 2,
+        "fibre": 2
+      },
+      "work_hours": 5,
+      "workshop": "toolmaking"
+    },
+    "base_success": 0.6,
+    "conditions": [],
+    "wonder": 0.0003
+  },
+  {
+    "id": "kiln",
+    "name": "Kiln",
+    "skill": "building",
+    "requires": [
+      "brick"
+    ],
+    "inputs": {
+      "clay": 1,
+      "wood": 1
+    },
+    "structure": {
+      "materials": {
+        "stone": 6,
+        "clay": 6,
+        "wood": 2
+      },
+      "work_hours": 6,
+      "workshop": "brickmaking"
+    },
+    "base_success": 0.5,
+    "conditions": [],
+    "wonder": 0.0003
+  },
+  {
+    "id": "pot",
+    "name": "Fired pot",
+    "skill": "brickmaking",
+    "requires": [
+      "kiln"
+    ],
+    "inputs": {
+      "clay": 2,
+      "wood": 1
+    },
+    "output": {
+      "pot": 1
+    },
+    "work_minutes": 60,
+    "base_success": 0.3,
+    "conditions": [
+      "at_kiln"
+    ],
+    "wonder": 0.002
   }
 ]

@@ -23,7 +23,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** to **M5a** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a** to **M5b** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -44,7 +44,9 @@ Milestones **M0a** to **M5a** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **LLM spend cap and model fallback.** A monthly ₹ cap on priced models (from config, `SRISHTI_LLM_MONTHLY_CAP_INR`, or the observer's **Model spend** panel), kept per world across restarts. At the cap only free models still run. When a model times out, errors, is rate-limited, runs out of credits or gives an unusable reply, the next model in the fallback list answers instead, and the failing model rests for a while. Every attempt is audited with its cost and which model actually answered.
 
-Next: M5b (production chains, upkeep and property). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M5b, production chains, upkeep and property.** New crafts build on each other: cord from fibre, a stone axe from a stone tool, cord and wood (faster wood and building), a digging stick for fields and clay, and fired pots made only at a kiln, which enlarge a store and slow spoiling. Ideas for them come slowly, over years. A workshop and a kiln are production areas: crafts there are quicker, succeed more often and are watched from further away. Tools wear out. Buildings need repair with their own material (bricks for a brick hut); neglected ones fall to ruin and are salvaged for materials. Homes have their own food store for the household; a desperate person may take from someone else's home, and those who see it remember and trust them less. Nobody starts a building whose materials cannot be reached, and one workshop or kiln serves a 45-tile area.
+
+Next: M5c (communication and language). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 

@@ -659,6 +659,7 @@ impl SimLoop {
                 totals: census.stats,
                 structures: census.structures,
                 sites: census.sites,
+                ruins: census.ruins,
                 knowledge: census.knowledge,
                 discoveries: census.discoveries,
                 roles: census.roles,

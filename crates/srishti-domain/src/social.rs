@@ -34,6 +34,8 @@ pub enum MemoryKind {
     Injured,
     HuntedWell,
     WasHelped,
+    /// Someone took food from their home (M5b).
+    Robbed,
 }
 
 /// Medium-term aim that biases routine choices (spec 7.5).

@@ -25,6 +25,10 @@ export const RESOURCE_COLOURS: Record<ResourceKind, [number, number, number]> = 
   meat: [0.6, 0.25, 0.2],
   brick: [0.7, 0.36, 0.24],
   stone_tool: [0.5, 0.5, 0.48],
+  cord: [0.7, 0.62, 0.38],
+  stone_axe: [0.48, 0.46, 0.42],
+  digging_stick: [0.5, 0.36, 0.2],
+  pot: [0.66, 0.38, 0.24],
 };
 
 /** Buildings by recipe id; unknown kinds fall back to `site`. */
@@ -35,6 +39,8 @@ export const STRUCTURE_COLOURS: Record<string, [number, number, number]> = {
   field: [0.42, 0.52, 0.22],
   field_ripe: [0.62, 0.22, 0.38],
   pen: [0.5, 0.38, 0.22],
+  workshop: [0.58, 0.48, 0.32],
+  kiln: [0.62, 0.34, 0.24],
   site: [0.6, 0.55, 0.45],
 };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryEvent } from "../net/protocol";
-import { isNotable, narrate, recall } from "./narrate";
+import { isNotable, narrate, recall, recipeName } from "./narrate";
 
 const who = (id: number) => ["Asha", "Devan", "Mira"][id] ?? `#${id}`;
 
@@ -133,5 +133,28 @@ describe("herding narration", () => {
     const s = { seq: 2, tick: 2, kind: "slaughtered", entity: 3, animal: 9, species: "deer" } as const;
     expect(narrate(s, () => "Asha")).toBe("Asha killed a deer from the pen for meat");
     expect(isNotable(s)).toBe(false);
+  });
+});
+
+describe("upkeep narration", () => {
+  it("tells of ruins and their clearing", () => {
+    const r = { seq: 1, tick: 1, kind: "structure_ruined", entity: 9, structure: "brick_hut" } as const;
+    expect(narrate(r, () => "")).toBe("A brick hut nobody kept up fell to ruin");
+    const c = { seq: 2, tick: 2, kind: "ruin_cleared", entity: 9, structure: "lean_to" } as const;
+    expect(narrate(c, () => "")).toBe("The last of a lean-to was carried away");
+  });
+  it("names the new crafts", () => {
+    expect(recipeName("stone_axe")).toBe("a stone axe");
+    expect(recipeName("kiln")).toBe("a kiln");
+  });
+});
+
+describe("property narration", () => {
+  it("tells who took from a home and who saw", () => {
+    const s: HistoryEvent = { seq: 1, tick: 1, kind: "stole", thief: 1, home: 9, amount: 4, noticed_by: [2] };
+    const who = (id: number) => (id === 1 ? "Kaka" : "Vena");
+    expect(narrate(s, who)).toBe("Kaka took 4 food from another household's home, and Vena saw it");
+    expect(narrate({ ...s, noticed_by: undefined }, who)).toBe("Kaka took 4 food from another household's home, unseen");
+    expect(recall({ tick: 1, kind: "robbed", about: 1, salience: 0.7 }, who)).toBe("Kaka taking food from their home");
   });
 });

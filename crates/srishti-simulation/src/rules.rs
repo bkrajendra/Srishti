@@ -31,6 +31,52 @@ pub const REPAIR_BELOW: f32 = 0.7;
 pub const SHELTER_MIN_CONDITION: f32 = 0.3;
 /// Chance a stone tool breaks each time it is used.
 pub const TOOL_BREAK_CHANCE: f64 = 0.03;
+/// Chance a stone axe or a digging stick breaks each time it is used (M5b).
+pub const AXE_BREAK_CHANCE: f64 = 0.015;
+pub const STICK_BREAK_CHANCE: f64 = 0.03;
+/// Extra wood one gathering trip brings with an axe, and how much faster building goes.
+pub const AXE_WOOD_BONUS: u32 = 2;
+pub const AXE_BUILD_SPEED: f32 = 1.5;
+/// With a digging stick, field work takes this share of the time and each weeding adds
+/// this much growth; clay digging brings this much more.
+pub const STICK_WORK: f32 = 0.6;
+pub const STICK_TEND_GROWTH: f32 = 0.03;
+pub const STICK_CLAY_BONUS: u32 = 2;
+
+// Upkeep (M5b).
+/// Share of a building's materials that can still be salvaged once it falls to ruin.
+pub const SALVAGE_KEEP: f32 = 0.5;
+/// How far people look for a ruin to take materials from instead of gathering them.
+pub const SALVAGE_RANGE: f32 = 30.0;
+
+// Property (M5b).
+/// Hunger above which someone with no food and no shared store to turn to may take from
+/// another household's home.
+pub const THEFT_HUNGER: f32 = 0.6;
+/// Household members within this distance see who took from their home.
+pub const THEFT_NOTICE: f32 = 15.0;
+/// What being seen stealing costs in the eyes of each witness from the household.
+pub const THEFT_TRUST: f32 = 0.4;
+pub const THEFT_AFFINITY: f32 = 0.3;
+
+// Production areas (M5b).
+/// Within this distance of a finished workshop or kiln, a person works there.
+pub const WORKSHOP_RANGE: f32 = 3.5;
+/// Work time and success bonus for a craft done at a production area of its skill.
+pub const WORKSHOP_WORK: f32 = 0.6;
+pub const WORKSHOP_SUCCESS_BONUS: f32 = 0.1;
+/// How far away people at work in a production area can be watched and learned from.
+pub const WORKSHOP_WATCH: f32 = 8.0;
+/// No new workshop or kiln within this many tiles of one that stands.
+pub const PRODUCTION_SPACING: f32 = 45.0;
+/// How far people walk to work at a production area.
+pub const WORKSHOP_WALK: f32 = 25.0;
+
+// Pots (M5b).
+/// Store room one pot adds, the most pots a store takes, and how much each cuts spoiling.
+pub const POT_STORE: u32 = 10;
+pub const MAX_POTS: u32 = 4;
+pub const POT_SPOIL_CUT: f32 = 0.15;
 
 // Carrying (weight units).
 pub const ADULT_CAPACITY: u32 = 16;

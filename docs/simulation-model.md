@@ -21,8 +21,8 @@ Single-threaded `bevy_ecs` schedule, chained in this order (spec section 16.4). 
 |---|---|---|---|
 | 1 | `environment::advance_clock` | clock | `tick += 1` |
 | 2 | `environment::regenerate_resources` | environment | Renewable nodes regrow; drought 20 %, bounty 300 % |
-| 3 | `needs::update_humans`, `update_animals`, `illness` | biology | Needs rise per simulated day, health damage and healing, infants nurse near their mother, emotions drift, meat spoils, old age |
-| 4 | `index::build_index` | perception | Sorted spatial index of living entities, so everyone sees the same world this tick |
+| 3 | `index::build_index` | perception | Sorted spatial index of living entities, built from the state at the start of the tick so everyone sees the same world, and a restored world sees exactly what an uninterrupted one would (moved here in M5b; it used to run after biology, which left the first tick after a restore with an empty index) |
+| 4 | `needs::update_humans`, `update_animals`, `illness`, then daily social, weather, fields, animals, stocktake and governance | biology | Needs rise per simulated day, health damage and healing, infants nurse near their mother, emotions drift, meat spoils, old age |
 | 5 | `human_ai::decide`, `animal_ai::decide` | decisions | Humans: utility scores from needs and personality plus small noise, with hysteresis; survival outranks leisure. Animals: ordered instincts |
 | 6 | `movement::move_entities` | movement | Speed in tiles per simulated minute, sub-steps of 0.5 tile, never into water. When the straight line is blocked, A* (`nav.rs`) plans waypoints; unreachable goals end the activity. Chasers track moving targets |
 | 7 | `act::humans`, `act::animals`, `crowd::separate` | work | Drink, forage, eat, hunt, feed, socialise (and teach), court, gather, craft, build, graze, wolf attacks. Separation runs last so no tick ends with people stacked |
@@ -90,6 +90,31 @@ Both are building recipes in `recipes.json` with their own idea triggers (`idea`
 - **Pens** (8 wood, 4 fibre, 6 hours; hold 6) are built when a tame animal near home has nowhere to go: one per band to begin with, and one more for every 10 people about. Once a day a fully tame animal within 30 tiles of a pen with room moves in. Penned animals graze and drink as usual and return to within 2.5 tiles of the pen; they breed in season while the pen has room, with no more young than it has free places, and their young are born tame and kept. They are left out of the wild land's carrying capacity.
 - **Slaughter**: a hungry adult without food kills an adult they can reach from a pen holding 3 or more (males first, then the oldest), almost always successfully (`slaughtered`). It scores below drinking, so the thirsty drink first.
 - A hunt or taming whose animal cannot be reached (across water) is given up at once.
+
+## Production chains and production areas (M5b)
+
+New recipes in `recipes.json`. A `wonder` factor on a recipe scales how readily holding its inputs gives someone the idea, so these take a while to occur to anyone even when the materials are to hand. Constants are in `rules.rs`.
+
+- **Cord** (3 fibre, 30 min; needs a proven lean-to). **Stone axe** (a stone tool, a cord and a wood, 60 min; needs proven stone tool and cord): three steps, each its own discovery. An axe brings 2 more wood per trip and makes building work 1.5x faster; it breaks on 1.5 % of uses (about 67 uses).
+- **Digging stick** (2 wood, while holding a stone tool or axe, 30 min; needs proven field and stone tool): field work takes 60 % of the time, weeding adds 3 % growth, digging clay brings 2 more; it breaks on 3 % of uses. The stone tool still breaks on 3 % of uses.
+- **Workshop** (6 wood, 2 stone, 2 fibre, 5 hours; needs proven stone tool and lean-to) and **kiln** (6 stone, 6 clay, 2 wood, 6 hours; needs proven brick) are production areas: one is built where at least 2 roofs stand and 4 people live, and none within 45 tiles of another of its kind (around the band's centre or the builder). A craft of the area's skill (toolmaking at a workshop, brickmaking at a kiln) done within 3.5 tiles takes 60 % of the time, succeeds 10 points more often and can be watched from 8 tiles instead of 4. People walk up to 25 tiles to work there, as long as the place meets what they believe the craft needs (bricks still need water near).
+- **Fired pot** (2 clay, 1 wood, 60 min; needs a proven kiln; only at a kiln, a hidden condition `at_kiln`): whoever first thinks of it goes to a kiln because the idea came from knowing one. A potter makes pots for a store near home that has fewer than 4 and carries them there. Each pot adds 10 units of room and cuts spoiling by 15 %.
+- Two chains of three steps (stone tool, cord, axe; brick, kiln, pot) are found without seeding in 30-year soaks: brick, kiln, pot on all five seeds, stone tool, cord, axe on four (see the plan for the table).
+
+**Carrying and building sites (M5b).** One of each tool hangs at the belt and does not count against carrying room (spares do). Someone fetching a material for a craft or building leaves behind raw materials (wood, stone, clay, fibre) that this purpose does not use, heaviest first, until the new load fits. People help the nearest site they can actually do something for, so a site waiting on something nobody can get no longer stops the band from building anything else. Nobody founds a building (shelter, store, workshop, kiln) unless every material can be had in the needed amount near the band's centre: carried, in a reachable ruin, on reachable land within 60 tiles, or made from inputs that can.
+
+## Upkeep (M5b)
+
+- Finished buildings (not fields) lose 1/730 of their condition a day. Below 0.7 a building wants one unit of its main material (the largest amount in its recipe: wood for a lean-to, workshop or pen, bricks for a brick hut, stone for a storage pit or kiln); each unit restores 0.3. People nearby help as with any building site, making bricks first if that is what it needs. Below 0.3 it no longer shelters.
+- At 0 a building falls to ruin (`structure_ruined`): what was stored in it is spoilt, half of its materials (rounded down) are left, and it no longer counts as a shelter or a store, so a band in need builds afresh.
+- Someone who needs a material for a craft or a building takes it from a ruin within 30 tiles before going to the land (`salvage`, 20 minutes, up to 4 units of each kind that fits, what the purpose needs first). The last unit taken clears the ruin (`ruin_cleared`).
+
+## Property (M5b)
+
+- **Personal items**: what someone carries is theirs, as before.
+- **Household stock**: a lean-to has a home store for 6 food and a brick hut for 12. Its household is whoever sleeps there. Members with a partner or children put spare food by at home before a shared store, and a hungry member eats from home first.
+- **Shared stores**: storage pits, for everyone, as before (now told apart from home stores: they shelter nobody).
+- **Taking from another home**: someone with hunger over 0.6, no food carried, nothing at home and no shared store with food in reach may take from another household's home store within 25 tiles. Empathy and a gentle temper hold them back (score hunger x 1.1 minus 0.5 empathy minus 0.3 x (1 - aggression)), so it only wins when there is nothing else to eat. Household members within 15 tiles see who did it (`stole`, with `noticed_by`): each loses 0.4 trust and 0.3 affinity towards the thief, gets angry, remembers it (`robbed`, salience 0.7) and is put down to reconsider as after a quarrel. Taking unseen leaves no trace in anyone's mind.
 
 ## Leadership (M4b)
 

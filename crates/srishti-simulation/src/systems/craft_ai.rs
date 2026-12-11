@@ -10,6 +10,10 @@ use super::Plan;
 use super::craft::{is_raw, water_near};
 use crate::components::{Clock, Index, Mind, Nav};
 use crate::recipes::{Book, Recipe};
+use crate::rules::{
+    MAX_POTS, PRODUCTION_SPACING, SALVAGE_RANGE, STICK_WORK, STORE_RANGE, WORKSHOP_RANGE,
+    WORKSHOP_WALK, WORKSHOP_WORK,
+};
 
 /// Carrying room kept for food when collecting materials, less any food already carried.
 pub const FOOD_ROOM: u32 = 4;
@@ -20,6 +24,70 @@ pub fn material_room(inv: &Inventory, capacity: u32) -> u32 {
         .saturating_sub(FOOD_ROOM.saturating_sub(food))
         .saturating_sub(inv.load())
 }
+
+/// Raw materials a person can leave where they stand to make room for `kind` gathered for
+/// `purpose` (a recipe id): anything the purpose does not use. Without this, someone holding
+/// odd wood and clay could never carry stone to a half-built store again.
+pub fn spare_materials(
+    inv: &Inventory,
+    book: &Book,
+    purpose: Option<&str>,
+    kind: ResourceKind,
+) -> Vec<(ResourceKind, u32)> {
+    let recipe = purpose.and_then(|p| book.get(p));
+    let used = |k: ResourceKind| {
+        recipe.is_some_and(|r| {
+            r.inputs.contains_key(&k)
+                || r.structure
+                    .as_ref()
+                    .is_some_and(|s| s.materials.contains_key(&k))
+        })
+    };
+    inv.items
+        .iter()
+        .filter(|(k, n)| **k != kind && **n > 0 && is_raw(**k) && !used(**k))
+        .map(|(k, n)| (*k, *n))
+        .collect()
+}
+
+/// Material room once spare materials are left behind.
+pub fn room_after_dropping(
+    inv: &Inventory,
+    capacity: u32,
+    book: &Book,
+    purpose: Option<&str>,
+    kind: ResourceKind,
+) -> u32 {
+    material_room(inv, capacity)
+        + spare_materials(inv, book, purpose, kind)
+            .iter()
+            .map(|(k, n)| Inventory::weight(*k) * n)
+            .sum::<u32>()
+}
+
+/// Leave spare materials behind, heaviest first, until `kind` fits. Returns what was left.
+pub fn drop_for(
+    inv: &mut Inventory,
+    capacity: u32,
+    book: &Book,
+    purpose: Option<&str>,
+    kind: ResourceKind,
+) -> u32 {
+    let mut spare = spare_materials(inv, book, purpose, kind);
+    spare.sort_by_key(|(k, _)| std::cmp::Reverse(Inventory::weight(*k)));
+    let mut dropped = 0;
+    for (k, n) in spare {
+        for _ in 0..n {
+            if material_room(inv, capacity) >= Inventory::weight(kind) {
+                return dropped;
+            }
+            inv.take(k, 1);
+            dropped += 1;
+        }
+    }
+    dropped
+}
+
 const SITE_RANGE: f32 = 30.0;
 const GATHER_RANGE: f32 = 60.0;
 
@@ -43,18 +111,97 @@ pub struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    fn room_for(&self, kind: ResourceKind) -> bool {
-        Inventory::weight(kind) <= material_room(self.inv, self.capacity)
+    fn room_for(&self, kind: ResourceKind, purpose: Option<&str>) -> bool {
+        Inventory::weight(kind)
+            <= room_after_dropping(self.inv, self.capacity, self.book, purpose, kind)
     }
 
     fn knows(&self, id: &str) -> Option<&srishti_domain::Knowledge> {
         self.mind.0.get(id)
     }
 
-    /// Go and collect `kind`, on behalf of `purpose` (a recipe id).
+    /// Whether this person could get hold of `n` of `kind`: carried, left in a ruin nearby,
+    /// on the land within reach, or made from things that are.
+    fn can_get(&self, kind: ResourceKind, n: u32, at: Position, depth: u8) -> bool {
+        if self.inv.count(kind) >= n {
+            return true;
+        }
+        let salvage = self.index.structures.iter().any(|s| {
+            s.pos.distance(at) <= SALVAGE_RANGE
+                && self.nav.0.reachable(at, s.pos)
+                && s.salvage.iter().any(|(k, n)| *k == kind && *n > 0)
+        });
+        if salvage {
+            return true;
+        }
+        if is_raw(kind) || kind == ResourceKind::Berries {
+            return self
+                .index
+                .nearest_reachable(&self.nav.0, at, GATHER_RANGE, |r| {
+                    r.kind == kind && r.quantity >= 1.0
+                })
+                .is_some();
+        }
+        depth < 2
+            && self.book.0.iter().any(|r| {
+                r.structure.is_none()
+                    && r.output.contains_key(&kind)
+                    && self.knows(&r.id).is_some()
+                    && r.inputs
+                        .iter()
+                        .all(|(k, m)| self.can_get(*k, *m, at, depth + 1))
+            })
+    }
+
+    /// Whether every material a building needs can be had around where the band lives (where
+    /// it would stand). Nobody starts a building they could never finish.
+    fn can_supply(&self, r: &Recipe) -> bool {
+        let at = self.anchor;
+        self.nav.0.reachable(self.pos, at)
+            && r.structure
+                .as_ref()
+                .is_some_and(|s| s.materials.iter().all(|(k, n)| self.can_get(*k, *n, at, 0)))
+    }
+
+    /// Field work time, shorter with a digging stick.
+    fn field_minutes(&self, minutes: u32) -> u32 {
+        let m = if self.inv.count(ResourceKind::DiggingStick) > 0 {
+            (minutes as f32 * STICK_WORK).round() as u32
+        } else {
+            minutes
+        };
+        self.clock.minutes(m)
+    }
+
+    /// Go and collect `kind`, on behalf of `purpose` (a recipe id): from a ruin nearby if one
+    /// still has some, otherwise from the land.
     fn gather(&self, kind: ResourceKind, purpose: &str, why: &str) -> Option<Plan> {
-        if !self.room_for(kind) {
+        if !self.room_for(kind, Some(purpose)) {
             return None;
+        }
+        let ruin = self
+            .index
+            .structures
+            .iter()
+            .filter(|s| s.salvage.iter().any(|(k, n)| *k == kind && *n > 0))
+            .filter(|s| s.pos.distance(self.pos) <= SALVAGE_RANGE)
+            .filter(|s| self.nav.0.reachable(self.pos, s.pos))
+            .min_by(|a, b| {
+                a.pos
+                    .distance(self.pos)
+                    .total_cmp(&b.pos.distance(self.pos))
+                    .then(a.id.cmp(&b.id))
+            });
+        if let Some(r) = ruin {
+            return Some(
+                Plan::new(
+                    K::Salvage,
+                    format!("taking {} from a ruin {why}", name(kind)),
+                )
+                .at(r.id, r.pos)
+                .work(self.clock.minutes(20))
+                .recipe(purpose),
+            );
         }
         let r = self
             .index
@@ -98,10 +245,49 @@ impl Ctx<'_> {
             return None;
         }
         let what = recipe.name.to_lowercase();
+        let wants_water = believed.contains(&Condition::NearWater);
+        // Firing needs a kiln: someone who knows (or guesses, from knowing the kiln) goes to one.
+        let wants_kiln =
+            believed.contains(&Condition::AtKiln) || recipe.requires.iter().any(|q| q == "kiln");
+        // A production area of the craft's skill, close enough, where the work can be done.
+        let workshop = self
+            .index
+            .structures
+            .iter()
+            .filter(|s| s.complete && s.pos.distance(self.pos) <= WORKSHOP_WALK)
+            .filter(|s| {
+                self.book
+                    .get(&s.kind)
+                    .and_then(|r| r.structure.as_ref())
+                    .is_some_and(|x| x.workshop == Some(recipe.skill))
+            })
+            .filter(|s| !wants_kiln || s.kind == "kiln")
+            .filter(|s| !wants_water || water_near(self.index, s.pos))
+            .filter(|s| self.nav.0.reachable(self.pos, s.pos))
+            .min_by(|a, b| {
+                a.pos
+                    .distance(self.pos)
+                    .total_cmp(&b.pos.distance(self.pos))
+                    .then(a.id.cmp(&b.id))
+            });
+        if wants_kiln && workshop.is_none() {
+            return None;
+        }
+        let minutes = recipe.work_minutes as f32
+            * if workshop.is_some() {
+                WORKSHOP_WORK
+            } else {
+                1.0
+            };
         let mut plan = Plan::new(K::Craft, format!("making a {what}"))
-            .work(self.clock.minutes(recipe.work_minutes))
+            .work(self.clock.minutes(minutes.round() as u32))
             .recipe(&recipe.id);
-        if believed.contains(&Condition::NearWater) && !water_near(self.index, self.pos) {
+        if let Some(w) = workshop {
+            if w.pos.distance(self.pos) > WORKSHOP_RANGE - 1.0 {
+                plan = plan.to(w.pos);
+                plan.reason = format!("making a {what} at the {}", w.kind.replace('_', " "));
+            }
+        } else if wants_water && !water_near(self.index, self.pos) {
             let w = self.index.nearest_water(&self.nav.0, self.pos)?;
             plan = plan.to(w.pos);
             plan.reason = format!("taking clay to the water to make a {what}");
@@ -121,6 +307,49 @@ pub fn name(kind: ResourceKind) -> &'static str {
         ResourceKind::Meat => "meat",
         ResourceKind::Brick => "bricks",
         ResourceKind::StoneTool => "a stone tool",
+        ResourceKind::Cord => "cord",
+        ResourceKind::StoneAxe => "a stone axe",
+        ResourceKind::DiggingStick => "a digging stick",
+        ResourceKind::Pot => "a pot",
+    }
+}
+
+/// What this person can do next for a building site, if anything.
+fn site_plan(c: &Ctx, s: &crate::components::SeenStructure) -> Option<Plan> {
+    let label = c
+        .book
+        .get(&s.kind)
+        .map_or("building".to_string(), |r| r.name.to_lowercase());
+    let carrying = s.missing.iter().find(|(k, _)| c.inv.count(*k) > 0);
+    if let Some((k, _)) = carrying {
+        Some(
+            Plan::new(K::Build, format!("bringing {} to the {label}", name(*k)))
+                .at(s.id, s.pos)
+                .recipe(&s.kind),
+        )
+    } else if s.missing.is_empty() {
+        Some(
+            Plan::new(K::Build, format!("building the {label}"))
+                .at(s.id, s.pos)
+                .work(c.clock.minutes(60))
+                .recipe(&s.kind),
+        )
+    } else {
+        s.missing.iter().find_map(|(k, _)| {
+            if is_raw(*k) || *k == ResourceKind::Berries {
+                c.gather(*k, &s.kind, &format!("for the {label}"))
+            } else {
+                c.book
+                    .0
+                    .iter()
+                    .find(|r| {
+                        r.output.contains_key(k)
+                            && c.knows(&r.id)
+                                .is_some_and(|x| x.state >= KnowledgeState::Discovered)
+                    })
+                    .and_then(|r| c.craft_step(r, 0))
+            }
+        })
     }
 }
 
@@ -129,50 +358,26 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
     let p = c.personality;
     let l = c.leisure;
 
-    // (a) Help with a building site nearby.
-    let site = c.index.structure_near(c.pos, SITE_RANGE, |s| {
-        s.wants_work() && c.nav.0.reachable(c.pos, s.pos)
+    // (a) Help with the nearest building site that this person can do something for. A site
+    // short of something nobody here can get (stone across a river) is passed over rather
+    // than holding up everything else.
+    let mut sites: Vec<_> = c
+        .index
+        .structures
+        .iter()
+        .filter(|s| s.pos.distance(c.pos) <= SITE_RANGE && s.wants_work())
+        .filter(|s| c.nav.0.reachable(c.pos, s.pos))
+        .collect();
+    sites.sort_by(|a, b| {
+        a.pos
+            .distance(c.pos)
+            .total_cmp(&b.pos.distance(c.pos))
+            .then(a.id.cmp(&b.id))
     });
-    if let Some(s) = site {
-        let score = (0.4 + 0.2 * p.empathy) * l;
-        let label = c
-            .book
-            .get(&s.kind)
-            .map_or("building".to_string(), |r| r.name.to_lowercase());
-        let carrying = s.missing.iter().find(|(k, _)| c.inv.count(*k) > 0);
-        let plan = if let Some((k, _)) = carrying {
-            Some(
-                Plan::new(K::Build, format!("bringing {} to the {label}", name(*k)))
-                    .at(s.id, s.pos)
-                    .recipe(&s.kind),
-            )
-        } else if s.missing.is_empty() {
-            Some(
-                Plan::new(K::Build, format!("building the {label}"))
-                    .at(s.id, s.pos)
-                    .work(c.clock.minutes(60))
-                    .recipe(&s.kind),
-            )
-        } else {
-            s.missing.iter().find_map(|(k, _)| {
-                if is_raw(*k) || *k == ResourceKind::Berries {
-                    c.gather(*k, &s.kind, &format!("for the {label}"))
-                } else {
-                    c.book
-                        .0
-                        .iter()
-                        .find(|r| {
-                            r.output.contains_key(k)
-                                && c.knows(&r.id)
-                                    .is_some_and(|x| x.state >= KnowledgeState::Discovered)
-                        })
-                        .and_then(|r| c.craft_step(r, 0))
-                }
-            })
-        };
-        if let Some(plan) = plan {
-            out.push((score, plan));
-        }
+    let helping = sites.into_iter().find_map(|s| site_plan(c, s));
+    let site = helping.as_ref().map(|_| ());
+    if let Some(plan) = helping {
+        out.push(((0.4 + 0.2 * p.empathy) * l, plan));
     }
 
     // (b) Found a new building where the band lives, if shelter is short.
@@ -181,7 +386,11 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
             .index
             .structures
             .iter()
-            .filter(|s| s.pos.distance(c.pos) <= 35.0)
+            // Count roofs around the band's centre as well as around this person, so someone
+            // working at the edge of the band does not see a shortage that is not there.
+            .filter(|s| {
+                (s.pos.distance(c.pos) <= 35.0 || s.pos.distance(c.anchor) <= 35.0) && !s.ruin()
+            })
             .filter_map(|s| {
                 c.book
                     .get(&s.kind)
@@ -204,7 +413,8 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
                     r.requires
                         .iter()
                         .all(|q| c.knows(q).is_some_and(|k| k.proven()))
-                });
+                })
+                .filter(|r| c.can_supply(r));
             if let Some(r) = kind {
                 // Spread buildings around the band's centre on a spiral.
                 let n = c
@@ -238,11 +448,11 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
             .filter(|s| s.shelters() && s.pos.distance(c.anchor) <= 20.0)
             .count();
         let has_store = c.index.structures.iter().any(|s| {
-            s.store_capacity > 0
+            s.stores()
                 && (s.pos.distance(c.anchor) <= 30.0
                     || s.pos.distance(c.pos) <= crate::rules::STORE_RANGE)
         });
-        if roofs >= 2 && !has_store {
+        if roofs >= 2 && !has_store && c.can_supply(r) {
             let n = c
                 .index
                 .structures
@@ -255,6 +465,50 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
                 .to(spot)
                 .recipe(&r.id);
             out.push(((0.25 + 0.3 * p.patience) * l, plan));
+        }
+    }
+
+    // (b2b) Production areas: a workshop for toolmaking and a kiln for firing, one of each
+    // where people live.
+    if site.is_none() {
+        for id in ["workshop", "kiln"] {
+            let Some(r) = c.book.get(id) else { continue };
+            if c.knows(&r.id).is_none()
+                || !r
+                    .requires
+                    .iter()
+                    .all(|q| c.knows(q).is_some_and(|k| k.proven()))
+            {
+                continue;
+            }
+            let roofs = c
+                .index
+                .structures
+                .iter()
+                .filter(|s| s.shelters() && s.pos.distance(c.anchor) <= 20.0)
+                .count();
+            let have = c.index.structures.iter().any(|s| {
+                s.kind == r.id
+                    && !s.ruin()
+                    && (s.pos.distance(c.anchor) <= PRODUCTION_SPACING
+                        || s.pos.distance(c.pos) <= PRODUCTION_SPACING)
+            });
+            if roofs < 2 || have || c.band < 4 || !c.can_supply(r) {
+                continue;
+            }
+            let n = c
+                .index
+                .structures
+                .iter()
+                .filter(|s| s.pos.distance(c.anchor) <= 20.0)
+                .count() as f32;
+            let (a, rad) = (n * 2.4 + 0.6, 4.0 + n * 0.8);
+            let spot = Position::new(c.anchor.x + a.cos() * rad, c.anchor.y + a.sin() * rad);
+            let plan = Plan::new(K::Build, format!("starting a {}", r.name.to_lowercase()))
+                .to(spot)
+                .recipe(&r.id);
+            out.push(((0.2 + 0.3 * p.curiosity) * l, plan));
+            break;
         }
     }
 
@@ -271,6 +525,26 @@ pub fn options(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
     {
         out.push(((0.15 + 0.2 * p.curiosity) * l, plan));
     }
+
+    // (c1) Better tools, once known: an axe for wood and building, a digging stick for fields.
+    if c.inv.count(ResourceKind::StoneAxe) == 0
+        && let Some(r) = c.book.get("stone_axe")
+        && c.knows(&r.id).is_some_and(|k| k.proven())
+        && let Some(plan) = c.craft_step(r, 0)
+    {
+        out.push(((0.12 + 0.2 * p.patience) * l, plan));
+    }
+    if c.inv.count(ResourceKind::DiggingStick) == 0
+        && let Some(r) = c.book.get("digging_stick")
+        && c.knows(&r.id).is_some_and(|k| k.proven())
+        && c.knows("field").is_some_and(|k| k.proven())
+        && let Some(plan) = c.craft_step(r, 0)
+    {
+        out.push(((0.1 + 0.2 * p.patience) * l, plan));
+    }
+
+    // (c1b) Pots for the store near home: fire one, then carry it there.
+    pots(c, out);
 
     // (c2) Someone set on mastering a craft keeps a spare tool to give away.
     if c.goal == Some(srishti_domain::GoalKind::MasterCraft)
@@ -338,12 +612,12 @@ fn farm(c: &Ctx, busy_site: bool, out: &mut Vec<(f32, Plan)>) {
     };
 
     // Anyone picks a ripe field when there is room to carry berries.
-    if c.room_for(ResourceKind::Berries)
+    if c.room_for(ResourceKind::Berries, None)
         && let Some(f) = nearest(&|k| k.ripe > 0)
     {
         let plan = Plan::new(K::Harvest, "picking a ripe field")
             .at(f.id, f.pos)
-            .work(c.clock.minutes(45));
+            .work(c.field_minutes(45));
         out.push(((0.35 + 0.25 * p.patience) * l, plan));
     }
 
@@ -356,7 +630,7 @@ fn farm(c: &Ctx, busy_site: bool, out: &mut Vec<(f32, Plan)>) {
     }) {
         let plan = Plan::new(K::Tend, "weeding and watering the field")
             .at(f.id, f.pos)
-            .work(c.clock.minutes(60));
+            .work(c.field_minutes(60));
         out.push(((0.22 + 0.3 * p.patience) * l, plan));
     }
 
@@ -522,4 +796,34 @@ fn herd(c: &Ctx, busy_site: bool, out: &mut Vec<(f32, Plan)>) {
         .to(spot)
         .recipe(&r.id);
     out.push(((0.2 + 0.3 * p.patience) * l, plan));
+}
+
+/// Pots (M5b): someone who can fire pots makes one for a store near home that has room for
+/// more, and carries it there.
+fn pots(c: &Ctx, out: &mut Vec<(f32, Plan)>) {
+    let Some(r) = c.book.get("pot") else { return };
+    if !c.knows(&r.id).is_some_and(|k| k.proven()) {
+        return;
+    }
+    let store = c
+        .index
+        .structures
+        .iter()
+        .filter(|s| s.stores() && s.pots < MAX_POTS)
+        .filter(|s| s.pos.distance(c.anchor) <= 30.0 || s.pos.distance(c.pos) <= STORE_RANGE)
+        .filter(|s| c.nav.0.reachable(c.pos, s.pos))
+        .min_by(|a, b| {
+            a.pos
+                .distance(c.pos)
+                .total_cmp(&b.pos.distance(c.pos))
+                .then(a.id.cmp(&b.id))
+        });
+    let Some(store) = store else { return };
+    let p = c.personality;
+    if c.inv.count(ResourceKind::Pot) > 0 {
+        let plan = Plan::new(K::Store, "taking a pot to the store").at(store.id, store.pos);
+        out.push((0.3 * c.leisure, plan));
+    } else if let Some(plan) = c.craft_step(r, 0) {
+        out.push(((0.12 + 0.2 * p.patience) * c.leisure, plan));
+    }
 }

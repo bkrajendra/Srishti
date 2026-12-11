@@ -63,6 +63,8 @@ pub struct Census {
     pub structures: BTreeMap<String, u32>,
     /// Building sites still under construction.
     pub sites: u32,
+    /// Buildings fallen to ruin and not yet cleared.
+    pub ruins: u32,
     /// Living people who can reliably do each recipe (discovered or better).
     pub knowledge: BTreeMap<String, u32>,
     /// Recipes known to at least one living person or ever discovered and not yet lost.
@@ -91,7 +93,10 @@ fn build_schedule() -> Schedule {
             (
                 environment::advance_clock,        // 1. clock
                 environment::regenerate_resources, // 2. environment
-                needs::update_humans,              // 3. biology
+                // 3. perception: built from the state at the start of the tick, so a
+                // restored world sees exactly what an uninterrupted one would.
+                index::build_index,
+                needs::update_humans, // 4. biology
                 needs::update_animals,
                 needs::illness,
                 social::daily,
@@ -100,8 +105,7 @@ fn build_schedule() -> Schedule {
                 farming::keep_animals,
                 settlement::stocktake,
                 governance::govern,
-                index::build_index, // 4. perception
-                human_ai::decide,   // 5. decisions
+                human_ai::decide, // 5. decisions
                 animal_ai::decide,
             )
                 .chain(),
@@ -404,7 +408,9 @@ impl Simulation {
             }
             if let Some(st) = st {
                 c.stored_food += st.0.stored_food();
-                if st.0.complete {
+                if st.0.complete && st.0.condition <= 0.0 && st.0.crop.is_none() {
+                    c.ruins += 1;
+                } else if st.0.complete {
                     *c.structures.entry(st.0.kind.clone()).or_default() += 1;
                 } else {
                     c.sites += 1;

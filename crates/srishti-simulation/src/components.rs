@@ -314,6 +314,12 @@ pub struct SeenStructure {
     /// Animals a pen keeps, and how many live in it.
     pub pen_capacity: u32,
     pub penned: u32,
+    /// Fired pots kept in a store.
+    pub pots: u32,
+    /// What can still be taken from a ruin.
+    pub salvage: Vec<(ResourceKind, u32)>,
+    /// People who sleep here, by id (a home's household).
+    pub household: Vec<EntityId>,
 }
 
 impl SeenStructure {
@@ -322,9 +328,19 @@ impl SeenStructure {
         self.capacity > 0 && self.complete && self.condition >= crate::rules::SHELTER_MIN_CONDITION
     }
 
-    /// A finished shared store.
+    /// A finished shared store that is still standing (not a home's own store).
     pub fn stores(&self) -> bool {
-        self.store_capacity > 0 && self.complete
+        self.store_capacity > 0 && self.capacity == 0 && self.complete && !self.ruin()
+    }
+
+    /// A home with its own food store, for the household that sleeps there (M5b).
+    pub fn pantry(&self) -> bool {
+        self.store_capacity > 0 && self.capacity > 0 && self.complete && !self.ruin()
+    }
+
+    /// Fallen to ruin: past repair, only good for salvage (M5b). Fields never weather.
+    pub fn ruin(&self) -> bool {
+        self.complete && self.condition <= 0.0 && self.crop.is_none()
     }
 
     pub fn wants_work(&self) -> bool {

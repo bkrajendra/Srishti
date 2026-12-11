@@ -28,8 +28,15 @@ fn main() {
         let (mut born, mut bonded, mut hunted, mut taught) = (0, 0, 0, 0);
         let mut made: Vec<String> = Vec::new();
         let (mut harvested, mut slaughtered) = (0u32, 0u32);
+        let (mut ruined, mut cleared, mut thefts, mut seen) = (0u32, 0u32, 0u32, 0u32);
         for e in &events {
             match &e.kind {
+                EventKind::StructureRuined { .. } => ruined += 1,
+                EventKind::RuinCleared { .. } => cleared += 1,
+                EventKind::Stole { noticed_by, .. } => {
+                    thefts += 1;
+                    seen += u32::from(!noticed_by.is_empty());
+                }
                 EventKind::Died {
                     name: Some(_),
                     cause,
@@ -116,8 +123,8 @@ fn main() {
             c.animals
         );
         println!(
-            "          knowledge {:?} taught {taught} | buildings {:?} sites {} store {} harvested {harvested} slaughtered {slaughtered} | roles {:?}",
-            c.knowledge, c.structures, c.sites, c.stored_food, c.roles
+            "          knowledge {:?} taught {taught} | buildings {:?} sites {} store {} harvested {harvested} slaughtered {slaughtered} | ruins {} ruined {ruined} cleared {cleared} thefts {thefts} seen {seen} | roles {:?}",
+            c.knowledge, c.structures, c.sites, c.stored_food, c.ruins, c.roles
         );
         let places: Vec<String> = sim
             .settlements()

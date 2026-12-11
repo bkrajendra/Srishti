@@ -83,6 +83,14 @@ pub enum ResourceKind {
     Brick,
     /// Crafted: knapped stone tool. Improves gathering and hunting.
     StoneTool,
+    /// Crafted: twisted fibre cord, for binding tools.
+    Cord,
+    /// Crafted: stone head bound to a haft with cord. Fells wood and speeds building.
+    StoneAxe,
+    /// Crafted: fire-hardened stick. Speeds field work and digging clay.
+    DiggingStick,
+    /// Crafted at a kiln: a fired clay pot. Kept in a store, it holds more and slows spoiling.
+    Pot,
 }
 
 impl ResourceKind {
@@ -94,6 +102,14 @@ impl ResourceKind {
     /// Edible by humans.
     pub fn is_food(self) -> bool {
         matches!(self, ResourceKind::Berries | ResourceKind::Meat)
+    }
+
+    /// A tool that wears out with use.
+    pub fn is_tool(self) -> bool {
+        matches!(
+            self,
+            ResourceKind::StoneTool | ResourceKind::StoneAxe | ResourceKind::DiggingStick
+        )
     }
 }
 

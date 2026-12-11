@@ -1195,3 +1195,345 @@ fn someone_who_knows_about_pens_hand_feeds_a_young_animal() {
     assert_eq!(tame.keeper, Some(keeper.0));
     assert!(tame.level >= crate::rules::UNAFRAID, "{tame:?}");
 }
+
+/// A finished building of `kind` at `pos`.
+fn built(id: EntityId, pos: Position, kind: &str) -> EntityRecord {
+    let book = crate::recipes::Book::load();
+    let spec = book.get(kind).unwrap().structure.clone().unwrap();
+    EntityRecord {
+        id,
+        position: pos,
+        body: srishti_domain::Body::Structure(srishti_domain::StructureState {
+            kind: kind.into(),
+            delivered: spec.materials.clone(),
+            needed: spec.materials,
+            progress: 1.0,
+            condition: 1.0,
+            capacity: spec.capacity,
+            complete: true,
+            founder: id,
+            builders: Vec::new(),
+            stock: Default::default(),
+            store_capacity: spec.store,
+            crop: None,
+            pen_capacity: spec.pen,
+        }),
+        locomotion: None,
+        human: None,
+        animal: None,
+    }
+}
+
+#[test]
+fn a_potter_fires_pots_at_the_kiln_and_takes_them_to_the_store() {
+    let mut sim = Simulation::create("w", valley(42, 96)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let potter = snap
+        .entities
+        .iter()
+        .find(|e| e.human.is_some())
+        .map(|e| (e.id, e.position))
+        .unwrap();
+    snap.entities
+        .retain(|e| e.id == potter.0 || !matches!(e.body, srishti_domain::Body::Human { .. }));
+    let tick = snap.tick;
+    for e in &mut snap.entities {
+        if let Some(h) = e.human.as_mut() {
+            for id in ["brick", "kiln", "pot", "lean_to", "store_pit"] {
+                h.knowledge.insert(
+                    id.into(),
+                    srishti_domain::Knowledge::new(
+                        srishti_domain::KnowledgeState::Reproduced,
+                        tick,
+                    ),
+                );
+            }
+            h.knowledge.get_mut("pot").unwrap().conditions =
+                vec![srishti_domain::Condition::AtKiln];
+            h.personality.patience = 1.0;
+            h.inventory.add(ResourceKind::Clay, 4, 40);
+            h.inventory.add(ResourceKind::Wood, 2, 40);
+        }
+    }
+    let spot = |d: f32| {
+        (0..40)
+            .map(|i| {
+                let a = i as f32 * 0.7;
+                Position::new(potter.1.x + a.cos() * d, potter.1.y + a.sin() * d)
+            })
+            .find(|p| snap.terrain.walkable(p.x, p.y))
+            .unwrap()
+    };
+    let (kiln, store) = (
+        EntityId(snap.next_entity_id),
+        EntityId(snap.next_entity_id + 1),
+    );
+    snap.next_entity_id += 2;
+    snap.entities.push(built(kiln, spot(4.0), "kiln"));
+    snap.entities.push(built(store, spot(7.0), "store_pit"));
+    snap.entities.sort_by_key(|e| e.id);
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.step(day(&sim) * 20);
+    let st = match sim.entity(store).unwrap().body {
+        srishti_domain::Body::Structure(st) => st,
+        _ => unreachable!(),
+    };
+    let pots = st.stock.get(&ResourceKind::Pot).copied().unwrap_or(0);
+    assert!(pots >= 1, "no pot reached the store: {st:?}");
+    assert_eq!(st.store_capacity, 40 + pots * crate::rules::POT_STORE);
+}
+
+fn structure_of(sim: &mut Simulation, id: EntityId) -> Option<srishti_domain::StructureState> {
+    sim.entity(id).and_then(|e| match e.body {
+        srishti_domain::Body::Structure(st) => Some(st),
+        _ => None,
+    })
+}
+
+/// One person, alone, with `knows` proven and `carry` in hand, and the given buildings
+/// placed at increasing distances.
+fn alone_with(
+    seed: u64,
+    knows: &[&str],
+    carry: &[(ResourceKind, u32)],
+    buildings: &[(&str, f32, f32)],
+) -> (Simulation, EntityId, Vec<EntityId>) {
+    let mut sim = Simulation::create("w", valley(seed, 96)).unwrap();
+    let mut snap = sim.snapshot().unwrap();
+    let me = snap
+        .entities
+        .iter()
+        .find(|e| e.human.is_some())
+        .map(|e| (e.id, e.position))
+        .unwrap();
+    snap.entities
+        .retain(|e| e.id == me.0 || !matches!(e.body, srishti_domain::Body::Human { .. }));
+    let tick = snap.tick;
+    for e in &mut snap.entities {
+        if let Some(h) = e.human.as_mut() {
+            for id in knows {
+                h.knowledge.insert(
+                    (*id).into(),
+                    srishti_domain::Knowledge::new(
+                        srishti_domain::KnowledgeState::Reproduced,
+                        tick,
+                    ),
+                );
+            }
+            for (k, n) in carry {
+                h.inventory.add(*k, *n, 40);
+            }
+            h.personality.empathy = 1.0;
+            h.personality.patience = 1.0;
+        }
+    }
+    let mut ids = Vec::new();
+    for (kind, d, condition) in buildings {
+        let at = (0..60)
+            .map(|i| {
+                let a = i as f32 * 0.7;
+                Position::new(me.1.x + a.cos() * d, me.1.y + a.sin() * d)
+            })
+            .find(|p| snap.terrain.walkable(p.x, p.y))
+            .unwrap();
+        let id = EntityId(snap.next_entity_id);
+        snap.next_entity_id += 1;
+        let mut b = built(id, at, kind);
+        if let srishti_domain::Body::Structure(st) = &mut b.body {
+            st.condition = *condition;
+        }
+        snap.entities.push(b);
+        ids.push(id);
+    }
+    snap.entities.sort_by_key(|e| e.id);
+    (Simulation::restore(snap).unwrap(), me.0, ids)
+}
+
+#[test]
+fn a_worn_hut_is_repaired_with_bricks() {
+    let (mut sim, _, ids) = alone_with(
+        42,
+        &["brick", "lean_to", "brick_hut"],
+        &[(ResourceKind::Brick, 3)],
+        &[("brick_hut", 4.0, 0.4)],
+    );
+    sim.step(day(&sim) * 5);
+    let hut = structure_of(&mut sim, ids[0]).unwrap();
+    assert!(hut.condition >= 0.65, "{}", hut.condition);
+}
+
+#[test]
+fn a_neglected_building_falls_to_ruin_and_is_salvaged() {
+    let (mut sim, _, ids) = alone_with(
+        42,
+        &["lean_to"],
+        &[],
+        &[("lean_to", 30.0, 0.001), ("store_pit", 30.0, 1.0)],
+    );
+    let (ruin, store) = (ids[0], ids[1]);
+    sim.step(day(&sim) + 1);
+    let st = structure_of(&mut sim, ruin).expect("still there");
+    assert_eq!(st.condition, 0.0);
+    // Half of 6 wood and 4 fibre is left.
+    assert_eq!(st.delivered.get(&ResourceKind::Wood), Some(&3));
+    assert_eq!(st.delivered.get(&ResourceKind::Fibre), Some(&2));
+    let events = sim.drain_events();
+    assert!(events.iter().any(
+        |e| matches!(&e.kind, EventKind::StructureRuined { entity, structure } if *entity == ruin && structure == "lean_to")
+    ));
+    assert_eq!(sim.census().ruins, 1);
+    let _ = store;
+
+    // Someone who needs wood for a lean-to takes it from a ruin rather than the forest.
+    let (mut sim, me, ids) = alone_with(42, &["lean_to"], &[], &[("lean_to", 6.0, 0.0)]);
+    // A building site nearby that wants wood and fibre.
+    let mut snap = sim.snapshot().unwrap();
+    let pos = snap.entities.iter().find(|e| e.id == me).unwrap().position;
+    let site = EntityId(snap.next_entity_id);
+    snap.next_entity_id += 1;
+    let at = (0..60)
+        .map(|i| {
+            Position::new(
+                pos.x + (i as f32 * 0.7).cos() * 3.0,
+                pos.y + (i as f32 * 0.7).sin() * 3.0,
+            )
+        })
+        .find(|p| snap.terrain.walkable(p.x, p.y))
+        .unwrap();
+    let mut b = built(site, at, "lean_to");
+    if let srishti_domain::Body::Structure(st) = &mut b.body {
+        st.complete = false;
+        st.progress = 0.0;
+        st.delivered.clear();
+    }
+    snap.entities.push(b);
+    snap.entities.sort_by_key(|e| e.id);
+    let mut sim = Simulation::restore(snap).unwrap();
+    sim.step(day(&sim) * 6);
+    let left = structure_of(&mut sim, ids[0]);
+    assert!(
+        left.as_ref()
+            .is_none_or(|r| r.delivered.values().sum::<u32>() < 5),
+        "the ruin was not salvaged: {left:?}"
+    );
+    let events = sim.drain_events();
+    if left.is_none() {
+        assert!(events.iter().any(
+            |e| matches!(&e.kind, EventKind::RuinCleared { entity, .. } if *entity == ids[0])
+        ));
+    }
+}
+
+#[test]
+fn taking_from_another_home_is_remembered_by_those_who_see_it() {
+    let sim = Simulation::create("w", valley(42, 96)).unwrap();
+    let mut snap = {
+        let mut s = sim;
+        s.snapshot().unwrap()
+    };
+    let people: Vec<(EntityId, Position)> = snap
+        .entities
+        .iter()
+        .filter(|e| e.human.is_some())
+        .map(|e| (e.id, e.position))
+        .take(2)
+        .collect();
+    let (thief, owner) = (people[0].0, people[1].0);
+    snap.entities.retain(|e| {
+        e.id == thief || e.id == owner || !matches!(e.body, srishti_domain::Body::Human { .. })
+    });
+    // No berries anywhere: the only food is in the owner's home.
+    snap.entities.retain(|e| {
+        !matches!(
+            e.body,
+            srishti_domain::Body::Resource {
+                kind: ResourceKind::Berries,
+                ..
+            }
+        )
+    });
+    let home = EntityId(snap.next_entity_id);
+    snap.next_entity_id += 1;
+    let at = (0..60)
+        .map(|i| {
+            let a = i as f32 * 0.7;
+            Position::new(people[0].1.x + a.cos() * 3.0, people[0].1.y + a.sin() * 3.0)
+        })
+        .find(|p| snap.terrain.walkable(p.x, p.y))
+        .unwrap();
+    let mut hut = built(home, at, "brick_hut");
+    if let srishti_domain::Body::Structure(st) = &mut hut.body {
+        st.store_capacity = 12;
+        st.stock.insert(ResourceKind::Berries, 12);
+    }
+    snap.entities.push(hut);
+    for e in &mut snap.entities {
+        if e.id == owner {
+            e.position = at;
+        }
+        if let Some(h) = e.human.as_mut() {
+            h.inventory = Default::default();
+            if e.id == thief {
+                h.needs.hunger = 0.9;
+                h.personality.empathy = 0.0;
+                h.personality.aggression = 1.0;
+            } else {
+                h.social.home = Some(home);
+                h.needs.hunger = 0.0;
+            }
+        }
+    }
+    snap.entities.sort_by_key(|e| e.id);
+    // The pair may already know each other from the founding band.
+    let before = snap
+        .entities
+        .iter()
+        .find(|e| e.id == owner)
+        .and_then(|e| e.human.as_ref())
+        .and_then(|h| h.relations.ties.get(&thief))
+        .map_or((0.0, 0.3), |t| (t.affinity, t.trust));
+    let mut sim = Simulation::restore(snap).unwrap();
+    let mut stole = None;
+    for _ in 0..(day(&sim) * 2) {
+        sim.step(1);
+        if let Some(e) = sim
+            .drain_events()
+            .into_iter()
+            .find(|e| matches!(e.kind, EventKind::Stole { .. }))
+        {
+            stole = Some(e);
+            break;
+        }
+    }
+    let Some(ev) = stole else {
+        panic!("nobody took food from the home");
+    };
+    let EventKind::Stole {
+        thief: t,
+        home: h,
+        noticed_by,
+        amount,
+    } = ev.kind
+    else {
+        unreachable!()
+    };
+    assert_eq!((t, h), (thief, home));
+    assert!(amount > 0);
+    assert_eq!(noticed_by, vec![owner]);
+    sim.step(1);
+    let o = sim.entity(owner).unwrap().human.unwrap();
+    let tie = o
+        .relations
+        .ties
+        .get(&thief)
+        .expect("the owner knows the thief now");
+    assert!(
+        tie.trust <= (before.1 - 0.3_f32).max(0.0) && tie.affinity <= before.0 - 0.25,
+        "{before:?} -> {tie:?}"
+    );
+    assert!(
+        o.memory
+            .iter()
+            .any(|m| m.kind == srishti_domain::MemoryKind::Robbed && m.about == Some(thief))
+    );
+}

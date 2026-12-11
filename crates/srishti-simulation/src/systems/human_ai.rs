@@ -255,6 +255,51 @@ pub fn decide(
         let carried_food =
             me.inventory.0.count(ResourceKind::Berries) + me.inventory.0.count(ResourceKind::Meat);
         let store_low = store.is_some_and(|s| s.stored * 2 < s.store_capacity);
+        // Home's own store (M5b): a household keeps food by for itself, and eats from it
+        // first.
+        let home = me
+            .social
+            .0
+            .home
+            .and_then(|h| index.structures.iter().find(|s| s.id == h))
+            .filter(|s| {
+                s.pantry() && s.pos.distance(pos) <= STORE_RANGE && nav.0.reachable(pos, s.pos)
+            });
+        let family = rel.partner.is_some() || !rel.children.is_empty();
+        if let Some(h) = home {
+            if food.is_none() && n.hunger > 0.3 && h.stored > 0 {
+                let plan = Plan::new(K::Fetch, "hungry, taking food from home").at(h.id, h.pos);
+                consider(0.1 + n.hunger * 1.15, plan, &mut rng);
+            }
+            if family
+                && stage.is_independent()
+                && carried_food >= FOOD_STOCK - STORE_KEEP
+                && h.stored < h.store_capacity
+            {
+                let plan = Plan::new(K::Store, "putting food by at home").at(h.id, h.pos);
+                consider((0.25 + 0.3 * p.empathy) * leisure, plan, &mut rng);
+            }
+        }
+        // Taking from another household: only someone hungry, with nothing carried, nothing
+        // at home and no shared store to turn to, and the less they care for others the
+        // sooner.
+        let nothing_shared = store.is_none_or(|s| s.stored == 0);
+        let nothing_home = home.is_none_or(|h| h.stored == 0);
+        if food.is_none() && n.hunger > THEFT_HUNGER && nothing_shared && nothing_home {
+            let other = index.structure_near(pos, STORE_RANGE, |s| {
+                s.pantry()
+                    && s.stored > 0
+                    && !s.household.contains(&id)
+                    && Some(s.id) != me.social.0.home
+                    && nav.0.reachable(pos, s.pos)
+            });
+            if let Some(o) = other {
+                let plan =
+                    Plan::new(K::Fetch, "hungry, taking food from another home").at(o.id, o.pos);
+                let reluctance = 0.5 * p.empathy + 0.3 * (1.0 - p.aggression);
+                consider(n.hunger * 1.1 - reluctance, plan, &mut rng);
+            }
+        }
         if let Some(s) = store {
             if food.is_none() && n.hunger > 0.3 && s.stored > 0 {
                 let plan =

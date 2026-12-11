@@ -297,7 +297,7 @@ pub fn resource_params(kind: ResourceKind) -> (f32, f32) {
         ResourceKind::Wood => (50.0, 1.0),
         ResourceKind::Stone => (200.0, 0.0),
         ResourceKind::Clay => (100.0, 0.5),
-        ResourceKind::Meat | ResourceKind::Brick | ResourceKind::StoneTool => (10.0, 0.0),
+        _ => (10.0, 0.0),
     }
 }
 

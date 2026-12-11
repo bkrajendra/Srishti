@@ -22,6 +22,27 @@ pub struct StructureSpec {
     /// A pen: how many tame animals it keeps.
     #[serde(default)]
     pub pen: u32,
+    /// A production area: crafts of this skill done beside it go faster, succeed more
+    /// often and are watched from further away (M5b).
+    #[serde(default)]
+    pub workshop: Option<Skill>,
+    /// A home's own food store, for the household that sleeps there (M5b).
+    #[serde(default)]
+    pub pantry: u32,
+}
+
+impl StructureSpec {
+    /// What a repair takes: the building's main material (the largest amount; on a tie,
+    /// the first in resource order). One unit restores some condition.
+    pub fn repair_material(&self) -> Option<ResourceKind> {
+        let mut best: Option<(ResourceKind, u32)> = None;
+        for (k, n) in &self.materials {
+            if best.is_none_or(|(_, m)| *n > m) {
+                best = Some((*k, *n));
+            }
+        }
+        best.map(|(k, _)| k)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -49,6 +70,14 @@ pub struct Recipe {
     /// (`regrowth`: foraging a bush that is growing back).
     #[serde(default)]
     pub idea: Option<String>,
+    /// Scales how readily holding the inputs makes someone wonder about it: below 1 for
+    /// ideas that should take years to occur to anyone (M5b chains).
+    #[serde(default = "one")]
+    pub wonder: f32,
+}
+
+fn one() -> f32 {
+    1.0
 }
 
 impl Recipe {

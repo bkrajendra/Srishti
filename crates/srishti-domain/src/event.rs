@@ -240,6 +240,25 @@ pub enum EventKind {
         x: f32,
         y: f32,
     },
+    /// A building nobody kept up fell to ruin; half its materials can be salvaged (M5b).
+    StructureRuined {
+        entity: EntityId,
+        structure: String,
+    },
+    /// The last of a ruin was carried away.
+    RuinCleared {
+        entity: EntityId,
+        structure: String,
+    },
+    /// Someone took food from another household's home store (M5b). Those of the household
+    /// who saw it remember who.
+    Stole {
+        thief: EntityId,
+        home: EntityId,
+        amount: u32,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        noticed_by: Vec<EntityId>,
+    },
     /// An observer chose which model thinks for this person (None: the world default).
     ModelAssigned {
         entity: EntityId,
@@ -284,6 +303,9 @@ impl EventKind {
             EventKind::Tamed { .. } => "tamed",
             EventKind::Slaughtered { .. } => "slaughtered",
             EventKind::FieldWentWild { .. } => "field_went_wild",
+            EventKind::StructureRuined { .. } => "structure_ruined",
+            EventKind::RuinCleared { .. } => "ruin_cleared",
+            EventKind::Stole { .. } => "stole",
         }
     }
 }

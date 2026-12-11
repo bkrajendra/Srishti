@@ -271,6 +271,24 @@ Depends on M5a (fields need tools; pottery helps food storage).
 
 Acceptance: a chain of at least three steps (for example fibre to cord to fishing or hauling gear, or clay to pot to better store) is discovered in a soak without being seeded; building condition reaches steady state with repairs instead of endless new huts (count of standing shelters per person stays below a set bound); a theft test shows memory and trust change; tests for tool wear and kiln output.
 
+**M5b status: done 2026-12-11 (sim 0.11.0).** Rules are in [simulation-model.md](simulation-model.md#production-chains-and-production-areas-m5b), [upkeep](simulation-model.md#upkeep-m5b) and [property](simulation-model.md#property-m5b). New items `cord`, `stone_axe`, `digging_stick`, `pot`; recipes `cord`, `stone_axe`, `digging_stick`, `workshop`, `kiln`, `pot` (data only, with a `wonder` factor so ideas come over years); hidden condition `at_kiln`; activity `salvage`; events `structure_ruined`, `ruin_cleared`, `stole`; memory `robbed`; `ruins` in the population census. Home stores (`pantry` in a shelter recipe) are additive structure fields, so the snapshot schema is unchanged. Tests: `tools_wear_out_at_their_own_rate`, `a_potter_fires_pots_at_the_kiln_and_takes_them_to_the_store`, `a_worn_hut_is_repaired_with_bricks`, `a_neglected_building_falls_to_ruin_and_is_salvaged`, `taking_from_another_home_is_remembered_by_those_who_see_it`.
+
+30-year quarterly soaks at 96 ticks a day on the terrain-relief worlds (people at 30 / starvation / thirst deaths, terrain-relief run before M5b in brackets; first year each idea appeared; shelters per person is standing lean-tos and huts over people, years 10, 20, 30):
+
+| Seed | People / starv. / thirst | Cord, axe | Kiln, pot | Shelters per person | Ruined / cleared | Thefts |
+|---|---|---|---|---|---|---|
+| 42 | 32 / 8 / 7 (35 / 7 / 6) | 7, 8 | 3, 4 | 0.62, 0.68, 0.75 | 0 / 0 | 0 |
+| 7 | 38 / 15 / 12 (37 / 15 / 5) | 12, 12 | 11, 13 | 0.61, 0.59, 0.76 | 10 / 10 | 0 |
+| 11 | 45 / 4 / 1 (41 / 10 / 10) | 20, none | 13, 15 | 0.52, 0.52, 0.44 | 7 / 7 | 1 |
+| 3 | 57 / 0 / 0 (63 / 0 / 0) | 9, 11 | 11, 14 | 0.88, 0.78, 0.61 | 12 / 12 | 0 |
+| 99 | 77 / 0 / 0 (66 / 0 / 0) | 10, 10 | 17, 17 | 0.72, 0.79, 0.56 | 15 / 15 | 0 |
+
+Acceptance: brick, kiln, pot (three steps) was found unseeded on all five seeds and stone tool, cord, axe on four. Standing shelters per person stayed between 0.44 and 0.88 on every seed (bound: under 1), with repairs and ruins in balance (every ruin salvaged and cleared except where a band moved away). The theft scenario test checks the witness's memory, trust and affinity. Workshops stay at 2 to 4 per world and kilns at 0 to 4.
+
+Deviations and fixes found on the way: the spatial index is now built at the start of a tick (before needs), so a restored world decides exactly as the original did (it had used the previous tick's index, empty after a restore). A first soak showed bands founding storage pits and kilns where no stone could be reached (across a river) and the half-built site then blocked every other building, while people with full packs could not carry stone at all; hence the material check before founding, helping the nearest site one can actually work on, tools at the belt, and leaving unneeded raw materials behind (see simulation-model.md). Kilns and workshops were overbuilt (9 and 7 on one seed) until the 45-tile spacing.
+
+Known gaps: theft is rare (one in 150 world-years), because it needs a hungry person with no food carried, at home or in a shared store, next to a stocked home; M5f factions will need more friction than this. Thirst deaths on seed 7 are up (12 against 5); the terrain-relief follow-up (climb cost when choosing water and a settlement site) still applies. Half-built sites that nobody can finish stay as they are (3 to 4 per world); abandoning them is left for later. Stone axe and digging stick never appeared on seed 11 in 30 years.
+
 #### M5c: Communication and language (spec 12, decision 5)
 
 Scope, part 1 (basic communication, needed by later milestones):

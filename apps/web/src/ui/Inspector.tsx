@@ -58,6 +58,8 @@ export function Inspector() {
         "State",
         !b.complete
           ? `under construction, ${pct(b.progress)} built`
+          : b.condition <= 0 && !b.crop
+            ? `a ruin; ${Object.entries(b.delivered).map(([k, n]) => `${n} ${k.replaceAll("_", " ")}`).join(", ") || "nothing"} left to salvage`
           : b.crop
             ? b.crop.ripe > 0
               ? `ripe, ${b.crop.ripe} berries to pick`
@@ -65,8 +67,10 @@ export function Inspector() {
             : b.pen_capacity
               ? `finished pen for ${b.pen_capacity} animals`
               : b.store_capacity
-            ? `finished store, ${storedFood(b)} of ${b.store_capacity} food`
-            : `finished, shelters ${b.capacity}`,
+                ? `finished store, ${storedFood(b)} of ${b.store_capacity} food${b.stock?.pot ? `, ${b.stock.pot} fired pot${b.stock.pot === 1 ? "" : "s"}` : ""}`
+                : b.kind === "workshop" || b.kind === "kiln"
+                  ? `finished ${b.kind}: crafts here go faster and are watched by others`
+                  : `finished, shelters ${b.capacity}`,
       ],
       ["Settlement", settlementOf(data.id, status) ?? "none"],
       ["Materials", materials],

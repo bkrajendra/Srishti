@@ -45,7 +45,7 @@ pub fn wonder(
             .all(|q| mind.0.get(q).is_some_and(Knowledge::proven));
         if ready
             && r.inputs.keys().all(|k| inv.count(*k) > 0)
-            && rng.random_bool(f64::from(0.1 + 0.3 * curiosity))
+            && rng.random_bool(f64::from((0.1 + 0.3 * curiosity) * r.wonder))
         {
             mind.0.insert(
                 r.id.clone(),
@@ -87,6 +87,7 @@ pub struct Circumstances {
     pub near_water: bool,
     pub daylight: bool,
     pub tool: bool,
+    pub at_kiln: bool,
 }
 
 impl Circumstances {
@@ -95,7 +96,56 @@ impl Circumstances {
             Condition::NearWater => self.near_water,
             Condition::Daylight => self.daylight,
             Condition::Tool => self.tool,
+            Condition::AtKiln => self.at_kiln,
         })
+    }
+}
+
+/// Holding something that cuts or shapes: a stone tool or an axe.
+pub fn has_tool(inv: &Inventory) -> bool {
+    inv.count(ResourceKind::StoneTool) > 0 || inv.count(ResourceKind::StoneAxe) > 0
+}
+
+/// A finished production area of `skill` within reach of `pos`, if any.
+pub fn workshop_at<'a>(
+    index: &'a Index,
+    book: &Book,
+    skill: srishti_domain::Skill,
+    pos: Position,
+    range: f32,
+) -> Option<&'a crate::components::SeenStructure> {
+    index
+        .structures
+        .iter()
+        .filter(|s| s.complete && s.pos.distance(pos) <= range)
+        .filter(|s| {
+            book.get(&s.kind)
+                .and_then(|r| r.structure.as_ref())
+                .is_some_and(|x| x.workshop == Some(skill))
+        })
+        .min_by(|a, b| {
+            a.pos
+                .distance(pos)
+                .total_cmp(&b.pos.distance(pos))
+                .then(a.id.cmp(&b.id))
+        })
+}
+
+/// A finished kiln within reach of `pos`.
+pub fn kiln_near(index: &Index, pos: Position, range: f32) -> bool {
+    index
+        .structures
+        .iter()
+        .any(|s| s.complete && s.kind == "kiln" && s.pos.distance(pos) <= range)
+}
+
+/// A tool wears with each use and may break.
+pub fn wear(inv: &mut Inventory, kind: ResourceKind, chance: f64, rng: &mut ChaCha8Rng) -> bool {
+    if inv.count(kind) > 0 && rng.random_bool(chance) {
+        inv.take(kind, 1);
+        true
+    } else {
+        false
     }
 }
 
@@ -267,6 +317,35 @@ mod tests {
             1,
             "only the first success is a discovery event"
         );
+    }
+
+    #[test]
+    fn tools_wear_out_at_their_own_rate() {
+        use crate::rules::{AXE_BREAK_CHANCE, TOOL_BREAK_CHANCE};
+        let mut rng = ChaCha8Rng::seed_from_u64(7);
+        // Average uses before a tool breaks, over many tools.
+        let mut life = |kind: ResourceKind, chance: f64| {
+            let mut uses = 0u32;
+            for _ in 0..400 {
+                let mut inv = Inventory::default();
+                inv.add(kind, 1, 10);
+                loop {
+                    uses += 1;
+                    if wear(&mut inv, kind, chance, &mut rng) {
+                        assert_eq!(inv.count(kind), 0);
+                        break;
+                    }
+                }
+            }
+            uses as f64 / 400.0
+        };
+        let axe = life(ResourceKind::StoneAxe, AXE_BREAK_CHANCE);
+        let tool = life(ResourceKind::StoneTool, TOOL_BREAK_CHANCE);
+        assert!((50.0..85.0).contains(&axe), "axe lasts {axe} uses");
+        assert!((25.0..42.0).contains(&tool), "stone tool lasts {tool} uses");
+        // Nothing to wear without the tool.
+        let mut empty = Inventory::default();
+        assert!(!wear(&mut empty, ResourceKind::StoneAxe, 1.0, &mut rng));
     }
 
     #[test]

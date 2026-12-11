@@ -292,6 +292,17 @@ pub fn digest_events(
                     item(t, MemoryKind::WasHelped, Some(*giver), None, 0.3)
                 ));
             }
+            EventKind::Stole {
+                thief, noticed_by, ..
+            } => {
+                for w in noticed_by {
+                    ponder.want(*w, Trigger::Quarrel, t);
+                    with!(*w, |m, _, _| remember(
+                        m,
+                        item(t, MemoryKind::Robbed, Some(*thief), None, 0.7)
+                    ));
+                }
+            }
             EventKind::RoleRecognised { entity, role, .. } => {
                 chronicle_it = !chronicle.entries.iter().any(
                     |c| matches!(&c.kind, EventKind::RoleRecognised { role: r, .. } if r == role),
@@ -558,14 +569,38 @@ pub fn daily(
 }
 
 /// Once per simulated day: finished buildings weather and need repair.
-pub fn weather_structures(clock: Res<Clock>, mut q: Query<&mut Structure>) {
+pub fn weather_structures(
+    clock: Res<Clock>,
+    mut log: ResMut<EventLog>,
+    mut q: Query<(&Id, &mut Structure)>,
+) {
     if !clock.tick.is_multiple_of(u64::from(clock.ticks_per_day)) {
         return;
     }
-    for mut s in &mut q {
+    let mut rows: Vec<_> = q.iter_mut().collect();
+    rows.sort_by_key(|(id, _)| id.0);
+    for (id, mut s) in rows {
         // Fields wear out by neglect instead (see `farming`).
-        if s.0.complete && s.0.crop.is_none() {
-            s.0.condition = (s.0.condition - 1.0 / crate::rules::STRUCTURE_LIFETIME_DAYS).max(0.0);
+        if !s.0.complete || s.0.crop.is_some() || s.0.condition <= 0.0 {
+            continue;
+        }
+        s.0.condition = (s.0.condition - 1.0 / crate::rules::STRUCTURE_LIFETIME_DAYS).max(0.0);
+        if s.0.condition <= 0.0 {
+            // Fallen in: what was stored is spoilt, and only part of the materials is
+            // worth carrying away.
+            let st = &mut s.0;
+            for n in st.delivered.values_mut() {
+                *n = (*n as f32 * crate::rules::SALVAGE_KEEP).floor() as u32;
+            }
+            st.delivered.retain(|_, n| *n > 0);
+            st.stock.clear();
+            log.record(
+                clock.tick,
+                srishti_domain::EventKind::StructureRuined {
+                    entity: id.0,
+                    structure: st.kind.clone(),
+                },
+            );
         }
     }
 }

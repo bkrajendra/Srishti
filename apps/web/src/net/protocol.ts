@@ -7,7 +7,8 @@ export type EntityId = number;
 export type Sex = "female" | "male";
 export type Species = "deer" | "rabbit" | "boar" | "wolf";
 export type ResourceKind =
-  | "water" | "berries" | "wood" | "stone" | "clay" | "fibre" | "meat" | "brick" | "stone_tool";
+  | "water" | "berries" | "wood" | "stone" | "clay" | "fibre" | "meat" | "brick" | "stone_tool"
+  | "cord" | "stone_axe" | "digging_stick" | "pot";
 export type Terrain = "grass" | "forest" | "water" | "rock" | "clay" | "hill" | "mountain";
 
 export interface Position {
@@ -61,7 +62,7 @@ export interface Crop {
 export type Skill = "toolmaking" | "brickmaking" | "building" | "farming";
 export type Skills = Record<Skill, number>;
 export type KnowledgeState = "hypothesised" | "taught" | "discovered" | "reproduced" | "mastered";
-export type Condition = "near_water" | "daylight" | "tool";
+export type Condition = "near_water" | "daylight" | "tool" | "at_kiln";
 
 export interface Knowledge {
   state: KnowledgeState;
@@ -126,7 +127,7 @@ export type GoalKind = "provide_family" | "master_craft" | "build_shelter" | "te
 export type GoalSource = "routine" | "deliberated";
 export type MemoryKind =
   | "child_born" | "bereaved" | "partnered" | "discovered" | "was_taught" | "taught"
-  | "built" | "quarrel" | "injured" | "hunted_well" | "was_helped";
+  | "built" | "quarrel" | "injured" | "hunted_well" | "was_helped" | "robbed";
 
 export interface MemoryItem {
   tick: number;
@@ -179,7 +180,7 @@ export interface Relations {
 export type ActivityKind =
   | "idle" | "wander" | "drink" | "forage" | "eat" | "sleep" | "flee"
   | "socialise" | "hunt" | "feed" | "court" | "follow" | "graze"
-  | "gather" | "craft" | "build" | "store" | "fetch" | "tend" | "harvest" | "tame";
+  | "gather" | "craft" | "build" | "store" | "fetch" | "tend" | "harvest" | "tame" | "salvage";
 
 export interface Activity {
   kind: ActivityKind;
@@ -411,6 +412,8 @@ export interface Population {
   };
   structures?: Record<string, number>;
   sites?: number;
+  /** Buildings fallen to ruin and not yet cleared. */
+  ruins?: number;
   knowledge?: Record<string, number>;
   discoveries?: string[];
   roles?: Partial<Record<Role, number>>;
@@ -521,6 +524,9 @@ export type EventKind =
   | { kind: "tamed"; entity: EntityId; animal: EntityId; species: Species }
   | { kind: "slaughtered"; entity: EntityId; animal: EntityId; species: Species }
   | { kind: "field_went_wild"; field: EntityId; x: number; y: number }
+  | { kind: "structure_ruined"; entity: EntityId; structure: string }
+  | { kind: "ruin_cleared"; entity: EntityId; structure: string }
+  | { kind: "stole"; thief: EntityId; home: EntityId; amount: number; noticed_by?: EntityId[] }
   | { kind: "animals_arrived"; species: Species; count: number; x: number; y: number }
   | { kind: "settlement_founded"; settlement: number; name: string; x: number; y: number; residents: number; structures: number }
   | { kind: "settlement_abandoned"; settlement: number; name: string; reason: string }

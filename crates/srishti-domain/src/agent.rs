@@ -133,12 +133,21 @@ impl Inventory {
             ResourceKind::Wood | ResourceKind::Stone => 3,
             ResourceKind::Water => 1,
             ResourceKind::Brick => 2,
-            ResourceKind::StoneTool => 1,
+            ResourceKind::StoneTool | ResourceKind::Cord | ResourceKind::DiggingStick => 1,
+            ResourceKind::StoneAxe | ResourceKind::Pot => 2,
         }
     }
 
+    /// Weight carried. One of each tool hangs at the belt and does not take up room; spares
+    /// do.
     pub fn load(&self) -> u32 {
-        self.items.iter().map(|(k, n)| Self::weight(*k) * n).sum()
+        self.items
+            .iter()
+            .map(|(k, n)| {
+                let packed = if k.is_tool() { n.saturating_sub(1) } else { *n };
+                Self::weight(*k) * packed
+            })
+            .sum()
     }
 
     pub fn count(&self, kind: ResourceKind) -> u32 {
@@ -246,6 +255,8 @@ pub enum ActivityKind {
     Harvest,
     /// Feed a young animal by hand, so it gets used to people.
     Tame,
+    /// Take materials from a ruin (M5b).
+    Salvage,
 }
 
 /// What the agent is doing now and why. `reason` is a short, human-readable explanation.
@@ -460,8 +471,10 @@ pub enum Condition {
     NearWater,
     /// Done in daylight (for example sun drying).
     Daylight,
-    /// Holding a stone tool.
+    /// Holding a stone tool (or an axe).
     Tool,
+    /// Beside a finished kiln, for firing.
+    AtKiln,
 }
 
 /// Evidence-based knowledge states (spec 8.2), in increasing order.

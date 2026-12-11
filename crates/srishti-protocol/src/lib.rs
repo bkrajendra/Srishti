@@ -152,6 +152,9 @@ pub struct Population {
     /// Buildings still under construction.
     #[serde(default)]
     pub sites: u32,
+    /// Buildings fallen to ruin and not yet cleared (M5b); not in `structures`.
+    #[serde(default)]
+    pub ruins: u32,
     /// Living people who have done each recipe at least once.
     #[serde(default)]
     pub knowledge: BTreeMap<String, u32>,

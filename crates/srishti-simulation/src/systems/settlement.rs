@@ -82,12 +82,16 @@ pub fn stocktake(
         if st.0.stock.is_empty() {
             continue;
         }
+        // Fired pots keep food longer.
+        let pots = st.0.stock.get(&ResourceKind::Pot).copied().unwrap_or(0);
+        let kept = (1.0 - crate::rules::POT_SPOIL_CUT * pots as f32).max(0.2);
         for (k, n) in st.0.stock.iter_mut() {
-            let rate = match k {
-                ResourceKind::Meat => STORE_SPOIL_MEAT,
-                ResourceKind::Berries => STORE_SPOIL_BERRIES,
-                _ => 0.0,
-            };
+            let rate = kept
+                * match k {
+                    ResourceKind::Meat => STORE_SPOIL_MEAT,
+                    ResourceKind::Berries => STORE_SPOIL_BERRIES,
+                    _ => 0.0,
+                };
             *n -= ((*n as f32 * rate).ceil() as u32).min(*n);
         }
         st.0.stock.retain(|_, n| *n > 0);
@@ -96,7 +100,7 @@ pub fn stocktake(
     // Finished shelters in repair, and finished stores.
     let mut standing: Vec<(EntityId, Position, bool, u32)> = buildings
         .iter()
-        .filter(|(_, _, s)| s.0.complete)
+        .filter(|(_, _, s)| s.0.complete && s.0.condition > 0.0)
         .filter(|(_, _, s)| {
             s.0.store_capacity > 0 || (s.0.capacity > 0 && s.0.condition >= SHELTER_MIN_CONDITION)
         })

@@ -39,7 +39,7 @@ pub use terrain::{Terrain, TerrainGrid};
 pub use time::{DAYS_PER_YEAR, Season, WorldTime};
 
 /// Version of the simulation rules. Bump when a rule change alters outcomes for the same seed.
-pub const SIM_VERSION: &str = "0.10.0";
+pub const SIM_VERSION: &str = "0.11.0";
 
 /// Stable identifier of a persisted world.
 pub type WorldId = String;
