@@ -57,6 +57,7 @@ Milestones **M0a** to **M6a** and the protocol part of **M6b** are done (see [do
 - **M5f part 1, factions and relations between places.** Residents who trust each other form factions. When two factions are at odds, and the place is crowded or the rift is deep, the smaller one leaves with its children for a spot with water and food and builds anew. Settlements keep a standing with each other (hostile, wary, neutral, friendly, allied) from their people's trust, trade and marriages, and the roster shows it.
 
 - **M5f part 2, conflict and defence.** Quarrels between people with bad blood, a thief caught by the household and raiders met at a store can come to blows; blows injure and sometimes kill, and those who see a killing, and the dead person's family, trust the killer far less. When a wolf goes for someone, adults nearby run at it and drive it off. A settlement troubled by wolves can build a palisade that wolves will not cross. A hungry place with a hostile neighbour sends its boldest to raid that neighbour's store; raids back and forth become a war, and a quiet year makes peace. Every fight, killing, raid and war is a history event with its cause.
+- **Grievances between places.** A place holds it against another when that place's people steal from its homes, fight or kill its people, or raid it, and while near neighbours compete for food in lean times. Grievances fade over months, and a place can turn hostile to a neighbour whose people it still likes one by one. A place that has lost enough people to another stops raiding it, and peace halves grievances on both sides. The roster marks a relation "aggrieved".
 
 - **M5g part 1, forms of government and succession.** A clear vote makes a chief; a split vote makes a council; every leader names an heir who takes over if they die; and a place that keeps choosing the last leader's family ends up with a ruling family for life, which still falls if people stop trusting it. Each change of form and each succession is recorded.
 
@@ -70,7 +71,7 @@ Milestones **M0a** to **M6a** and the protocol part of **M6b** are done (see [do
 
 - **M6b (protocol part), observer stream at scale.** Frames are built from light queries, carry births, deaths and building changes themselves instead of forcing a fresh snapshot, and each viewer gets only what changed in the part of the map it is looking at. A 500-person world at 10x costs about 213 KB/s for the whole map and 40 KB/s for a close view. LOD, culling and the real-GPU frame-rate check are still open.
 
-M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): places spread, split and merge, but none has turned hostile yet. Next: the rest of M6b (rendering). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): places spread, split and merge, and with grievances between places they now turn hostile, raid each other and go to war. Next: the rest of M6b (rendering). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 

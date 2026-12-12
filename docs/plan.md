@@ -374,9 +374,21 @@ Known gaps: fights are frequent (60 to 90 a year among 40 to 70 people, mostly a
 
 What works: bands spread into several places within the first decade, small groups keep leaving to found new places (38 to 100 over 30 years), and most of these little places empty again within a few years as their people drift back to larger ones. Leaders, councils, rules, schools, markets and berry money all appear across several places at once. Populations climb to 200 to 260 and level off.
 
-Not met: no two places ever became wary or hostile, so no raid or war happened on any seed (the same was true in the 40-year runs before the thirst fix). Settlement trust starts at stranger trust (about 0.3), above the hostile line (0.2), and only falls when individuals quarrel; with so many marriages and trades across places, relations drift up to friendly or allied. An owner decision on grievances between places (theft, fights and killings by outsiders, competition in lean seasons) is pending.
+Not met: no two places ever became wary or hostile, so no raid or war happened on any seed (the same was true in the 40-year runs before the thirst fix). Settlement trust starts at stranger trust (about 0.3), above the hostile line (0.2), and only falls when individuals quarrel; with so many marriages and trades across places, relations drift up to friendly or allied. The owner chose (2026-12-12) to add grievances between places; see below.
 
 Thirst: before the long-route fix, A* gave up after 6,000 nodes, so people far from water stood idle until they died; seed 3 fell to about 11 people. With the fix (`LONG_PATH_BUDGET`, far-water search past sight range when thirst passes 0.5), thirst deaths over 30 years went from 127 to 102 (seed 42) and 141 to 80 (seed 7), and seed 3 now grows. The remaining thirst deaths come in bursts of 10 to 25 in a single quarter during droughts, not as a steady trickle.
+
+**Grievances between places: done 2026-12-12 (sim 0.24.0).** Rules in [simulation-model.md](simulation-model.md#conflict-and-defence-m5f-part-2). A place now holds wrongs against another (`relation.grievance`): thefts from its homes, fights and killings by the other's people, raids on it, and competition for food with near neighbours while its stores are low. Grievances fade (about half in seven months) and the stance is judged on trust minus grievance. War weariness: a place that has lost 15 % of its adults (at least 2) to another's people within a year sends no more raids there; peace halves both sides' grievance. Tests: `wrongs_by_outsiders_become_grievances_that_can_turn_friends_hostile`; the raid test now also checks the raided place's grievance and that a weary place sends nobody.
+
+Same 30-year soaks (100 founders, seeds 42, 7, 3):
+
+| Seed | People at 30 (peak) | Places hostile / wary (pairs, ever) | Raids | Wars / peace | Deaths: thirst / violence / hunger |
+|---|---|---|---|---|---|
+| 42 | 234 (239) | 5 / 12 | 422 | 3 / 0 | 80 / 90 / 8 |
+| 7 | 217 (234) | 9 / 14 | 168 | 11 / 3 | 109 / 60 / 24 |
+| 3 | 233 (235) | 8 / 20 | 600 | 7 / 2 | 81 / 78 / 4 |
+
+Hostility, raids and wars now emerge on every seed, from about year 5 (first wary stances) and year 10 (first wars). A first version without war weariness ended with violence as the top killer on two seeds and seed 42 falling from 216 to 145 people in its last four years of war; weariness cut violent deaths by a third to a half and populations now hold. Not yet right: wars seldom end (0 to 3 peaces against 3 to 11 wars), because peace needs a full year with no raid from either side and a hungry, hostile place keeps raiding while its losses stay under the weariness line; violence is still 30 to 40 % of deaths. Next step, if wanted: leaders seeking peace when their place is weary or the raids cost more than they bring.
 
 #### M5g: Institutions and governance variants (spec 14.2, 13.2; Phase 5 teaching institutions)
 

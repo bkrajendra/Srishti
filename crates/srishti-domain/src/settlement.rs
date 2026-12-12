@@ -157,6 +157,19 @@ pub struct Relation {
     /// The two are at war: raids back and forth until a year passes without one.
     #[serde(default)]
     pub at_war: bool,
+    /// Wrongs this place holds against the other (thefts, fights, killings, raids by its
+    /// people, competition for food in lean times), fading with time; subtracted from trust
+    /// when judging the stance.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub grievance: f32,
+    /// When its people were killed by the other's people, over the last year: a place that
+    /// has lost enough is weary and sends no more raids there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub losses: Vec<u64>,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

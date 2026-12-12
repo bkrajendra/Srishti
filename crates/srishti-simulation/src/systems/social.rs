@@ -102,6 +102,7 @@ pub fn digest_events(
     log: Res<EventLog>,
     mut chronicle: ResMut<Chronicle>,
     mut ponder: ResMut<Ponder>,
+    mut settlements: ResMut<Settlements>,
     mut people: People,
 ) {
     if log.next_seq <= chronicle.cursor {
@@ -114,6 +115,7 @@ pub fn digest_events(
         .cloned()
         .collect();
     chronicle.cursor = log.next_seq;
+    super::faction::note_wrongs(&new, &mut settlements.0);
     let by_id: HashMap<EntityId, Entity> = people.iter().map(|p| (p.1.0, p.0)).collect();
     let pp = &mut people;
     macro_rules! with {

@@ -2758,6 +2758,8 @@ fn a_hungry_place_raids_a_hostile_neighbour_whose_people_stand_against_it() {
         raid_ticks: Vec::new(),
         loot: 0,
         at_war: false,
+        grievance: 0.0,
+        losses: Vec::new(),
     };
     new.relations = vec![hostile(place)];
     for s in &mut snap.settlements {
@@ -2770,6 +2772,25 @@ fn a_hungry_place_raids_a_hostile_neighbour_whose_people_stand_against_it() {
     snap.settlements.push(new);
     set_trust(&mut snap, &adults, &raiders, 0.8, 0.05);
     snap.entities.sort_by_key(|e| e.id);
+    // Weary: had the hungry place lost two of its people to the other this year, it would
+    // send nobody.
+    let mut weary = snap.clone();
+    for s in &mut weary.settlements {
+        if s.id == new_id {
+            s.relations[0].losses = vec![weary.tick, weary.tick];
+        }
+    }
+    let mut calm = Simulation::restore(weary).unwrap();
+    for _ in 0..6 {
+        calm.step(day(&calm));
+        assert!(
+            !calm
+                .drain_events()
+                .iter()
+                .any(|e| matches!(e.kind, EventKind::Raided { .. })),
+            "a weary place raided"
+        );
+    }
     let mut sim = Simulation::restore(snap).unwrap();
     let (mut raid, mut fights) = (None, 0);
     for _ in 0..6 {
@@ -2803,6 +2824,14 @@ fn a_hungry_place_raids_a_hostile_neighbour_whose_people_stand_against_it() {
     assert!(rel.raids >= 1);
     assert!(rel.loot > 0, "the raiders carried nothing off");
     assert!(fights > 0, "nobody stood against the raiders");
+    // The raided hold it against the raiders' place.
+    let held = sim
+        .settlements()
+        .iter()
+        .find(|s| s.id == place)
+        .and_then(|s| s.relations.iter().find(|r| r.other == new_id))
+        .map_or(0.0, |r| r.grievance);
+    assert!(held >= crate::rules::GRIEVE_RAID * 0.9, "grievance {held}");
 }
 
 #[test]
@@ -3105,6 +3134,8 @@ fn settlements_that_are_all_allies_form_a_federation() {
         raid_ticks: Vec::new(),
         loot: 0,
         at_war: false,
+        grievance: 0.0,
+        losses: Vec::new(),
     };
     use srishti_domain::Stance::{Allied, Neutral};
     let mut places: Vec<srishti_domain::Settlement> = (1..=4)
@@ -3564,4 +3595,113 @@ fn the_deliberation_ceiling_holds_back_routine_thoughts_but_not_urgent_ones() {
     ponder.0.clear();
     ponder.want(adults[2], Trigger::Reconsider, t);
     assert_eq!(sim.deliberation_requests_within(100, 3.0, 1.0).len(), 1);
+}
+
+#[test]
+fn wrongs_by_outsiders_become_grievances_that_can_turn_friends_hostile() {
+    use crate::rules::*;
+    use crate::systems::faction::{next_stance, note_wrongs};
+    use srishti_domain::{FightCause, HistoryEvent, Settlement, Stance};
+    let place = |id: u32, residents: &[u64], homes: &[u64]| Settlement {
+        id,
+        name: format!("Place{id}"),
+        founded_tick: 0,
+        center: Position::new(0.0, 0.0),
+        radius: 1.0,
+        structures: homes.iter().map(|h| EntityId(*h)).collect(),
+        residents: residents.iter().map(|r| EntityId(*r)).collect(),
+        peak_residents: 0,
+        stored_food: 0,
+        quiet_days: 0,
+        abandoned_tick: None,
+        pressure: 0.0,
+        office: None,
+        election_tick: None,
+        last_change_tick: None,
+        elections: 0,
+        factions: vec![],
+        relations: vec![],
+        last_split_tick: None,
+        form: Default::default(),
+        past_leaders: Vec::new(),
+        kin_streak: 0,
+        rules: Vec::new(),
+        cases: Vec::new(),
+        convictions: Vec::new(),
+        exiled: Vec::new(),
+        lessons: Vec::new(),
+        schools: Vec::new(),
+        federation: None,
+    };
+    let mut places = vec![place(1, &[1, 2, 3], &[100]), place(2, &[4, 5], &[200])];
+    let ev = |seq: u64, kind: EventKind| HistoryEvent {
+        seq,
+        tick: seq,
+        kind,
+    };
+    let fight = |a: u64, b: u64, killed: Option<u64>| EventKind::Fought {
+        a: EntityId(a),
+        b: EntityId(b),
+        cause: FightCause::Quarrel,
+        hurt: vec![],
+        killed: killed.map(EntityId),
+        witnesses: vec![],
+        x: 0.0,
+        y: 0.0,
+    };
+    let events = vec![
+        // Someone from place 2 steals from a home in place 1.
+        ev(
+            0,
+            EventKind::Stole {
+                thief: EntityId(4),
+                home: EntityId(100),
+                amount: 2,
+                noticed_by: vec![],
+            },
+        ),
+        // A fight inside place 1 is nobody else's business.
+        ev(1, fight(1, 2, None)),
+        // A fight across the two, in which place 1's person dies.
+        ev(2, fight(5, 3, Some(3))),
+    ];
+    note_wrongs(&events, &mut places);
+    let held = |p: &[Settlement], by: u32, against: u32| {
+        p.iter()
+            .find(|s| s.id == by)
+            .and_then(|s| s.relations.iter().find(|r| r.other == against))
+            .map_or(0.0, |r| r.grievance)
+    };
+    let one = held(&places, 1, 2);
+    let two = held(&places, 2, 1);
+    assert!(
+        (one - (GRIEVE_THEFT + GRIEVE_FIGHT + GRIEVE_KILLING)).abs() < 1e-3,
+        "{one}"
+    );
+    assert!((two - GRIEVE_FIGHT).abs() < 1e-3, "{two}");
+    // Two more killings and place 1 is hostile to place 2 although its people still trust
+    // the ones they know there.
+    note_wrongs(
+        &[ev(3, fight(4, 1, Some(1))), ev(4, fight(5, 2, Some(2)))],
+        &mut places,
+    );
+    let g = held(&places, 1, 2);
+    let trust = 0.8;
+    assert_eq!(next_stance(Stance::Friendly, trust, 5, 0), Stance::Friendly);
+    assert_eq!(
+        next_stance(Stance::Friendly, trust - g, 5, 0),
+        Stance::Hostile,
+        "{g}"
+    );
+    // Place 1 counts its dead, for war weariness.
+    let losses = places[0]
+        .relations
+        .iter()
+        .find(|r| r.other == 2)
+        .unwrap()
+        .losses
+        .len();
+    assert_eq!(losses, 3);
+    // Nothing is held against a place by itself.
+    assert_eq!(held(&places, 1, 1), 0.0);
 }

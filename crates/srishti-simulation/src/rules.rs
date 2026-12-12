@@ -395,6 +395,26 @@ pub const ALLY_MARRIAGE_WEIGHT: u32 = 5;
 pub const STANCE_MARGIN: f32 = 0.05;
 /// Share of the gap to today's trust that a settlement's view of another closes each day.
 pub const RELATION_SMOOTHING: f32 = 0.1;
+/// Grievances between places (owner decision 2026-12-12): what one place holds against
+/// another when that place's people steal from, fight or kill its people, or raid it, and
+/// while two places compete for food in lean times. Capped at GRIEVANCE_MAX; each day it
+/// keeps GRIEVANCE_KEEP of itself (about half fades in seven months).
+pub const GRIEVE_THEFT: f32 = 0.06;
+pub const GRIEVE_FIGHT: f32 = 0.03;
+pub const GRIEVE_KILLING: f32 = 0.25;
+pub const GRIEVE_RAID: f32 = 0.15;
+pub const GRIEVANCE_MAX: f32 = 1.0;
+pub const GRIEVANCE_KEEP: f32 = 0.997;
+/// A place whose stores hold less than LEAN_FOOD per resident resents each other place whose
+/// centre is within COMPETE_RANGE tiles, by up to GRIEVE_COMPETE a day (more the closer).
+pub const LEAN_FOOD: f32 = 2.0;
+pub const COMPETE_RANGE: f32 = 45.0;
+pub const GRIEVE_COMPETE: f32 = 0.004;
+/// War weariness: a place that lost WEARY_SHARE of its adults (at least WEARY_MIN people) to
+/// another's people within a year sends no raids there. Peace halves both sides' grievance.
+pub const WEARY_SHARE: f32 = 0.15;
+pub const WEARY_MIN: usize = 2;
+pub const PEACE_FORGIVES: f32 = 0.5;
 
 // Fights, raids, war and defence (M5f part 2).
 /// A quarrel turns to blows with this chance times how far tension exceeds FIGHT_TENSION;

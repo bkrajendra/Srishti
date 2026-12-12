@@ -402,10 +402,11 @@ fn main() {
                     s.relations
                         .iter()
                         .map(|r| format!(
-                            "{}:{:?} {:.2} t{} m{} raids {} loot {}{}",
+                            "{}:{:?} {:.2} g{:.2} t{} m{} raids {} loot {}{}",
                             r.other,
                             r.stance,
                             r.trust,
+                            r.grievance,
                             r.trades,
                             r.marriages,
                             r.raids,

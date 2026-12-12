@@ -515,7 +515,7 @@ export interface SettlementSummary {
   /** Sizes of its factions, largest first (M5f). */
   factions?: number[];
   /** How it stands with each other settlement (M5f). */
-  relations?: { other: number; stance: Stance; raids?: number; at_war?: boolean }[];
+  relations?: { other: number; stance: Stance; raids?: number; at_war?: boolean; grievance?: number }[];
   /** How it is governed, who shares the office and who would follow the leader (M5g). */
   form?: GovernanceForm;
   council?: EntityId[];

@@ -9,7 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy_ecs::prelude::*;
 use srishti_domain::{
-    EntityId, EventKind, Faction, Position, Relation, ResourceKind, Settlement, Stance,
+    EntityId, EventKind, Faction, HistoryEvent, Position, Relation, ResourceKind, Settlement,
+    Stance,
 };
 
 use super::settlement::is_stocktake;
@@ -51,6 +52,8 @@ fn relation(s: &mut Settlement, other: u32) -> &mut Relation {
                 raid_ticks: Vec::new(),
                 loot: 0,
                 at_war: false,
+                grievance: 0.0,
+                losses: Vec::new(),
             });
             s.relations.len() - 1
         }
@@ -301,6 +304,7 @@ pub fn daily(
         .filter(|s| s.active() && !s.residents.is_empty())
         .map(|s| (s.id, s.name.clone(), s.residents.iter().copied().collect()))
         .collect();
+    grievances_daily(&mut settlements.0, &buildings);
     let mut changes = Vec::new();
     for (a, a_name, ra) in &active {
         for (b, b_name, rb) in &active {
@@ -329,7 +333,7 @@ pub fn daily(
             // Pairings across the two: the most seen at once, so couples moving between
             // the places do not make the count flicker.
             r.marriages = r.marriages.max(marriages);
-            let now = next_stance(r.stance, r.trust, r.trades, r.marriages);
+            let now = next_stance(r.stance, r.trust - r.grievance, r.trades, r.marriages);
             if now != r.stance {
                 r.stance = now;
                 // Each pair is told once, from the lower id's side.
@@ -447,6 +451,102 @@ pub fn daily(
 }
 
 /// Food held in a place's stores and home pantries, and its fullest store.
+/// Add to what place `wronged` holds against place `against`.
+fn grieve(settlements: &mut [Settlement], wronged: u32, against: u32, amount: f32) {
+    if wronged == against {
+        return;
+    }
+    if let Some(s) = settlements
+        .iter_mut()
+        .find(|s| s.id == wronged && s.active())
+    {
+        let r = relation(s, against);
+        r.grievance = round3((r.grievance + amount).min(GRIEVANCE_MAX));
+    }
+}
+
+fn round3(v: f32) -> f32 {
+    (v * 1000.0).round() / 1000.0
+}
+
+/// Once a day: grievances fade, and a place short of food resents its near neighbours, who
+/// forage the same land.
+fn grievances_daily(settlements: &mut [Settlement], buildings: &Query<(&Id, &Pos, &Structure)>) {
+    for s in settlements.iter_mut() {
+        for r in &mut s.relations {
+            r.grievance = round3(r.grievance * GRIEVANCE_KEEP);
+        }
+    }
+    let places: Vec<(u32, Position, bool)> = settlements
+        .iter()
+        .filter(|s| s.active() && !s.residents.is_empty())
+        .map(|s| {
+            let food = larder(s, buildings).0 as f32;
+            (s.id, s.center, food < LEAN_FOOD * s.residents.len() as f32)
+        })
+        .collect();
+    let mut sores = Vec::new();
+    for (a, pa, lean) in &places {
+        if !lean {
+            continue;
+        }
+        for (b, pb, _) in &places {
+            let d = pa.distance(*pb);
+            if a != b && d < COMPETE_RANGE {
+                sores.push((*a, *b, GRIEVE_COMPETE * (1.0 - d / COMPETE_RANGE)));
+            }
+        }
+    }
+    for (a, b, amount) in sores {
+        grieve(settlements, a, b, amount);
+    }
+}
+
+/// Wrongs done by people of one place to people of another become grievances between the
+/// places: a theft from a home there, any fight between the two, and above all a killing.
+pub fn note_wrongs(events: &[HistoryEvent], settlements: &mut [Settlement]) {
+    let place_of = |s: &[Settlement], p: EntityId| {
+        s.iter()
+            .find(|s| s.active() && s.residents.contains(&p))
+            .map(|s| s.id)
+    };
+    let place_of_home = |s: &[Settlement], h: EntityId| {
+        s.iter()
+            .find(|s| s.active() && s.structures.contains(&h))
+            .map(|s| s.id)
+    };
+    for ev in events {
+        match &ev.kind {
+            EventKind::Stole { thief, home, .. } => {
+                let by = place_of(settlements, *thief);
+                let to = place_of_home(settlements, *home);
+                if let (Some(by), Some(to)) = (by, to) {
+                    grieve(settlements, to, by, GRIEVE_THEFT);
+                }
+            }
+            EventKind::Fought { a, b, killed, .. } => {
+                let (Some(pa), Some(pb)) = (place_of(settlements, *a), place_of(settlements, *b))
+                else {
+                    continue;
+                };
+                if pa == pb {
+                    continue;
+                }
+                grieve(settlements, pa, pb, GRIEVE_FIGHT);
+                grieve(settlements, pb, pa, GRIEVE_FIGHT);
+                if let Some(k) = killed {
+                    let (dead, killer) = if k == a { (pa, pb) } else { (pb, pa) };
+                    grieve(settlements, dead, killer, GRIEVE_KILLING);
+                    if let Some(s) = settlements.iter_mut().find(|s| s.id == dead) {
+                        relation(s, killer).losses.push(ev.tick);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 fn larder(
     s: &Settlement,
     buildings: &Query<(&Id, &Pos, &Structure)>,
@@ -504,11 +604,19 @@ fn raids(
         if (*food as f32) >= RAID_SCARCITY * s.residents.len() as f32 {
             continue;
         }
-        // The richest hostile neighbour not raided lately.
+        // The richest hostile neighbour not raided lately, unless this place has lost too
+        // many to it this year.
+        let adults = s
+            .residents
+            .iter()
+            .filter(|r| ages.get(r).is_some_and(|a| *a >= ADULT_AGE))
+            .count();
+        let weary = WEARY_MIN.max((adults as f32 * WEARY_SHARE).ceil() as usize);
         let target = s
             .relations
             .iter()
             .filter(|r| r.stance == Stance::Hostile || r.at_war)
+            .filter(|r| r.losses.iter().filter(|t| tick < *t + year).count() < weary)
             .filter(|r| {
                 r.raid_ticks
                     .last()
@@ -568,17 +676,19 @@ fn raids(
             }
         }
     }
-    // The raided think less of the raiders' place.
+    // The raided think less of the raiders' place, and hold it against them.
     for (from, to) in raided {
         if let Some(s) = settlements.iter_mut().find(|s| s.id == to) {
             let r = relation(s, from);
             r.trust = (r.trust - RAID_TRUST).max(0.0);
         }
+        grieve(settlements, to, from, GRIEVE_RAID);
     }
     // War and peace, judged from both sides' raids in the last year.
     for s in settlements.iter_mut() {
         for r in &mut s.relations {
             r.raid_ticks.retain(|t| tick < t + year);
+            r.losses.retain(|t| tick < t + year);
         }
     }
     let recent: BTreeMap<(u32, u32), usize> = settlements
@@ -600,6 +710,7 @@ fn raids(
                 r.at_war = true;
             } else if was && both == 0 {
                 r.at_war = false;
+                r.grievance = round3(r.grievance * PEACE_FORGIVES);
             }
             if r.at_war != was && me < r.other {
                 news.push((me, r.other, r.at_war, both as u32));
