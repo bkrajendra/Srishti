@@ -206,6 +206,12 @@ export function narrate(e: HistoryEvent, who: (id: number) => string): string {
     }
     case "omen_seen":
       return `A sign in the sky during the ${e.during === "drought" ? "drought" : "time of plenty"}: ${e.saw} saw it, and it moved ${e.moved}`;
+    case "population_limit_changed": {
+      const parts: string[] = [];
+      if (e.humans[0] !== e.humans[1]) parts.push(`people from ${e.humans[0]} to ${e.humans[1]}`);
+      if (e.animals[0] !== e.animals[1]) parts.push(`animals from ${e.animals[0]} to ${e.animals[1]}`);
+      return `Population limit changed: ${parts.join(", ")}`;
+    }
     case "intervention_mode_changed":
       return `Intervention mode raised from ${e.from} to ${e.to}; this world is now marked as influenced`;
     case "discovered":

@@ -346,6 +346,9 @@ export interface WorldStatus {
   animals: Record<string, number>;
   resources: Record<string, number>;
   population: Population;
+  /** Population ceilings, editable by the admin. */
+  max_humans?: number;
+  max_animals?: number;
   intervention_mode: InterventionMode;
   influenced: boolean;
   observers: number;
@@ -363,6 +366,10 @@ export interface CognitionStatus {
   rejected: number;
   failed: number;
   skipped: number;
+  /** Deliberations today, the population-aware daily ceiling (0 = none) and routine ones held back. */
+  thoughts_today?: number;
+  daily_ceiling?: number;
+  held_back?: number;
   tokens_today: number;
   tokens_per_day: number;
   tokens_total: number;
@@ -583,6 +590,7 @@ export type EventKind =
   | { kind: "hunted"; hunter: EntityId; prey: EntityId; species: Species; success: boolean }
   | { kind: "intervened"; intervention: Intervention }
   | { kind: "intervention_mode_changed"; from: InterventionMode; to: InterventionMode }
+  | { kind: "population_limit_changed"; humans: [number, number]; animals: [number, number] }
   | { kind: "discovered"; entity: EntityId; name: string; recipe: string; first_in_world: boolean }
   | { kind: "taught"; teacher: EntityId; learner: EntityId; recipe: string; faithful: boolean }
   | { kind: "knowledge_lost"; recipe: string }

@@ -30,6 +30,7 @@ max_concurrent = 4
 timeout_secs = 30
 cooldown_days = 3.0                   # minimum simulated days between one person's deliberations
 tokens_per_day = 200000               # per simulated day, whole world; 0 = unlimited
+ceiling_factor = 10.0                 # at most this x sqrt(living people) deliberations a simulated day; 0 = no ceiling
 poll_ms = 500
 # Monthly spend cap in ₹ on priced models (calendar month, UTC). At the cap priced models
 # are skipped and free ones (scripted, ollama, ":free" OpenRouter models, anything without

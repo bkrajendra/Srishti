@@ -23,7 +23,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** to **M5i** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a** to **M6a** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -66,7 +66,9 @@ Milestones **M0a** to **M5i** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M5i, deity mode.** The third intervention mode sends messages, never miracles: a dream or vision to one person, urging a goal or explaining a hardship, and omens during a drought or a time of plenty. People with faith may take it to heart; the curious and patient dismiss it. A believed goal is checked exactly as a deliberation's would be, and every message is recorded with what came of it.
 
-Next: M6a (simulation scale), as the owner chose; the big-population check for M5f waits on it. The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M6a, simulation scale.** 1,000 people run at about 6.5 ms a tick on one core (500 at about 3.7 ms), inside the 10 ms budget for 100x speed; the benchmark table is in [docs/plan.md](docs/plan.md#m6a-simulation-scale-spec-241-decision-2-carries-m3-and-risk-items). A large founding population starts as bands of up to 25 at separate camps, every proximity query goes through one shared grid index, each person keeps ties with at most 150 others, and deliberations are capped per simulated day at 10 x the square root of the population (grief, discoveries, quarrels and new leaders always get through). The admin can change the population limits at runtime.
+
+Next: the M5f big-population check, now that M6a is done, then M6b (protocol and rendering at scale). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 
@@ -278,7 +280,7 @@ Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`, `POST /v1/cognition/
 | `GET /health` | Liveness |
 | `GET /ready` | World loaded, database reachable, persistence not failed |
 | `GET /metrics` | Prometheus text: tick rate, speed, dropped ticks, observers, checkpoint latency by backend, deliberation counters and tokens, settlements, leaders and stored food |
-| `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, buildings, know-how and who can do it, intervention mode, durability, deliberation activity, this month's spend and cap, fallback order and resting models (`cognition`) |
+| `GET /v1/world` | Clock, speed, census, population by life stage, births and deaths, buildings, know-how and who can do it, population limits, intervention mode, durability, deliberation activity and the daily deliberation ceiling, this month's spend and cap, fallback order and resting models (`cognition`) |
 | `GET /v1/world/terrain`, `/entities`, `/entities/{id}` | Current authoritative state |
 | `GET /v1/world/events?after=&limit=` | Persisted history |
 | `GET /v1/world/chronicle` | Community memory: the world's most notable events |
@@ -288,6 +290,7 @@ Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`, `POST /v1/cognition/
 | `POST /v1/world/intervention-mode` `{"mode":"nature"}` | Raise the intervention mode to `nature` or `deity` (never lowered; marks the world influenced) |
 | `POST /v1/world/interventions` `{"act":"drought","days":10}` | Nature acts: `drought`, `bounty`, `spawn_resource`, `spawn_animals`; 409 in observer mode. Deity acts: `{"act":"message","entity":7,"revelation":{"type":"goal","goal":"explore"}}` (or `{"type":"belief","cause":"drought"}`) and `{"act":"omen"}`; 409 below deity mode |
 | `GET /v1/cognition/models` | Model registry: id, provider, model name, availability, whether priced, default and fallback order (no keys) |
+| `POST /v1/world/population-limits` `{"max_humans":500,"max_animals":300}` | Change the population limits (either may be left out; together at most 5,000, not below the founding counts). Births stop at the human limit; lowering it removes nobody. Recorded in history; admin token |
 | `POST /v1/cognition/spend-cap` `{"monthly_cap_inr":250}` | Set the monthly ₹ cap at runtime (`0` = no cap, `null` = back to config); admin token |
 | `GET /v1/world/llm-calls?entity=&outcome=&before=&limit=` | Model call audit log, newest first, without text; page with `next_before` (limit up to 200) |
 | `GET /v1/world/llm-calls/{id}` | One call with its system prompt, prompt and reply |
@@ -310,6 +313,7 @@ cargo test --release -p srishti-simulation -- --ignored --nocapture            #
 cargo run --release -p srishti-simulation --example soak -- 10 42 96             # <years> <seed> <ticks_per_day>
 cargo run --release -p srishti-simulation --example minds -- 200                 # knowledge and time use after N days
 cargo run --release -p srishti-simulation --example perf -- 200 30               # <humans> <days> [ticks_per_day]: ms per tick
+cargo run --release -p srishti-host --example bench -- 500 7                      # M6a benchmark: tick time, memory, snapshot, deliberation demand
 ```
 
 Web: `pnpm --filter @srishti/web typecheck`, `test` and `build`. End to end (needs a running host serving `apps/web/dist`): `node apps/web/e2e/observer.e2e.cjs http://127.0.0.1:8080`.

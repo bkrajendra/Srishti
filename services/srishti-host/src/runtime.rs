@@ -44,6 +44,8 @@ pub enum Control {
 pub enum Act {
     Intervene(srishti_domain::Intervention),
     Mode(srishti_domain::InterventionMode),
+    /// New population ceilings (humans, animals); None keeps the current value.
+    Limits(Option<u32>, Option<u32>),
 }
 
 /// Why an act was refused: `NotAllowed` maps to 409, `Invalid` to 422.
@@ -61,7 +63,7 @@ pub enum Command {
     Chronicle(oneshot::Sender<Vec<srishti_domain::HistoryEvent>>),
     Settlements(oneshot::Sender<Vec<srishti_domain::Settlement>>),
     Economy(oneshot::Sender<srishti_domain::Economy>),
-    Deliberations(usize, f32, oneshot::Sender<Vec<DeliberationRequest>>),
+    Deliberations(usize, f32, f32, oneshot::Sender<Vec<DeliberationRequest>>),
     Deliberate(Box<DeliberationOutcome>, oneshot::Sender<Verdict>),
     AssignModel(
         EntityId,
@@ -204,9 +206,15 @@ impl SimHandle {
         &self,
         max: usize,
         cooldown_days: f32,
+        ceiling_factor: f32,
     ) -> Result<Vec<DeliberationRequest>, SendError> {
         let (tx, rx) = oneshot::channel();
-        self.send(Command::Deliberations(max, cooldown_days, tx))?;
+        self.send(Command::Deliberations(
+            max,
+            cooldown_days,
+            ceiling_factor,
+            tx,
+        ))?;
         rx.await.map_err(|_| SendError::Stopped)
     }
 
@@ -480,6 +488,7 @@ impl SimLoop {
                 let result = match act {
                     Act::Intervene(i) => self.sim.intervene(i),
                     Act::Mode(m) => self.sim.set_intervention_mode(m),
+                    Act::Limits(h, a) => self.sim.set_population_limits(h, a),
                 };
                 let result = result.map_err(|e| match e {
                     srishti_simulation::SimError::NotAllowed(m) => ActRefused::NotAllowed(m),
@@ -510,8 +519,11 @@ impl SimLoop {
             Command::Chronicle(reply) => {
                 let _ = reply.send(self.sim.chronicle().to_vec());
             }
-            Command::Deliberations(max, cooldown, reply) => {
-                let _ = reply.send(self.sim.deliberation_requests(max, cooldown));
+            Command::Deliberations(max, cooldown, ceiling, reply) => {
+                let _ = reply.send(
+                    self.sim
+                        .deliberation_requests_within(max, cooldown, ceiling),
+                );
             }
             Command::Deliberate(outcome, reply) => {
                 let tick = self.sim.tick();
@@ -668,6 +680,8 @@ impl SimLoop {
             humans: census.humans,
             animals: census.animals,
             resources: census.resources,
+            max_humans: cfg.max_humans,
+            max_animals: cfg.max_animals,
             population: srishti_protocol::Population {
                 stages: census.stages,
                 pregnancies: census.pregnancies,
@@ -740,6 +754,10 @@ impl SimLoop {
             notice: self.notice.clone(),
             cognition: self.cognition.get().map(|mut c| {
                 c.waiting = self.sim.pondering() as u32;
+                let (today, ceiling, held) = self.sim.deliberation_load();
+                c.thoughts_today = today as u64;
+                c.daily_ceiling = ceiling as u64;
+                c.held_back = held;
                 c
             }),
         }

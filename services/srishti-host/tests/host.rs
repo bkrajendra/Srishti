@@ -801,3 +801,69 @@ async fn failing_models_fall_back_and_the_monthly_cap_stops_priced_calls() {
     assert_eq!(c["monthly_cap_inr"], 0.0);
     host.stop().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn population_limits_are_admin_only_validated_recorded_and_persisted() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = config(&dir, Some("s3cret"));
+    srishti_host::init_world(&cfg, world(), None).await.unwrap();
+    let host = srishti_host::start(&cfg, None).await.unwrap();
+    let addr = host.addr;
+    let tok = Some("s3cret");
+    let path = "/v1/world/population-limits";
+    let body = r#"{"max_humans":500}"#;
+
+    assert_eq!(http(addr, "POST", path, Some(body), None).await.0, 401);
+    // Over 5,000 together, or below the founding count, is refused.
+    for bad in [
+        r#"{"max_humans":4990}"#,
+        r#"{"max_humans":3}"#,
+        r#"{"max_people":3}"#,
+    ] {
+        let code = http(addr, "POST", path, Some(bad), tok).await.0;
+        assert!(code == 422 || code == 400, "{bad} gave {code}");
+    }
+    assert_eq!(http(addr, "POST", path, Some(body), tok).await.0, 200);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let status = http(addr, "GET", "/v1/world", None, None).await.1;
+    assert_eq!(status["max_humans"], 500);
+    assert_eq!(status["max_animals"], 80);
+    assert_eq!(
+        status["influenced"], false,
+        "a limit is not an intervention"
+    );
+
+    let mut kinds = Vec::new();
+    for _ in 0..40 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let events = http(
+            addr,
+            "GET",
+            "/v1/world/events?after=0&limit=500",
+            None,
+            None,
+        )
+        .await
+        .1;
+        kinds = events
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["kind"].as_str().unwrap().to_string())
+            .collect();
+        if kinds.iter().any(|k| k == "population_limit_changed") {
+            break;
+        }
+    }
+    assert!(
+        kinds.contains(&"population_limit_changed".to_string()),
+        "{kinds:?}"
+    );
+    host.stop().await.unwrap();
+
+    let host = srishti_host::start(&cfg, None).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let status = http(host.addr, "GET", "/v1/world", None, None).await.1;
+    assert_eq!(status["max_humans"], 500);
+    host.stop().await.unwrap();
+}

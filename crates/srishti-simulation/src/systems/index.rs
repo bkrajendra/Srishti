@@ -6,6 +6,7 @@ use crate::components::*;
 pub fn build_index(
     mut index: ResMut<Index>,
     recipes: Res<Recipes>,
+    terrain: Res<Terrain>,
     humans: Query<(Entity, &Id, &Pos, &Human, Option<&Social>), Without<Dead>>,
     animals: Query<(Entity, &Id, &Pos, &Animal, Option<&Tame>), Without<Dead>>,
     resources: Query<(Entity, &Id, &Pos, &ResourceNode)>,
@@ -126,4 +127,12 @@ pub fn build_index(
     idx.humans.sort_unstable_by_key(|s| s.id);
     idx.animals.sort_unstable_by_key(|s| s.id);
     idx.resources.sort_unstable_by_key(|s| s.id);
+    let (w, h) = (terrain.0.width, terrain.0.height);
+    let g = &mut idx.grid;
+    g.humans.rebuild(w, h, idx.humans.iter().map(|x| x.pos));
+    g.animals.rebuild(w, h, idx.animals.iter().map(|x| x.pos));
+    g.resources
+        .rebuild(w, h, idx.resources.iter().map(|x| x.pos));
+    g.structures
+        .rebuild(w, h, idx.structures.iter().map(|x| x.pos));
 }

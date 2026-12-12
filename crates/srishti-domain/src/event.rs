@@ -116,6 +116,12 @@ pub enum EventKind {
         from: InterventionMode,
         to: InterventionMode,
     },
+    /// The operator changed the population ceilings (M6a). Births stop at the human limit;
+    /// nobody is removed when it is lowered.
+    PopulationLimitChanged {
+        humans: (u32, u32),
+        animals: (u32, u32),
+    },
     /// Two people fell out while spending time together.
     Quarrelled {
         a: EntityId,
@@ -493,6 +499,7 @@ impl EventKind {
             EventKind::StructureStarted { .. } => "structure_started",
             EventKind::StructureCompleted { .. } => "structure_completed",
             EventKind::InterventionModeChanged { .. } => "intervention_mode_changed",
+            EventKind::PopulationLimitChanged { .. } => "population_limit_changed",
             EventKind::Quarrelled { .. } => "quarrelled",
             EventKind::Shared { .. } => "shared",
             EventKind::RoleRecognised { .. } => "role_recognised",

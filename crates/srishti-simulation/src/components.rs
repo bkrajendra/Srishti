@@ -224,6 +224,18 @@ impl Ponder {
     }
 }
 
+/// Deliberations handed out on the current simulated day, for the population-aware ceiling
+/// (M6a). Transient: a restart only resets the day's count.
+#[derive(Resource, Debug, Default, Clone)]
+pub struct ThinkLimit {
+    pub day: u64,
+    pub taken: usize,
+    /// The ceiling at the last request (0 = none).
+    pub ceiling: usize,
+    /// Routine requests held back by the ceiling since the world was loaded.
+    pub held_back: u64,
+}
+
 /// Every settlement ever recognised, in founding order.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Settlements(pub Vec<d::Settlement>);
@@ -284,6 +296,158 @@ pub struct Index {
     pub animal_info: HashMap<EntityId, SeenAnimal>,
     pub resources: Vec<SeenResource>,
     pub structures: Vec<SeenStructure>,
+    /// Buckets over the lists above, shared by every proximity query (M6a).
+    pub grid: Grids,
+}
+
+/// Uniform grid buckets of list positions, one grid per entity list.
+#[derive(Debug, Default)]
+pub struct Grids {
+    pub humans: Grid,
+    pub animals: Grid,
+    pub resources: Grid,
+    pub structures: Grid,
+}
+
+/// A uniform grid over the map holding indices into one of the index's sorted lists.
+/// Queries return candidates in list order, so a nearest search over them breaks ties
+/// exactly as a full scan would.
+#[derive(Debug, Default)]
+pub struct Grid {
+    cols: i32,
+    rows: i32,
+    cells: Vec<Vec<u32>>,
+}
+
+impl Grid {
+    /// Cell side in tiles.
+    pub const CELL: f32 = 8.0;
+
+    pub fn rebuild(&mut self, width: u32, height: u32, positions: impl Iterator<Item = Position>) {
+        self.cols = (width as f32 / Self::CELL).ceil().max(1.0) as i32;
+        self.rows = (height as f32 / Self::CELL).ceil().max(1.0) as i32;
+        let n = (self.cols * self.rows) as usize;
+        self.cells.truncate(n);
+        for c in &mut self.cells {
+            c.clear();
+        }
+        self.cells.resize_with(n, Vec::new);
+        for (i, p) in positions.enumerate() {
+            let k = self.cell_of(p);
+            self.cells[k].push(i as u32);
+        }
+    }
+
+    fn clamp_cell(&self, x: f32, y: f32) -> (i32, i32) {
+        (
+            ((x / Self::CELL).floor() as i32).clamp(0, self.cols - 1),
+            ((y / Self::CELL).floor() as i32).clamp(0, self.rows - 1),
+        )
+    }
+
+    fn cell_of(&self, p: Position) -> usize {
+        let (cx, cy) = self.clamp_cell(p.x, p.y);
+        (cy * self.cols + cx) as usize
+    }
+
+    /// Indices of everything in cells touching the square of half-side `r` around `from`,
+    /// ascending; `None` when that covers most of the map and a plain scan is cheaper.
+    pub fn around(&self, from: Position, r: f32) -> Option<Vec<usize>> {
+        if self.cells.is_empty() || !r.is_finite() {
+            return None;
+        }
+        let (x0, y0) = self.clamp_cell(from.x - r, from.y - r);
+        let (x1, y1) = self.clamp_cell(from.x + r, from.y + r);
+        let span = (x1 - x0 + 1) * (y1 - y0 + 1);
+        if span * 2 > self.cols * self.rows {
+            return None;
+        }
+        let mut out = Vec::new();
+        for cy in y0..=y1 {
+            let row = cy * self.cols;
+            for cx in x0..=x1 {
+                out.extend(self.cells[(row + cx) as usize].iter().map(|i| *i as usize));
+            }
+        }
+        out.sort_unstable();
+        Some(out)
+    }
+}
+
+impl Grid {
+    /// The closest item within `max` that passes `pred`, ties to the lowest index: the same
+    /// answer as [`nearest`] over the whole list. Cells are visited in rings outwards and
+    /// the search stops once no unvisited cell can hold anything closer; `pred` is only
+    /// asked about items that would improve on the best so far.
+    pub fn nearest<'a, T>(
+        &self,
+        items: &'a [T],
+        pos: impl Fn(&T) -> Position,
+        from: Position,
+        max: f32,
+        pred: impl Fn(&T) -> bool,
+    ) -> Option<&'a T> {
+        let mut best: Option<(f32, usize)> = None;
+        let consider = |i: usize, best: &mut Option<(f32, usize)>| {
+            let Some(t) = items.get(i) else { return };
+            let d = pos(t).distance(from);
+            let better = d <= max && best.is_none_or(|(bd, bi)| d < bd || (d == bd && i < bi));
+            if better && pred(t) {
+                *best = Some((d, i));
+            }
+        };
+        if self.cells.is_empty() || !max.is_finite() {
+            for i in 0..items.len() {
+                consider(i, &mut best);
+            }
+            return best.map(|(_, i)| &items[i]);
+        }
+        let (cx, cy) = self.clamp_cell(from.x, from.y);
+        let reach = ((max / Self::CELL)
+            .ceil()
+            .min((self.cols + self.rows) as f32) as i32)
+            + 1;
+        for k in 0..=reach {
+            // Anything in ring k is at least this far away.
+            let floor = (k - 1).max(0) as f32 * Self::CELL;
+            if floor > max || best.is_some_and(|(bd, _)| bd < floor) {
+                break;
+            }
+            let (x0, x1, y0, y1) = (cx - k, cx + k, cy - k, cy + k);
+            if x0 < 0 && y0 < 0 && x1 >= self.cols && y1 >= self.rows {
+                break;
+            }
+            for y in y0.max(0)..=y1.min(self.rows - 1) {
+                let edge = y == y0 || y == y1;
+                let mut x = x0.max(0);
+                while x <= x1.min(self.cols - 1) {
+                    for &i in &self.cells[(y * self.cols + x) as usize] {
+                        consider(i as usize, &mut best);
+                    }
+                    // Inside rows only touch the ring's left and right cells.
+                    x = if edge || x != x0 {
+                        x + 1
+                    } else {
+                        x1.max(x + 1)
+                    };
+                }
+            }
+        }
+        best.map(|(_, i)| &items[i])
+    }
+}
+
+/// Members of `items` that may lie within `r` of `from`, in list order.
+fn near<'a, T>(
+    items: &'a [T],
+    grid: &Grid,
+    from: Position,
+    r: f32,
+) -> Box<dyn Iterator<Item = &'a T> + 'a> {
+    match grid.around(from, r) {
+        Some(ids) => Box::new(ids.into_iter().filter_map(move |i| items.get(i))),
+        None => Box::new(items.iter()),
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -366,11 +530,10 @@ impl Index {
         max: f32,
         pred: impl Fn(&Seen<Species>) -> bool,
     ) -> Option<Seen<Species>> {
-        nearest(
-            self.animals.iter().filter(|a| pred(a)).map(|a| (a.pos, *a)),
-            from,
-            max,
-        )
+        self.grid
+            .animals
+            .nearest(&self.animals, |a| a.pos, from, max, pred)
+            .copied()
     }
 
     pub fn nearest_human(
@@ -379,11 +542,10 @@ impl Index {
         max: f32,
         pred: impl Fn(&Seen<Sex>) -> bool,
     ) -> Option<Seen<Sex>> {
-        nearest(
-            self.humans.iter().filter(|h| pred(h)).map(|h| (h.pos, *h)),
-            from,
-            max,
-        )
+        self.grid
+            .humans
+            .nearest(&self.humans, |h| h.pos, from, max, pred)
+            .copied()
     }
 
     /// Nearest matching resource that can be reached on foot.
@@ -394,14 +556,16 @@ impl Index {
         max: f32,
         pred: impl Fn(&SeenResource) -> bool,
     ) -> Option<SeenResource> {
-        nearest(
-            self.resources
-                .iter()
-                .filter(|r| pred(r) && nav.reachable(from, r.pos))
-                .map(|r| (r.pos, *r)),
-            from,
-            max,
-        )
+        self.grid
+            .resources
+            .nearest(
+                &self.resources,
+                |r| r.pos,
+                from,
+                max,
+                |r| pred(r) && nav.reachable(from, r.pos),
+            )
+            .copied()
     }
 
     /// Nearest reachable water within 60 tiles, if any.
@@ -415,14 +579,9 @@ impl Index {
         max: f32,
         pred: impl Fn(&SeenStructure) -> bool,
     ) -> Option<&SeenStructure> {
-        nearest(
-            self.structures
-                .iter()
-                .filter(|s| pred(s))
-                .map(|s| (s.pos, s)),
-            from,
-            max,
-        )
+        self.grid
+            .structures
+            .nearest(&self.structures, |s| s.pos, from, max, pred)
     }
 
     /// Whether a finished building gives shelter at this spot.
@@ -459,13 +618,13 @@ impl Index {
     }
 
     pub fn humans_within(&self, from: Position, r: f32) -> impl Iterator<Item = &Seen<Sex>> {
-        self.humans
-            .iter()
-            .filter(move |h| h.pos.distance(from) <= r)
+        near(&self.humans, &self.grid.humans, from, r).filter(move |h| h.pos.distance(from) <= r)
     }
 }
 
 /// Closest candidate within `max`; ties keep the earliest (lowest id), so results are stable.
+/// The reference for [`Grid::nearest`].
+#[cfg(test)]
 pub fn nearest<T: Copy>(
     items: impl Iterator<Item = (Position, T)>,
     from: Position,
@@ -508,4 +667,59 @@ pub fn animal_bundle(s: d::AnimalState) -> impl Bundle {
         Activity(s.activity),
         Life(s.life),
     )
+}
+
+#[cfg(test)]
+mod grid_tests {
+    use rand::{RngExt, SeedableRng};
+    use rand_chacha::ChaCha8Rng;
+
+    use super::*;
+
+    #[test]
+    fn grid_queries_match_a_full_scan() {
+        let mut rng = ChaCha8Rng::seed_from_u64(7);
+        let (w, h) = (130u32, 97u32);
+        // Clumps and exact duplicates, so ties and dense cells are exercised.
+        let mut pts: Vec<Position> = (0..600)
+            .map(|_| {
+                Position::new(
+                    rng.random_range(0.0..w as f32),
+                    rng.random_range(0.0..h as f32),
+                )
+            })
+            .collect();
+        pts.extend(pts.clone().iter().take(50));
+        let mut grid = Grid::default();
+        grid.rebuild(w, h, pts.iter().copied());
+        for _ in 0..3000 {
+            let from = Position::new(
+                rng.random_range(0.0..w as f32),
+                rng.random_range(0.0..h as f32),
+            );
+            let max = [0.5, 3.0, 8.0, 17.5, 60.0, 400.0, f32::MAX][rng.random_range(0..7)];
+            let m = rng.random_range(1..5usize);
+            let pred = |i: &usize| i.is_multiple_of(m);
+            let ids: Vec<usize> = (0..pts.len()).collect();
+            let want = nearest(
+                ids.iter().filter(|i| pred(i)).map(|i| (pts[*i], *i)),
+                from,
+                max,
+            );
+            let got = grid.nearest(&ids, |i| pts[*i], from, max, pred).copied();
+            assert_eq!(got, want, "from {from:?} max {max}");
+            let r = max.min(70.0);
+            let mut within: Vec<usize> = near(&ids, &grid, from, r)
+                .copied()
+                .filter(|i| pts[*i].distance(from) <= r)
+                .collect();
+            let all: Vec<usize> = ids
+                .iter()
+                .copied()
+                .filter(|i| pts[*i].distance(from) <= r)
+                .collect();
+            assert_eq!(within, all);
+            within.dedup();
+        }
+    }
 }

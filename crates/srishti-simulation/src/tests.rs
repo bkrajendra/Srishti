@@ -3511,3 +3511,57 @@ fn an_omen_in_a_drought_gives_the_willing_a_belief() {
         "the believer finds an explanation for the drought"
     );
 }
+
+#[test]
+fn the_deliberation_ceiling_holds_back_routine_thoughts_but_not_urgent_ones() {
+    let mut sim = Simulation::create("w", valley(42, 48)).unwrap();
+    sim.step(1);
+    let adults: Vec<EntityId> = sim
+        .world
+        .resource::<Index>()
+        .humans
+        .iter()
+        .map(|h| h.id)
+        .collect();
+    assert_eq!(adults.len(), 10);
+    let t = sim.tick();
+    {
+        let mut ponder = sim.world.resource_mut::<Ponder>();
+        ponder.0.clear();
+        for id in &adults[..8] {
+            ponder.want(*id, Trigger::Reconsider, t);
+        }
+        for id in &adults[8..] {
+            ponder.want(*id, Trigger::Bereaved, t);
+        }
+    }
+    // Ten people at factor 1.0 allow ceil(sqrt(10)) = 4 a day: the two grieving first, then
+    // two routine ones; the other six are held back.
+    let reqs = sim.deliberation_requests_within(100, 3.0, 1.0);
+    assert_eq!(reqs.len(), 4);
+    assert_eq!(
+        reqs.iter()
+            .filter(|r| r.trigger == Trigger::Bereaved)
+            .count(),
+        2
+    );
+    assert_eq!(sim.deliberation_load(), (4, 4, 6));
+    assert_eq!(sim.pondering(), 0);
+    // Later that day a quarrel still gets through; another routine thought does not.
+    sim.world
+        .resource_mut::<Ponder>()
+        .want(adults[0], Trigger::Reconsider, t);
+    sim.world
+        .resource_mut::<Ponder>()
+        .want(adults[1], Trigger::Quarrel, t);
+    let reqs = sim.deliberation_requests_within(100, 3.0, 1.0);
+    let got: Vec<(EntityId, Trigger)> = reqs.iter().map(|r| (r.entity, r.trigger)).collect();
+    assert!(got.iter().all(|g| g.1 == Trigger::Quarrel), "{got:?}");
+    // A new day resets the count.
+    sim.step(day(&sim));
+    let t = sim.tick();
+    let mut ponder = sim.world.resource_mut::<Ponder>();
+    ponder.0.clear();
+    ponder.want(adults[2], Trigger::Reconsider, t);
+    assert_eq!(sim.deliberation_requests_within(100, 3.0, 1.0).len(), 1);
+}

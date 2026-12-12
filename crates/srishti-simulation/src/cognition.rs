@@ -115,10 +115,39 @@ impl Simulation {
         max: usize,
         cooldown_days: f32,
     ) -> Vec<DeliberationRequest> {
+        self.deliberation_requests_within(max, cooldown_days, 0.0)
+    }
+
+    /// [`Self::deliberation_requests`] under a population-aware ceiling (M6a): at most
+    /// `ceiling_factor` x the square root of the living population per simulated day, so
+    /// demand grows more slowly than the population. Past the ceiling only the more urgent
+    /// triggers (leading, grief, a discovery, a quarrel) are taken; routine reconsiderations
+    /// are dropped and the person's routine goal stands. 0 means no ceiling.
+    pub fn deliberation_requests_within(
+        &mut self,
+        max: usize,
+        cooldown_days: f32,
+        ceiling_factor: f32,
+    ) -> Vec<DeliberationRequest> {
         if self.world.resource::<Ponder>().0.is_empty() || max == 0 {
             return Vec::new();
         }
         let clock = *self.world.resource::<Clock>();
+        let ceiling = (ceiling_factor > 0.0).then(|| {
+            let living = self.world.resource::<Index>().humans.len().max(1) as f32;
+            (ceiling_factor * living.sqrt()).ceil() as usize
+        });
+        let today = clock.tick / u64::from(clock.ticks_per_day.max(1));
+        let mut taken_today = {
+            let mut limit = self.world.resource_mut::<ThinkLimit>();
+            if limit.day != today {
+                limit.day = today;
+                limit.taken = 0;
+            }
+            limit.ceiling = ceiling.unwrap_or(0);
+            limit.taken
+        };
+        let mut held_back = 0u64;
         let tick = clock.tick;
         let cooldown = clock.ticks(cooldown_days);
         let shelters: Vec<Position> = self
@@ -176,6 +205,12 @@ impl Simulation {
                 dropped.push(id);
                 continue;
             }
+            if ceiling.is_some_and(|c| taken_today >= c) && trigger >= Trigger::Reconsider {
+                held_back += 1;
+                dropped.push(id);
+                continue;
+            }
+            taken_today += 1;
             taken.push((id, trigger));
         }
 
@@ -342,6 +377,11 @@ impl Simulation {
                     },
                 },
             });
+        }
+        {
+            let mut limit = self.world.resource_mut::<ThinkLimit>();
+            limit.taken += out.len();
+            limit.held_back += held_back;
         }
         let mut ponder = self.world.resource_mut::<Ponder>();
         for r in &out {
@@ -623,6 +663,13 @@ impl Simulation {
     /// People waiting to deliberate.
     pub fn pondering(&self) -> usize {
         self.world.resource::<Ponder>().0.len()
+    }
+
+    /// Deliberations handed out today, the day's ceiling (0 = none) and routine ones held
+    /// back by it since the world was loaded.
+    pub fn deliberation_load(&self) -> (usize, usize, u64) {
+        let l = self.world.resource::<ThinkLimit>();
+        (l.taken, l.ceiling, l.held_back)
     }
 }
 

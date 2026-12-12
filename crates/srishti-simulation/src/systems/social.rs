@@ -532,6 +532,7 @@ pub fn daily(
                 t.affinity *= 0.99;
             }
         }
+        cap_ties(&mut rel.0);
 
         let s = &mut social.0;
         s.reputation = trust_in
@@ -716,6 +717,44 @@ pub fn weather_structures(
     }
 }
 
+/// Nobody keeps track of more than `MAX_TIES` people (M6a): past that the weakest ties go
+/// first, never family. Weakest means least feeling either way, then fewest dealings, then
+/// longest unseen, then highest id, so the choice is deterministic.
+fn cap_ties(r: &mut srishti_domain::Relations) {
+    if r.ties.len() <= crate::rules::MAX_TIES {
+        return;
+    }
+    let family = |id: &EntityId| {
+        r.partner == Some(*id)
+            || r.mother == Some(*id)
+            || r.father == Some(*id)
+            || r.children.contains(id)
+    };
+    let mut weak: Vec<(f32, u32, u64, EntityId)> = r
+        .ties
+        .iter()
+        .filter(|(id, _)| !family(id))
+        .map(|(id, t)| {
+            (
+                t.affinity.abs() + t.trust * 0.5,
+                t.interactions,
+                t.last_tick,
+                *id,
+            )
+        })
+        .collect();
+    weak.sort_by(|a, b| {
+        a.0.total_cmp(&b.0)
+            .then(a.1.cmp(&b.1))
+            .then(a.2.cmp(&b.2))
+            .then(b.3.cmp(&a.3))
+    });
+    let excess = r.ties.len() - crate::rules::MAX_TIES;
+    for (.., id) in weak.into_iter().take(excess) {
+        r.ties.remove(&id);
+    }
+}
+
 fn decay_evidence(ev: &mut RoleEvidence, decay: f32, tick: u64, expiry: u64) {
     for v in ev.behaviour.values_mut() {
         *v *= decay;
@@ -751,5 +790,35 @@ pub fn priority_bonus(priority: Option<GoalKind>, kind: srishti_domain::Activity
     match priority {
         Some(GoalKind::ProvideFamily) if kind == K::Store => 0.08,
         p => goal_bonus(p, kind) * (0.08 / 0.12),
+    }
+}
+
+#[cfg(test)]
+mod tie_cap_tests {
+    use super::*;
+
+    #[test]
+    fn ties_beyond_the_cap_drop_the_weakest_and_keep_family() {
+        let mut r = srishti_domain::Relations {
+            mother: Some(EntityId(0)),
+            ..Default::default()
+        };
+        let cap = crate::rules::MAX_TIES as u64;
+        for k in 0..cap + 20 {
+            r.ties.insert(
+                EntityId(k),
+                srishti_domain::Tie {
+                    affinity: if k == 0 { 0.0 } else { k as f32 / 1000.0 },
+                    trust: 0.0,
+                    ..srishti_domain::Tie::new(0)
+                },
+            );
+        }
+        cap_ties(&mut r);
+        assert_eq!(r.ties.len(), crate::rules::MAX_TIES);
+        assert!(r.ties.contains_key(&EntityId(0)), "the mother stays");
+        assert!(!r.ties.contains_key(&EntityId(1)));
+        assert!(!r.ties.contains_key(&EntityId(20)));
+        assert!(r.ties.contains_key(&EntityId(21)));
     }
 }

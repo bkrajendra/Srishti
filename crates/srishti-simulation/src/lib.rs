@@ -303,6 +303,7 @@ impl Simulation {
         world.insert_resource(Recipes(recipes::Book::load()));
         world.insert_resource(Index::default());
         world.insert_resource(Ponder::default());
+        world.insert_resource(ThinkLimit::default());
         world.insert_resource(Settlements(extras.settlements));
         world.insert_resource(Trade(extras.economy));
         world.insert_resource(WolfAttacks::default());
@@ -487,6 +488,38 @@ impl Simulation {
         self.world
             .resource_mut::<EventLog>()
             .record(tick, EventKind::InterventionModeChanged { from, to: mode });
+        Ok(())
+    }
+
+    /// Change the population ceilings (M6a, decision 2). Either may be left unchanged. The
+    /// result must still be a valid configuration (together at most 5,000, and no lower
+    /// than the founding counts). Lowering below the living count stops births and animal
+    /// arrivals only; nobody is removed. Recorded in history; does not mark the world
+    /// influenced, since it is an operating limit and not an act in the world.
+    pub fn set_population_limits(
+        &mut self,
+        max_humans: Option<u32>,
+        max_animals: Option<u32>,
+    ) -> Result<(), SimError> {
+        let old = self.config().clone();
+        let mut new = old.clone();
+        new.max_humans = max_humans.unwrap_or(old.max_humans);
+        new.max_animals = max_animals.unwrap_or(old.max_animals);
+        new.validate()?;
+        if (new.max_humans, new.max_animals) == (old.max_humans, old.max_animals) {
+            return Ok(());
+        }
+        let mut cfg = self.world.resource_mut::<Config>();
+        cfg.0.max_humans = new.max_humans;
+        cfg.0.max_animals = new.max_animals;
+        let tick = self.tick();
+        self.world.resource_mut::<EventLog>().record(
+            tick,
+            EventKind::PopulationLimitChanged {
+                humans: (old.max_humans, new.max_humans),
+                animals: (old.max_animals, new.max_animals),
+            },
+        );
         Ok(())
     }
 

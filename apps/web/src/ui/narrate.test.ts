@@ -266,6 +266,11 @@ describe("words (M5c part 2)", () => {
     expect(narrate(o, who)).toBe("A sign in the sky during the drought: 9 saw it, and it moved 4");
   });
 
+  it("tells of a changed population limit (M6a)", () => {
+    const l: HistoryEvent = { seq: 1, tick: 1, kind: "population_limit_changed", humans: [200, 500], animals: [80, 80] };
+    expect(narrate(l, who)).toBe("Population limit changed: people from 200 to 500");
+  });
+
   it("tells of experiments and records (M5h)", () => {
     const i: HistoryEvent = { seq: 1, tick: 1, kind: "insight", entity: 0, name: "Asha", recipe: "copper", tried: ["wood", "ore"] };
     expect(narrate(i, who)).toBe("Asha tried wood with ore and thought of making copper from ore");

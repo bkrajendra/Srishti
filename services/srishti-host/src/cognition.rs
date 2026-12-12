@@ -85,7 +85,10 @@ pub async fn run(
         if free == 0 {
             continue;
         }
-        let requests = match sim.deliberation_requests(free, cfg.cooldown_days).await {
+        let requests = match sim
+            .deliberation_requests(free, cfg.cooldown_days, cfg.ceiling_factor)
+            .await
+        {
             Ok(r) => r,
             Err(SendError::Busy) => continue,
             Err(SendError::Stopped) => break,

@@ -38,6 +38,19 @@ pub fn generate(config: &WorldConfig) -> Generated {
     place_resources(&terrain, &mut rng, &mut entities, &mut next_id);
 
     let home = choose_home(&terrain, &mut rng);
+    // A large founding population starts as several bands of at most `BAND_SIZE`, each at
+    // its own camp (M6a). Extra camps come from their own stream, so a one-band world is
+    // generated exactly as before.
+    let bands = (config.humans as usize)
+        .div_ceil(crate::rules::BAND_SIZE)
+        .max(1);
+    let camps = band_camps(
+        &terrain,
+        &mut ChaCha8Rng::seed_from_u64(config.seed ^ 0x4241_4e44),
+        home,
+        bands,
+    );
+    let band_of = |i: u32| i as usize * bands / (config.humans.max(1) as usize);
     let ticks_per_year = DAYS_PER_YEAR * i64::from(config.ticks_per_day);
     let females = (config.humans as f32 * config.female_ratio).round() as u32;
     let mut names = BTreeSet::new();
@@ -51,12 +64,19 @@ pub fn generate(config: &WorldConfig) -> Generated {
         crate::language::founding(&mut ChaCha8Rng::seed_from_u64(config.seed ^ 0x5752_4453));
     for i in 0..config.humans {
         let id = next_id();
-        let position = random_walkable_near(&terrain, &mut rng, home, 4.0).unwrap_or(home);
+        let camp = camps[band_of(i)];
+        let position = random_walkable_near(&terrain, &mut rng, camp, 4.0).unwrap_or(camp);
         let age_years = rng.random_range(18..=35i64);
         let name = genetics::unique_name(&mut rng, &mut names);
-        // Founders are a small band that already knows each other a little.
+        // Founders are small bands whose members already know each other a little.
         let mut relations = Relations::default();
-        for other in founder_ids.iter().filter(|o| **o != id) {
+        let band = band_of(i);
+        for other in founder_ids
+            .iter()
+            .enumerate()
+            .filter(|(k, o)| **o != id && band_of(*k as u32) == band)
+            .map(|(_, o)| o)
+        {
             relations.ties.insert(
                 *other,
                 Tie {
@@ -102,7 +122,7 @@ pub fn generate(config: &WorldConfig) -> Generated {
             herbivores[rng.random_range(0..herbivores.len())]
         };
         let min_dist = if species.is_predator() { 30.0 } else { 12.0 };
-        let position = random_walkable_far(&terrain, &mut rng, home, min_dist);
+        let position = random_walkable_far(&terrain, &mut rng, &camps, min_dist);
         let state = genetics::new_animal_state(&mut rng, species, 0, None);
         // Starting animals are young or middle-aged adults for their species.
         let rules = crate::rules::species(species);
@@ -456,6 +476,56 @@ fn choose_home(terrain: &TerrainGrid, rng: &mut ChaCha8Rng) -> Position {
     Position::new(w as f32 / 2.0, h as f32 / 2.0)
 }
 
+/// Camps for `bands` founding bands: the first is `home`; the others are walkable spots by
+/// water, in land joined to home, kept apart from each other where the map allows.
+fn band_camps(
+    terrain: &TerrainGrid,
+    rng: &mut ChaCha8Rng,
+    home: Position,
+    bands: usize,
+) -> Vec<Position> {
+    let mut camps = vec![home];
+    if bands <= 1 {
+        return camps;
+    }
+    let regions = crate::nav::Regions::build(terrain);
+    let (w, h) = (terrain.width as f32, terrain.height as f32);
+    let near_water = |x: i64, y: i64| {
+        (-4..=4).any(|dy| (-4..=4).any(|dx| terrain.get(x + dx, y + dy) == Some(Terrain::Water)))
+    };
+    // Spread the camps over the land: start far apart and settle for less on crowded maps.
+    let mut apart = (w * h / bands as f32).sqrt() * 0.8;
+    while camps.len() < bands {
+        let mut placed = false;
+        for _ in 0..600 {
+            let p = Position::new(
+                rng.random_range(2.0..w - 2.0).floor() + 0.5,
+                rng.random_range(2.0..h - 2.0).floor() + 0.5,
+            );
+            if terrain.walkable(p.x, p.y)
+                && near_water(p.x as i64, p.y as i64)
+                && regions.reachable(home, p)
+                && camps.iter().all(|c| c.distance(p) >= apart)
+            {
+                camps.push(p);
+                placed = true;
+                break;
+            }
+        }
+        if !placed {
+            apart *= 0.8;
+            if apart < 4.0 {
+                // Nowhere else fits: share the camps already found.
+                let have = camps.len();
+                for k in have..bands {
+                    camps.push(camps[k % have]);
+                }
+            }
+        }
+    }
+    camps
+}
+
 pub fn random_walkable_near(
     terrain: &TerrainGrid,
     rng: &mut ChaCha8Rng,
@@ -478,10 +548,10 @@ pub fn random_walkable_near(
 fn random_walkable_far(
     terrain: &TerrainGrid,
     rng: &mut ChaCha8Rng,
-    home: Position,
+    camps: &[Position],
     min_dist: f32,
 ) -> Position {
-    let mut fallback = home;
+    let mut fallback = camps[0];
     for _ in 0..500 {
         let p = Position::new(
             rng.random_range(0.0..terrain.width as f32),
@@ -489,7 +559,7 @@ fn random_walkable_far(
         );
         if terrain.walkable(p.x, p.y) {
             fallback = p;
-            if p.distance(home) >= min_dist {
+            if camps.iter().all(|c| p.distance(*c) >= min_dist) {
                 return p;
             }
         }
@@ -566,6 +636,40 @@ mod tests {
                     .any(|e| matches!(e.body, Body::Resource { kind: k, .. } if k == kind)),
                 "missing {kind:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_large_founding_population_starts_as_separate_bands() {
+        let config = WorldConfig {
+            humans: 60,
+            max_humans: 200,
+            width: 160,
+            height: 160,
+            ..WorldConfig::default()
+        };
+        let g = generate(&config);
+        let humans: Vec<&EntityRecord> = g.entities.iter().filter(|e| e.human.is_some()).collect();
+        assert_eq!(humans.len(), 60);
+        // Three bands of 20: each knows only its own 19 others.
+        let ids: Vec<EntityId> = humans.iter().map(|h| h.id).collect();
+        let mut camps = Vec::new();
+        for (k, h) in humans.iter().enumerate() {
+            let ties = &h.human.as_ref().unwrap().relations.ties;
+            assert_eq!(ties.len(), 19, "founder {k}");
+            let band = k / 20;
+            assert!(
+                ties.keys()
+                    .all(|o| ids.iter().position(|x| x == o).unwrap() / 20 == band)
+            );
+            if k % 20 == 0 {
+                camps.push(h.position);
+            }
+        }
+        for (i, a) in camps.iter().enumerate() {
+            for b in &camps[i + 1..] {
+                assert!(a.distance(*b) > 20.0, "camps {a:?} and {b:?} too close");
+            }
         }
     }
 }

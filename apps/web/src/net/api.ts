@@ -70,6 +70,9 @@ export const assignModel = (id: number, model: string | null) =>
   request<{ ok: boolean }>("POST", `/v1/agents/${id}/model`, { model });
 
 /** Set the monthly ₹ cap on priced models (0 = no cap), or null to use the host's configured cap. */
+export const setPopulationLimits = (limits: { max_humans?: number; max_animals?: number }) =>
+  request<{ ok: boolean }>("POST", "/v1/world/population-limits", limits);
+
 export const setSpendCap = (monthly_cap_inr: number | null) =>
   request<{ ok: boolean }>("POST", "/v1/cognition/spend-cap", { monthly_cap_inr });
 

@@ -192,15 +192,22 @@ pub struct Tie {
     /// -1 (hostile) ..= 1 (devoted).
     pub affinity: f32,
     pub trust: f32,
+    // Zero counters are left out of snapshots (M6a): ties are the bulk of a large world.
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub interactions: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub last_tick: u64,
     /// Times the other person helped the owner (fed, taught, worked or hunted alongside).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub help_received: u32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub help_given: u32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub quarrels: u32,
+}
+
+fn is_zero<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
 }
 
 impl Tie {
@@ -659,10 +666,6 @@ mod id_pairs {
             .into_iter()
             .collect())
     }
-}
-
-fn is_zero(n: &u32) -> bool {
-    *n == 0
 }
 
 /// What grows in a planted field (M5a).

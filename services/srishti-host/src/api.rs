@@ -17,8 +17,8 @@ use serde_json::json;
 use srishti_domain::EntityId;
 use srishti_persistence::{Repository, WorldRepository};
 use srishti_protocol::{
-    ApiError, ClientMessage, DurabilityState, Envelope, InterventionModeRequest, ServerMessage,
-    SpeedRequest, SpendCapRequest, StepRequest,
+    ApiError, ClientMessage, DurabilityState, Envelope, InterventionModeRequest,
+    PopulationLimitsRequest, ServerMessage, SpeedRequest, SpendCapRequest, StepRequest,
 };
 use tokio::sync::broadcast::error::RecvError;
 
@@ -47,6 +47,7 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/v1/world/intervention-mode", post(intervention_mode))
         .route("/v1/agents/{id}/model", post(assign_model))
         .route("/v1/cognition/spend-cap", post(spend_cap))
+        .route("/v1/world/population-limits", post(population_limits))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_admin));
     let api = Router::new()
         .route("/health", get(health))
@@ -506,6 +507,13 @@ async fn intervention_mode(
     Json(req): Json<InterventionModeRequest>,
 ) -> ApiResult<impl IntoResponse> {
     run_act(&s, Act::Mode(req.mode)).await
+}
+
+async fn population_limits(
+    State(s): State<AppState>,
+    Json(req): Json<PopulationLimitsRequest>,
+) -> ApiResult<impl IntoResponse> {
+    run_act(&s, Act::Limits(req.max_humans, req.max_animals)).await
 }
 
 async fn models(State(s): State<AppState>) -> impl IntoResponse {

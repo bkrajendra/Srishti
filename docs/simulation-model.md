@@ -259,7 +259,15 @@ Tests: `trying_ore_with_wood_at_a_kiln_leads_to_smelted_copper`, `trying_cord_wi
 - **What it may say.** One JSON object: a goal from the allowed list, an optional target (someone from the list) and a short explanation. Replies are parsed leniently (code fences, stray fields, a name instead of an id) and checked again by the simulation at the tick they arrive: the person must still be alive and old enough, the goal must still be open, the target must be alive and known to them. An accepted proposal becomes a deliberated goal (kept 10 days, against 5 for routine ones).
 - **Who answers.** The host's model registry: the built-in `scripted` mind (rules, offline, the default) or Anthropic, OpenAI-compatible, OpenRouter and Ollama models through Rig. Keys come from environment variables named in the config and never leave the server. Each person can be given their own model.
 - **Limits.** A concurrency cap, a per-call timeout and a token budget per simulated day. Anything that fails, times out or is refused leaves the routine goal in place; the world never waits for a model.
+- **Population-aware ceiling (M6a).** At most `ceiling_factor` (default 10) x the square root of the living population deliberate per simulated day: 32 for 10 people, 224 for 500, 317 for 1,000, so demand grows more slowly than the population. Past the ceiling only the urgent reasons (leading, grief, a discovery, a quarrel) are taken; routine stock-taking is dropped and the routine goal stands. The day's count, the ceiling and how many were held back are in `/v1/world` under `cognition`.
 - **Record.** Every attempt becomes a `deliberated` event, and the person's latest thought is kept in their social state for the inspector.
+
+## Scale (M6a)
+
+- **Founding bands.** A world started with more than 25 people splits them into bands of at most 25 (as evenly as the count allows), each at its own camp by water in land joined to the first, spread as far apart as the map allows. Founders know only their own band. Worlds of 25 or fewer are generated exactly as before.
+- **Shared grid index.** The per-tick index buckets people, animals, resources and buildings into 8-tile cells. Every nearest-thing and who-is-near query goes through it; a nearest search visits cells in rings outwards and stops once nothing closer can remain. Results are identical to a full scan, ties included (a unit test checks 3,000 random queries).
+- **Ties.** Each person keeps ties with at most 150 others (`MAX_TIES`). Past that, once a day, the weakest go first: least feeling either way, then fewest dealings, then longest unseen. Family ties are never dropped. Zero counters are left out of snapshots.
+- **Population limits.** `max_humans` and `max_animals` can be changed at runtime by the admin (`POST /v1/world/population-limits`). The result must still be a valid configuration. Births stop at the limit; lowering it removes nobody. The change is a `population_limit_changed` event and does not mark the world influenced.
 
 ## Interventions
 

@@ -65,6 +65,11 @@ pub struct WorldStatus {
     pub resources: BTreeMap<String, u32>,
     #[serde(default)]
     pub population: Population,
+    /// Population ceilings, editable by the admin (M6a).
+    #[serde(default)]
+    pub max_humans: u32,
+    #[serde(default)]
+    pub max_animals: u32,
     /// Which observer interventions are allowed in this world.
     #[serde(default)]
     pub intervention_mode: InterventionMode,
@@ -92,6 +97,14 @@ pub struct CognitionStatus {
     pub failed: u64,
     /// Requests dropped because the day's token budget was spent or no model could run.
     pub skipped: u64,
+    /// Deliberations handed out on the current simulated day, and the population-aware
+    /// ceiling on them (0 = none). Past it, routine reconsiderations are held back.
+    #[serde(default)]
+    pub thoughts_today: u64,
+    #[serde(default)]
+    pub daily_ceiling: u64,
+    #[serde(default)]
+    pub held_back: u64,
     /// Tokens spent on the current simulated day, and the day's budget (0 = unlimited).
     pub tokens_today: u64,
     pub tokens_per_day: u64,
@@ -331,6 +344,16 @@ pub struct SpeedRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StepRequest {
     pub ticks: u64,
+}
+
+/// New population ceilings; a missing field keeps its current value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PopulationLimitsRequest {
+    #[serde(default)]
+    pub max_humans: Option<u32>,
+    #[serde(default)]
+    pub max_animals: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

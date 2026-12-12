@@ -413,6 +413,34 @@ Scope: benchmark at 10, 50, 100, 500 and 1,000 entities (CPU per tick, memory, s
 
 Acceptance: published benchmark table in this plan; 500 people at 1x and at least 100x on the development host within the tick budget; replay and contract tests unchanged.
 
+**M6a status: done 2026-12-12 (sim 0.22.0).** Rules are in [simulation-model.md](simulation-model.md#scale-m6a). What changed:
+- **Benchmark** `cargo run --release -p srishti-host --example bench -- <humans> [days] [seed] [ticks_per_day]`. The map grows with the population (about 50 people per 96 x 96 tiles, as in the default world) and so do the animals. Every simulated hour the offline scripted mind answers everyone waiting, with no budget or concurrency cap, so the call count is the demand a model would see. Tokens are estimated at four characters per token of the real prompt and reply. Each size runs in its own process.
+- **Founding bands.** All founders used to start within 4 tiles of one camp and know each other: 1,000 founders meant a million ties, a 132 MB snapshot and 16 ms ticks before anything else. Now bands of up to 25 start at separate camps. Worlds of 25 or fewer founders are generated as before.
+- **Shared grid index** for every proximity query, with ring search for nearest; the reachability check now runs only on candidates that could win. Same answers as a full scan.
+- **Ties capped at 150** per person (family kept), and zero counters left out of snapshots. Without the cap, 1,000 people averaged 237 ties each by day 30.
+- **Deliberation ceiling** of `ceiling_factor` (default 10) x the square root of the population per simulated day; urgent triggers always pass. Host config `[cognition] ceiling_factor`; `/v1/world` reports the day's count, the ceiling and how many were held back.
+- **Population limits** editable at runtime: `POST /v1/world/population-limits` (admin token) and an observer panel. Recorded in history.
+
+Benchmark on the cloud development container (4 vCPU; the simulation uses one), seed 42, 1,440 ticks a day, release build. "Budget" is the 10 ms a tick that 100x speed allows (1x needs 1 tick a second, so every row runs at 1x with room to spare):
+
+| People | Map | Days | Mean tick | p99 tick | Ticks/s | 100x budget used | Memory (RSS) | Snapshot (JSON) | Snapshot take / encode | Deliberations a day (est. tokens in) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 10 | 96² | 7 | 0.04 ms | 0.08 ms | 25,967 | 0% | 8 MB | 0.3 MB | 0.1 / 0.7 ms | 2 (2k) |
+| 50 | 96² | 7 | 0.27 ms | 0.82 ms | 3,734 | 3% | 9 MB | 0.7 MB | 0.6 / 1.6 ms | 11 (8k) |
+| 100 | 136² | 7 | 0.68 ms | 1.9 ms | 1,473 | 7% | 13 MB | 1.5 MB | 1.1 / 2.9 ms | 19 (14k) |
+| 500 | 304² | 7 | 3.7 ms | 17 ms | 267 | 37% | 52 MB | 11.3 MB | 10 / 22 ms | 126 (98k) |
+| 1,000 | 429² | 7 | 6.5 ms | 12 ms | 153 | 65% | 97 MB | 22.6 MB | 22 / 43 ms | 261 (205k) |
+| 500 | 304² | 30 | 4.6 ms | 13 ms | 220 | 46% | 65 MB | 14.2 MB | 17 / 27 ms | 86 (73k) |
+| 1,000 | 429² | 30 | 9.1 ms | 20 ms | 110 | 91% | 161 MB | 36.0 MB | 50 / 70 ms | 193 (166k) |
+
+Before this milestone (one camp for everyone, and a benchmark with about 50% more animals), at day 2: 500 people took 5.7 ms a tick with a 36 MB snapshot, and 1,000 took 16.2 ms with a 132 MB snapshot and 323 MB of memory. With the scripted mind, model cost is ₹0; with a priced model, multiply the token columns by its price (output is about 3% of input). The per-day token budget (200,000 by default) is reached at about 1,000 people.
+
+Not done, and why:
+- **Parallel systems.** Not needed for the acceptance target: 500 people use under half the 100x budget on one core. Revisit if M6b or later systems push 1,000 people past the budget; the replay tests would gate it.
+- **Incremental snapshots.** The 5 MB trigger is passed at roughly 300 people, and at 1,000 people after 30 days taking a snapshot on the simulation thread reaches 50 ms (encoding runs on the writer task). Checkpoints are at most one a second, so at high speed a 1,000-person world writes about 36 MB a second. For now raise `checkpoint_every_ticks` and `checkpoint_every_secs` for large worlds; incremental snapshots stay open for M6c, where replay needs snapshot-plus-events anyway.
+- **1,000 people at 100x** fits at day 7 but uses 91% of the budget by day 30, as animals (2,121) and buildings grow. 500 people is the supported target; 1,000 runs at 1x and up to about 100x.
+- The worst single tick (38 ms at 500, 145 ms at 1,000) was not traced; a once-a-day pass is the likely cause. At 100x it costs one late tick a day.
+
 #### M6b: Protocol and rendering at scale (spec 20.7, decision 10; carries M1 and M0b items)
 
 Scope: interest-filtered, compact deltas instead of full frames; incremental spawn and despawn messages (M1 follow-up); binary encoding only if payload profiling demands it; Babylon LOD, frustum culling and region-based asset streaming; glTF assets made in Blender for Srishti (owner decision 2026-12-11: custom, made when needed; a rigged human model is in progress on the owner's side); WebGPU behind feature detection with WebGL 2 fallback, validated on Chrome and Safari on macOS.

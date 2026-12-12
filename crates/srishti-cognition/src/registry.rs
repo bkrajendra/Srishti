@@ -162,6 +162,10 @@ pub struct CognitionConfig {
     pub cooldown_days: f32,
     /// Tokens (in + out) the world may spend per simulated day. 0 = no limit.
     pub tokens_per_day: u64,
+    /// Population-aware ceiling: at most this many deliberations per simulated day for each
+    /// unit of the square root of the living population (10 gives 32 a day for 10 people,
+    /// 224 for 500). Past it only urgent triggers are taken. 0 = no ceiling.
+    pub ceiling_factor: f32,
     /// How often the host looks for people waiting to think, in milliseconds.
     pub poll_ms: u64,
     pub models: Vec<ModelSpec>,
@@ -217,6 +221,7 @@ impl Default for CognitionConfig {
             timeout_secs: 30,
             cooldown_days: 3.0,
             tokens_per_day: 200_000,
+            ceiling_factor: 10.0,
             poll_ms: 500,
             models: Vec::new(),
             audit: AuditConfig::default(),
@@ -231,6 +236,9 @@ impl Default for CognitionConfig {
 
 impl CognitionConfig {
     pub fn validate(&self) -> Result<(), String> {
+        if !(0.0..=1000.0).contains(&self.ceiling_factor) {
+            return Err("cognition.ceiling_factor must be in 0..=1000".into());
+        }
         if self.max_concurrent == 0 || self.max_concurrent > 64 {
             return Err("cognition.max_concurrent must be in 1..=64".into());
         }

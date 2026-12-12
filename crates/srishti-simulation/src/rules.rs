@@ -503,3 +503,11 @@ pub const REVEAL_HARDSHIP: f32 = 0.2;
 /// Strength a believed message or omen adds to a belief already held.
 pub const REVEAL_STRENGTHEN: f32 = 0.3;
 pub const OMEN_STRENGTHEN: f32 = 0.2;
+
+/// Most founders in one band; a larger founding population starts as several bands at
+/// separate camps, each knowing only its own members (M6a).
+pub const BAND_SIZE: usize = 25;
+
+/// Most people one person keeps ties with; the weakest beyond this are forgotten each day
+/// (M6a; about Dunbar's number).
+pub const MAX_TIES: usize = 150;
