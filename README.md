@@ -70,7 +70,7 @@ Milestones **M0a** to **M6a** and the protocol part of **M6b** are done (see [do
 
 - **M6b (protocol part), observer stream at scale.** Frames are built from light queries, carry births, deaths and building changes themselves instead of forcing a fresh snapshot, and each viewer gets only what changed in the part of the map it is looking at. A 500-person world at 10x costs about 213 KB/s for the whole map and 40 KB/s for a close view. LOD, culling and the real-GPU frame-rate check are still open.
 
-Next: the M5f big-population soaks (results in [docs/plan.md](docs/plan.md)), then the rest of M6b (rendering). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): places spread, split and merge, but none has turned hostile yet. Next: the rest of M6b (rendering). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 

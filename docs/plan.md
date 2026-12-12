@@ -364,6 +364,20 @@ Depends on M5e and M6a (needs a few hundred people to be interesting). Acceptanc
 
 Known gaps: fights are frequent (60 to 90 a year among 40 to 70 people, mostly a single blow), and killings run at about one every four years; both are worth revisiting once M6a gives bigger populations. No raid or war happened in any soak, because no two places ever became hostile: settlements here are still one kin network spread over several clusters. Wolves were never driven off in the soaks either, since a wolf rarely goes for a person when herbivores are about; the scenario tests cover both. The first palisade rule built 20 to 30 per world; with one per 30 tiles seeds 3 and 7 still have 8 and 6, which is more than needed. Seed 99's starvation deaths rose from 43 to 55. The big-population check waits for M6a (owner's choice).
 
+**M5f big-population check: done 2026-12-12 (sim 0.23.0).** 30-year soaks with 100 founders in four bands on a 240-tile map (`SOAK_HUMANS=100 soak 30 <seed> 48 91`), seeds 42, 7 and 3:
+
+| Seed | People at 30 (peak) | Settlements at 30 | Places founded / left empty | Stances at 30 | Raids / wars | Deaths: thirst / hunger / violence / age |
+|---|---|---|---|---|---|---|
+| 42 | 254 (262) | 5 | 38 / 27 | allied, friendly, 1 neutral | 0 / 0 | 102 / 36 / 44 / 12 |
+| 7 | 243 (259) | 6 | 100 / 86 | allied, friendly | 0 / 0 | 80 / 59 / 47 / 10 |
+| 3 | 260 (260) | 2 | 50 / 40 | allied | 0 / 0 | 117 / 25 / 20 / 7 |
+
+What works: bands spread into several places within the first decade, small groups keep leaving to found new places (38 to 100 over 30 years), and most of these little places empty again within a few years as their people drift back to larger ones. Leaders, councils, rules, schools, markets and berry money all appear across several places at once. Populations climb to 200 to 260 and level off.
+
+Not met: no two places ever became wary or hostile, so no raid or war happened on any seed (the same was true in the 40-year runs before the thirst fix). Settlement trust starts at stranger trust (about 0.3), above the hostile line (0.2), and only falls when individuals quarrel; with so many marriages and trades across places, relations drift up to friendly or allied. An owner decision on grievances between places (theft, fights and killings by outsiders, competition in lean seasons) is pending.
+
+Thirst: before the long-route fix, A* gave up after 6,000 nodes, so people far from water stood idle until they died; seed 3 fell to about 11 people. With the fix (`LONG_PATH_BUDGET`, far-water search past sight range when thirst passes 0.5), thirst deaths over 30 years went from 127 to 102 (seed 42) and 141 to 80 (seed 7), and seed 3 now grows. The remaining thirst deaths come in bursts of 10 to 25 in a single quarter during droughts, not as a steady trickle.
+
 #### M5g: Institutions and governance variants (spec 14.2, 13.2; Phase 5 teaching institutions)
 
 Scope:
