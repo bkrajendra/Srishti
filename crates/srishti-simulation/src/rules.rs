@@ -511,3 +511,7 @@ pub const BAND_SIZE: usize = 25;
 /// Most people one person keeps ties with; the weakest beyond this are forgotten each day
 /// (M6a; about Dunbar's number).
 pub const MAX_TIES: usize = 150;
+
+/// Thirst past which a person heads for water beyond sight, up to this many tiles.
+pub const FAR_WATER_THIRST: f32 = 0.5;
+pub const FAR_WATER_RANGE: f32 = 250.0;

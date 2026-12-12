@@ -51,6 +51,15 @@ pub enum SimError {
     InvalidIntervention(String),
 }
 
+/// One mobile entity as an observer frame shows it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MoverView {
+    pub id: EntityId,
+    pub pos: Position,
+    pub target: Option<Position>,
+    pub activity: Option<srishti_domain::ActivityKind>,
+}
+
 /// Entity counts for status and metrics.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
 pub struct Census {
@@ -395,6 +404,55 @@ impl Simulation {
         let mut q = self.world.query::<Row>();
         let mut out: Vec<EntityRecord> = q.iter(&self.world).filter_map(to_record).collect();
         out.sort_by_key(|e| e.id);
+        out
+    }
+
+    /// Ids of every entity, ascending: the set [`Self::entities`] would return, without
+    /// building the records (M6b).
+    pub fn entity_ids(&mut self) -> Vec<EntityId> {
+        let mut q = self.world.query::<&Id>();
+        let mut out: Vec<EntityId> = q.iter(&self.world).map(|id| id.0).collect();
+        out.sort_unstable();
+        out
+    }
+
+    /// Records for the given ids, ascending; ids that no longer exist are skipped.
+    pub fn entities_in(&mut self, ids: &std::collections::BTreeSet<EntityId>) -> Vec<EntityRecord> {
+        let mut q = self.world.query::<Row>();
+        let mut out: Vec<EntityRecord> = q
+            .iter(&self.world)
+            .filter(|r| ids.contains(&r.id.0))
+            .filter_map(to_record)
+            .collect();
+        out.sort_by_key(|e| e.id);
+        out
+    }
+
+    /// Where every mobile entity is, where it is heading and what it is doing, ascending by
+    /// id: what an observer frame needs, without building full records (M6b).
+    pub fn movers(&mut self) -> Vec<MoverView> {
+        let mut q = self.world.query::<(&Id, &Pos, &Loco, Option<&Activity>)>();
+        let mut out: Vec<MoverView> = q
+            .iter(&self.world)
+            .map(|(id, p, l, a)| MoverView {
+                id: id.0,
+                pos: p.0,
+                target: l.0.target,
+                activity: a.map(|a| a.0.kind),
+            })
+            .collect();
+        out.sort_unstable_by_key(|m| m.id);
+        out
+    }
+
+    /// Current quantity of every resource node, ascending by id.
+    pub fn resource_levels(&mut self) -> Vec<(EntityId, f32)> {
+        let mut q = self.world.query::<(&Id, &ResourceNode)>();
+        let mut out: Vec<(EntityId, f32)> = q
+            .iter(&self.world)
+            .map(|(id, r)| (id.0, r.quantity))
+            .collect();
+        out.sort_unstable_by_key(|r| r.0);
         out
     }
 

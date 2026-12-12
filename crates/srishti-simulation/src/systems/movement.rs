@@ -8,6 +8,9 @@ use crate::rules::REACH;
 
 /// Search limit for one A* query, in expanded tiles.
 const PATH_BUDGET: usize = 6000;
+/// A second, larger search for a goal known to be reachable: long or winding routes (to
+/// water across a large map, say) outgrow the first (M6a).
+const LONG_PATH_BUDGET: usize = 120_000;
 
 /// Phase 7: chase moving targets, then step towards the destination. Climbing slows walkers
 /// (see [`CLIMB_TILES_PER_M`]). Movement never enters water or mountains; a blocked step slides along one axis, and a blocked agent next to its target
@@ -48,7 +51,12 @@ pub fn move_entities(
         // Plan a route when the straight line is blocked. Chased targets move, so they are
         // followed directly and re-planned only when blocked.
         if loco.0.path.is_empty() && !walkable_line(&terrain.0, pos.0, target) {
-            match find_path(&terrain.0, &nav.0, pos.0, target, PATH_BUDGET) {
+            let path = find_path(&terrain.0, &nav.0, pos.0, target, PATH_BUDGET).or_else(|| {
+                nav.0
+                    .reachable(pos.0, target)
+                    .then(|| find_path(&terrain.0, &nav.0, pos.0, target, LONG_PATH_BUDGET))?
+            });
+            match path {
                 Some(p) => loco.0.path = p,
                 None => {
                     loco.0.target = None;

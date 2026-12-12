@@ -402,6 +402,8 @@ export class WorldScene {
     this.worldTick = msg.status.tick;
     this.ticksPerDay = msg.status.ticks_per_day || 1440;
     this.lastEntities = msg.entities;
+    // A new snapshot may come over a new connection that does not know the view yet.
+    this.viewSent = null;
     this.buildTerrain(msg.terrain);
     this.populate(msg.entities);
     this.lastTick = msg.status.tick;
@@ -410,6 +412,29 @@ export class WorldScene {
       this.camera.target = new Vector3(msg.terrain.width / 2, 0, msg.terrain.height / 2);
       this.camera.radius = Math.max(msg.terrain.width, msg.terrain.height) * 0.75;
     }
+  }
+
+  /**
+   * Births, deaths and new or changed buildings (M6b). Movers keep the place they are drawn
+   * at; the instance buffers are rebuilt locally, with no snapshot from the host.
+   */
+  applyChanges(spawned: EntityRecord[], despawned: EntityId[]): void {
+    const gone = new Set(despawned);
+    const fresh = new Map(spawned.map((e) => [e.id, e]));
+    const a = this.alpha();
+    const next: EntityRecord[] = [];
+    for (const e of this.lastEntities) {
+      if (gone.has(e.id) || fresh.has(e.id)) continue;
+      const m = this.movers.get(e.id);
+      if (m && e.locomotion) {
+        const p = Vector3.Lerp(m.from, m.to, a);
+        next.push({ ...e, position: { x: p.x, y: p.z }, locomotion: { ...e.locomotion, target: { x: m.to.x, y: m.to.z } } });
+      } else next.push(e);
+    }
+    for (const e of fresh.values()) next.push(e);
+    next.sort((x, y) => x.id - y.id);
+    this.lastEntities = next;
+    this.populate(next);
   }
 
   applyFrame(msg: Extract<ServerMessage, { type: "frame" }>): void {
@@ -421,7 +446,14 @@ export class WorldScene {
       this.lastFrameAt = performance.now();
       const reached = this.clock.frame(this.lastFrameAt);
       this.worldTick = msg.tick;
-      for (const m of msg.movers) this.moveTo(m, reached);
+      // Frames carry only movers that changed (M6b); the rest carry on from where they are
+      // drawn, so the restarted clock does not pull them back.
+      const listed = new Set<EntityId>();
+      for (const m of msg.movers) {
+        listed.add(m.id);
+        this.moveTo(m, reached);
+      }
+      for (const [id, s] of this.movers) if (!listed.has(id)) s.from = Vector3.Lerp(s.from, s.to, reached);
       for (const key of this.figures.keys()) this.groups.get(key)?.flush();
     }
     if (msg.resources) {
@@ -754,6 +786,26 @@ export class WorldScene {
   }
 
   /** Per render frame: interpolate movers, move the selection ring, ease lighting. */
+  /** Told the part of the map in view when the camera settles somewhere new (M6b). */
+  onView: ((rect: { x0: number; y0: number; x1: number; y1: number }) => void) | null = null;
+  private viewSent: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  private viewCheckedAt = 0;
+
+  private reportView(now: number): void {
+    if (!this.onView || now - this.viewCheckedAt < 1000) return;
+    this.viewCheckedAt = now;
+    // The ground the camera can see, roughly: a square around its target that grows with
+    // distance, generous enough for a tilted view.
+    const t = this.camera.target;
+    const half = this.camera.radius * 1.5;
+    const rect = { x0: t.x - half, y0: t.z - half, x1: t.x + half, y1: t.z + half };
+    const v = this.viewSent;
+    const step = half * 0.25;
+    if (v && Math.abs(v.x0 - rect.x0) < step && Math.abs(v.y0 - rect.y0) < step && Math.abs(v.x1 - rect.x1) < step && Math.abs(v.y1 - rect.y1) < step) return;
+    this.viewSent = rect;
+    this.onView(rect);
+  }
+
   private animate(): void {
     const a = this.alpha();
     const q = new Quaternion();
@@ -762,6 +814,7 @@ export class WorldScene {
     const vt = this.vatTime();
     for (const k of this.figures.values()) k.model.manager.time = vt;
     const now = performance.now();
+    this.reportView(now);
     for (const s of this.movers.values()) {
       const p = Vector3.Lerp(s.from, s.to, a);
       Quaternion.RotationYawPitchRollToRef(s.yaw, 0, 0, q);

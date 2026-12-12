@@ -447,6 +447,17 @@ Scope: interest-filtered, compact deltas instead of full frames; incremental spa
 
 Depends on M6a. Acceptance: 1080p at 60 fps with about 1,000 visible entities on an Apple M1 or Iris Xe class GPU; WebSocket bytes per second and frame time budgets recorded and enforced in the e2e run.
 
+**M6b status: protocol part done 2026-12-12 (protocol version 2, sim 0.23.0); rendering part open.** What changed:
+- **Frames from light queries.** The host used to build a full record of every entity (each person's ties, memories, lore and all) four times a second on the simulation thread just to read positions. Frames now come from `Simulation::movers()` and `resource_levels()`.
+- **Births, deaths and buildings in the frame.** A frame carries `spawned` (new entities, and buildings that started, finished, fell to ruin or were harvested, as whole records) and `despawned` ids. The browser used to ask for a whole new snapshot on every birth, death or building event (at most every 2 s); now it updates its scene locally. Frames go over a broadcast channel in order; an observer more than 64 frames (16 s) behind gets a fresh snapshot.
+- **Per-observer filtering** (`services/srishti-host/src/view.rs`): each connection is sent only the movers that changed since it last sent them, and only those within its view plus 24 tiles. The browser reports its view about once a second when the camera moves (`{"type":"view",...}`). A key frame with everything in view goes out every 40 frames and after the view moves. Resource levels are sent only when they change.
+- **Slim records for observers.** Snapshots and spawned records leave out ties, memories, lore, knowledge, inventory and skills; the inspector already fetches a person in full over HTTP.
+- **Check** `node apps/web/e2e/stream-bytes.cjs <host> [seconds] [max_bytes_per_s]`: bytes per second by message type for the whole map and a 40 x 40 view; fails if spawned animals do not arrive in frames, if the observer had to resync, if the small view is not cheaper, or if the budget is passed.
+
+Measured on a 500-person world (304 x 304, 960 animals) at 10x in the cloud container: the whole map costs 213 KB/s (frames 206 KB/s, status 6 KB/s), a 40 x 40 view 34 to 40 KB/s, and connecting costs a 3.6 MB snapshot. Before, every frame listed all 1,460 movers (a key frame today is 159 KB with resources, so roughly 500 to 640 KB/s) and each birth, death or new building cost a full snapshot of about 10 MB. The browser e2e test passes on the default world; a 500-person world was too slow for the software renderer in the container, so frame time on a real GPU is still unmeasured.
+
+Not done: binary encoding (JSON at 213 KB/s for 500 people does not need it yet); LOD, frustum culling and region-based asset streaming; WebGPU; the 60 fps check on Apple M1 or Iris Xe hardware, which needs a real GPU. Thin instances are drawn as one mesh, so culling needs the map split into chunks first.
+
 #### M6c: History, replay and analytics (spec 21.5, 21.4, 13.2, 24.5)
 
 Scope:

@@ -1,4 +1,5 @@
-//! Long-run sanity check: `cargo run --release -p srishti-simulation --example soak -- [years] [seed] [ticks_per_day]`.
+//! Long-run sanity check: `cargo run --release -p srishti-simulation --example soak -- [years] [seed] [ticks_per_day] [days_per_report]`.
+//! `SOAK_HUMANS=100` starts with that many founders on a map scaled to match.
 
 use srishti_domain::{DeliberationOutcome, EventKind, GoalKind, Proposal, Trigger, WorldConfig};
 use srishti_simulation::Simulation;
@@ -9,9 +10,28 @@ fn main() {
     let seed: u64 = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(42);
     let tpd: u32 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(288);
     let days: u64 = args.get(4).and_then(|v| v.parse().ok()).unwrap_or(365);
+    // SOAK_HUMANS starts a bigger world (M6a bands); the map grows as in the bench.
+    let humans: u32 = std::env::var("SOAK_HUMANS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(10);
+    // SOAK_PER_MAP: founders per default-sized (96 x 96) map's worth of land; 16 by default,
+    // so bands start apart with room to grow.
+    let per_map: f64 = std::env::var("SOAK_PER_MAP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(16.0);
+    let side = ((96.0 * (f64::from(humans) / per_map).sqrt()).round() as u32).clamp(96, 1024);
     let config = WorldConfig {
         seed,
         ticks_per_day: tpd,
+        humans,
+        max_humans: (humans * 4).max(200),
+        animals_min: humans.max(10),
+        animals_max: (humans * 2).max(20),
+        max_animals: (humans * 8).max(80),
+        width: side,
+        height: side,
         // A comparison run without records (M5h).
         records: std::env::var_os("SOAK_NO_RECORDS").is_none(),
         ..Default::default()
@@ -21,7 +41,15 @@ fn main() {
     for year in 1..=(years * 365 / days) {
         let mut events = Vec::new();
         for _ in 0..days {
-            sim.step(u64::from(tpd));
+            if std::env::var_os("SOAK_THIRST").is_some() {
+                for _ in 0..8 {
+                    sim.step(u64::from(tpd) / 8);
+                    thirst_probe(&mut sim);
+                }
+                sim.step(u64::from(tpd) % 8);
+            } else {
+                sim.step(u64::from(tpd));
+            }
             events.extend(sim.drain_events());
             lead(&mut sim);
         }
@@ -440,5 +468,47 @@ fn lead(sim: &mut Simulation) {
                 explanation: format!("{} needs this most.", b.name),
             }),
         });
+    }
+}
+
+/// Debug aid: the very thirsty, what they are doing and how far water is.
+fn thirst_probe(sim: &mut Simulation) {
+    use srishti_domain::{Body, ResourceKind};
+    let es = sim.entities();
+    let water: Vec<_> = es
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.body,
+                Body::Resource {
+                    kind: ResourceKind::Water,
+                    ..
+                }
+            )
+        })
+        .map(|e| e.position)
+        .collect();
+    for e in &es {
+        let Some(h) = &e.human else { continue };
+        if h.needs.thirst < 0.95 {
+            continue;
+        }
+        let d = water
+            .iter()
+            .map(|p| p.distance(e.position))
+            .fold(f32::MAX, f32::min);
+        println!(
+            "THIRST t{} id {} {:.2} hp {:.2} {:?} [{}] water {d:.1} at ({:.0},{:.0}) to {:?} walk {}",
+            sim.tick(),
+            e.id.0,
+            h.needs.thirst,
+            h.vitals.health,
+            h.activity.kind,
+            h.activity.reason,
+            e.position.x,
+            e.position.y,
+            e.locomotion.as_ref().and_then(|l| l.target),
+            sim.terrain().walkable(e.position.x, e.position.y)
+        );
     }
 }

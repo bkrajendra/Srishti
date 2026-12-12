@@ -43,6 +43,11 @@ export class WorldStream {
     this.send({ type: "resync" });
   }
 
+  /** Tell the host which part of the map is in view (tiles). */
+  view(x0: number, y0: number, x1: number, y1: number): void {
+    this.send({ type: "view", x0, y0, x1, y1 });
+  }
+
   private send(msg: ClientMessage): void {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }

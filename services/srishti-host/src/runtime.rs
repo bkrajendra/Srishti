@@ -12,9 +12,7 @@ use srishti_domain::{
     DeliberationOutcome, DeliberationRequest, EntityId, EntityRecord, HistoryEvent, RuntimeState,
 };
 use srishti_persistence::Checkpoint;
-use srishti_protocol::{
-    CognitionStatus, Durability, DurabilityState, MoverDto, ServerMessage, WorldStatus,
-};
+use srishti_protocol::{CognitionStatus, Durability, DurabilityState, ServerMessage, WorldStatus};
 use srishti_simulation::Simulation;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
@@ -134,7 +132,8 @@ pub struct Verdict {
 pub struct SimHandle {
     commands: SyncSender<Command>,
     pub status: watch::Receiver<Arc<WorldStatus>>,
-    pub frames: watch::Receiver<Arc<ServerMessage>>,
+    /// Shared frames, in order; each observer filters them for its own view.
+    pub frames: broadcast::Sender<Arc<ServerMessage>>,
     pub events: broadcast::Sender<HistoryEvent>,
     pub observers: Arc<std::sync::atomic::AtomicU32>,
 }
@@ -269,16 +268,21 @@ pub fn spawn(args: SpawnArgs) -> (SimHandle, std::thread::JoinHandle<()>) {
     let observers = Arc::new(std::sync::atomic::AtomicU32::new(0));
     let mut sim_loop = SimLoop::new(args, events_tx.clone(), observers.clone());
     let (status_tx, status_rx) = watch::channel(Arc::new(sim_loop.status()));
-    let (frame_tx, frame_rx) = watch::channel(Arc::new(sim_loop.frame(true)));
+    // 64 frames is 16 s at the default rate; an observer further behind resyncs.
+    let (frame_tx, _) = broadcast::channel(64);
+    sim_loop.known = sim_loop.sim.entity_ids().into_iter().collect();
     let join = std::thread::Builder::new()
         .name("srishti-sim".into())
-        .spawn(move || sim_loop.run(cmd_rx, status_tx, frame_tx))
+        .spawn({
+            let frame_tx = frame_tx.clone();
+            move || sim_loop.run(cmd_rx, status_tx, frame_tx)
+        })
         .expect("spawn simulation thread");
     (
         SimHandle {
             commands: cmd_tx,
             status: status_rx,
-            frames: frame_rx,
+            frames: frame_tx,
             events: events_tx,
             observers,
         },
@@ -308,6 +312,9 @@ struct SimLoop {
     measured_tps: f64,
     frame_count: u64,
     notice: Option<String>,
+    /// Entity ids as of the last frame, and buildings whose shape changed since (M6b).
+    known: std::collections::BTreeSet<EntityId>,
+    reshaped: std::collections::BTreeSet<EntityId>,
 }
 
 impl SimLoop {
@@ -340,6 +347,8 @@ impl SimLoop {
             measured_tps: 0.0,
             frame_count: 0,
             notice: None,
+            known: Default::default(),
+            reshaped: Default::default(),
         }
     }
 
@@ -347,7 +356,7 @@ impl SimLoop {
         mut self,
         commands: Receiver<Command>,
         status_tx: watch::Sender<Arc<WorldStatus>>,
-        frame_tx: watch::Sender<Arc<ServerMessage>>,
+        frame_tx: broadcast::Sender<Arc<ServerMessage>>,
     ) {
         let publish_every = Duration::from_secs_f64(1.0 / self.cfg.publish_hz);
         let mut last_wake = Instant::now();
@@ -551,7 +560,12 @@ impl SimLoop {
                 let _ = reply.send(ServerMessage::Snapshot {
                     status: Box::new(self.status()),
                     terrain: self.sim.terrain().clone(),
-                    entities: self.sim.entities(),
+                    entities: self
+                        .sim
+                        .entities()
+                        .into_iter()
+                        .map(crate::view::observer_record)
+                        .collect(),
                 });
             }
             Command::Shutdown(_) => unreachable!("handled by the loop"),
@@ -560,6 +574,18 @@ impl SimLoop {
 
     fn collect_events(&mut self) {
         for e in self.sim.drain_events() {
+            use srishti_domain::EventKind as K;
+            match &e.kind {
+                K::StructureStarted { entity, .. }
+                | K::StructureCompleted { entity, .. }
+                | K::StructureRuined { entity, .. } => {
+                    self.reshaped.insert(*entity);
+                }
+                K::Harvested { field, .. } => {
+                    self.reshaped.insert(*field);
+                }
+                _ => {}
+            }
             let _ = self.events_tx.send(e.clone());
             self.unsaved_events.push(e);
         }
@@ -627,31 +653,46 @@ impl SimLoop {
         }
     }
 
+    /// The shared frame: every mover, resource levels when due, and what appeared,
+    /// changed shape or went since the last frame. Built from light queries, never from
+    /// full entity records (M6b).
     fn frame(&mut self, with_resources: bool) -> ServerMessage {
-        let entities = self.sim.entities();
-        let mut movers = Vec::new();
-        let mut resources = Vec::new();
-        for e in &entities {
-            if let Some(l) = &e.locomotion {
-                movers.push(MoverDto {
-                    id: e.id,
-                    x: e.position.x,
-                    y: e.position.y,
-                    tx: l.target.map(|t| t.x),
-                    ty: l.target.map(|t| t.y),
-                    a: e.human
-                        .as_ref()
-                        .map(|h| h.activity.kind)
-                        .or_else(|| e.animal.as_ref().map(|a| a.activity.kind)),
-                });
-            } else if let srishti_domain::Body::Resource { quantity, .. } = e.body {
-                resources.push((e.id, (quantity * 10.0).round() / 10.0));
-            }
-        }
+        let movers = self
+            .sim
+            .movers()
+            .iter()
+            .map(crate::view::mover_dto)
+            .collect();
+        let resources = with_resources.then(|| {
+            self.sim
+                .resource_levels()
+                .into_iter()
+                .map(|(id, q)| (id, (q * 10.0).round() / 10.0))
+                .collect()
+        });
+        let now: std::collections::BTreeSet<EntityId> = self.sim.entity_ids().into_iter().collect();
+        let despawned: Vec<EntityId> = self.known.difference(&now).copied().collect();
+        let mut fresh: std::collections::BTreeSet<EntityId> =
+            now.difference(&self.known).copied().collect();
+        fresh.extend(self.reshaped.iter().filter(|id| now.contains(id)));
+        self.reshaped.clear();
+        let spawned = if fresh.is_empty() {
+            Vec::new()
+        } else {
+            self.sim
+                .entities_in(&fresh)
+                .into_iter()
+                .map(crate::view::observer_record)
+                .collect()
+        };
+        self.known = now;
         ServerMessage::Frame {
             tick: self.sim.tick(),
             movers,
-            resources: with_resources.then_some(resources),
+            resources,
+            spawned,
+            despawned,
+            full: true,
         }
     }
 

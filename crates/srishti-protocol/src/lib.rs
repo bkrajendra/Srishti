@@ -8,7 +8,7 @@ use srishti_domain::{
     EntityId, EntityRecord, HistoryEvent, InterventionMode, TerrainGrid, WorldStats,
 };
 
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Durability of world progress as reported to operators and observers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -282,13 +282,22 @@ pub enum ServerMessage {
         terrain: TerrainGrid,
         entities: Vec<EntityRecord>,
     },
-    /// Absolute positions of every mobile entity, plus resource quantities when included.
-    /// Frames are absolute, so observers may skip any of them safely.
+    /// Movers and resource levels since the last frame this observer was sent (M6b): only
+    /// those that changed and are in the observer's view, except in a key frame (`full`),
+    /// which lists every mover in view. Entities that appeared or changed shape since the
+    /// last frame come whole in `spawned` (replace any copy held); `despawned` are gone.
+    /// Frames are delivered in order; an observer that falls behind gets a fresh snapshot.
     Frame {
         tick: u64,
         movers: Vec<MoverDto>,
         #[serde(skip_serializing_if = "Option::is_none")]
         resources: Option<Vec<(EntityId, f32)>>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        spawned: Vec<EntityRecord>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        despawned: Vec<EntityId>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        full: bool,
     },
     Status {
         status: Box<WorldStatus>,
@@ -308,6 +317,14 @@ pub enum ClientMessage {
     Ping,
     /// Ask for a fresh snapshot, for example after a long tab suspension.
     Resync,
+    /// The part of the map the observer is looking at, in tiles (M6b). Movers outside it,
+    /// beyond a margin, are left out of frames. Never sent means the whole map.
+    View {
+        x0: f32,
+        y0: f32,
+        x1: f32,
+        y1: f32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

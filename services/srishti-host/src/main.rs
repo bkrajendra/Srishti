@@ -89,6 +89,8 @@ async fn main() -> anyhow::Result<()> {
             height,
             ticks_per_day,
         } => {
+            // Limits and animals grow with the founders; ten founders give the defaults.
+            let max_humans = (humans * 2).clamp(200, 4000);
             let world = WorldConfig {
                 name,
                 seed,
@@ -96,6 +98,10 @@ async fn main() -> anyhow::Result<()> {
                 width,
                 height,
                 ticks_per_day,
+                max_humans,
+                animals_min: humans.clamp(10, 1000),
+                animals_max: (humans * 2).clamp(20, 1000),
+                max_animals: (humans * 4).clamp(80, 5000 - max_humans),
                 ..Default::default()
             };
             let record = srishti_host::init_world(&cfg, world, world_id).await?;

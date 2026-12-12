@@ -23,7 +23,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 
 ## Status
 
-Milestones **M0a** to **M6a** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
+Milestones **M0a** to **M6a** and the protocol part of **M6b** are done (see [docs/plan.md](docs/plan.md) for details and known gaps):
 
 - **M0a, simulation foundation.** Seeded world generation, a fixed-step `bevy_ecs` simulation with its own clock, SQLite and PostgreSQL persistence behind one contract, and the always-on `srishti-host`.
 - **M0b, browser observer.** A Babylon.js view that attaches to the running world. It only watches and sends commands.
@@ -68,7 +68,9 @@ Milestones **M0a** to **M6a** are done (see [docs/plan.md](docs/plan.md) for det
 
 - **M6a, simulation scale.** 1,000 people run at about 6.5 ms a tick on one core (500 at about 3.7 ms), inside the 10 ms budget for 100x speed; the benchmark table is in [docs/plan.md](docs/plan.md#m6a-simulation-scale-spec-241-decision-2-carries-m3-and-risk-items). A large founding population starts as bands of up to 25 at separate camps, every proximity query goes through one shared grid index, each person keeps ties with at most 150 others, and deliberations are capped per simulated day at 10 x the square root of the population (grief, discoveries, quarrels and new leaders always get through). The admin can change the population limits at runtime.
 
-Next: the M5f big-population check, now that M6a is done, then M6b (protocol and rendering at scale). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+- **M6b (protocol part), observer stream at scale.** Frames are built from light queries, carry births, deaths and building changes themselves instead of forcing a fresh snapshot, and each viewer gets only what changed in the part of the map it is looking at. A 500-person world at 10x costs about 213 KB/s for the whole map and 40 KB/s for a close view. LOD, culling and the real-GPU frame-rate check are still open.
+
+Next: the M5f big-population soaks (results in [docs/plan.md](docs/plan.md)), then the rest of M6b (rendering). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 
@@ -158,6 +160,8 @@ Requires Rust 1.97.1 (pinned in `rust-toolchain.toml`).
 cargo run -p srishti-host -- init --seed 42      # creates ./data/srishti.db and one world
 cargo run -p srishti-host -- run                 # runs until Ctrl+C, then saves
 ```
+
+A bigger world: `init --humans 100 --width 240 --height 240` starts four bands of 25 at separate camps; the population and animal limits grow with the founders (twice the founders, at least 200). Keep about 16 founders per 96 x 96 tiles: packed at 50 per 96 x 96, half of them starved in the first winter in a test run.
 
 In another terminal:
 
@@ -296,7 +300,7 @@ Control endpoints (`POST /v1/world/*`, `POST /v1/agents/*`, `POST /v1/cognition/
 | `GET /v1/world/llm-calls/{id}` | One call with its system prompt, prompt and reply |
 | `GET /v1/agents/{id}/llm-calls` | One person's calls, same paging |
 | `POST /v1/agents/{id}/model` `{"model":"claude-haiku"}` | Assign a model to a living person (`null` for the world default); recorded in history |
-| `GET /v1/world/stream` | WebSocket: snapshot, then frames, status and events. Send `{"type":"resync"}` for a fresh snapshot |
+| `GET /v1/world/stream` | WebSocket: snapshot, then frames, status and events. Frames carry only movers that changed and are in view, plus `spawned` and `despawned` entities; every 40th is a full key frame. Send `{"type":"view","x0":0,"y0":0,"x1":80,"y1":80}` to limit frames to part of the map, `{"type":"resync"}` for a fresh snapshot |
 
 ## Tests
 
@@ -316,6 +320,6 @@ cargo run --release -p srishti-simulation --example perf -- 200 30              
 cargo run --release -p srishti-host --example bench -- 500 7                      # M6a benchmark: tick time, memory, snapshot, deliberation demand
 ```
 
-Web: `pnpm --filter @srishti/web typecheck`, `test` and `build`. End to end (needs a running host serving `apps/web/dist`): `node apps/web/e2e/observer.e2e.cjs http://127.0.0.1:8080`.
+Web: `pnpm --filter @srishti/web typecheck`, `test` and `build`. End to end (needs a running host serving `apps/web/dist`): `node apps/web/e2e/observer.e2e.cjs http://127.0.0.1:8080`. Stream budget (needs a host with no admin token): `node apps/web/e2e/stream-bytes.cjs http://127.0.0.1:8080 10 400000` prints bytes per second for the whole map and a small view and fails above 400 KB/s.
 
 CI runs fmt, clippy (`-D warnings`), the Rust suite against both backends, the 30-year soak, the web checks, and the end-to-end observer test in headless Chromium.

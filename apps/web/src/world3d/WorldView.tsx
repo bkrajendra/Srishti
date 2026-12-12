@@ -30,6 +30,7 @@ export function WorldView() {
     if (!canvas) return;
     const scene = new WorldScene(canvas, (id) => useUi.getState().select(id));
     sceneRef.current = scene;
+    scene.onView = (rect) => controller.setView(rect);
     controller.attach(scene);
     window.__srishti = {
       counts: () => scene.counts(),

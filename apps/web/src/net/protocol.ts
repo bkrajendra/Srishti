@@ -1,7 +1,7 @@
 // Mirror of crates/srishti-protocol and the domain types it embeds (protocol v1).
 // Keep in sync with the Rust definitions; the host is the source of truth.
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export type EntityId = number;
 export type Sex = "female" | "male";
@@ -661,14 +661,28 @@ export type HistoryEvent = { seq: number; tick: number } & EventKind;
 
 export type ServerMessage =
   | { type: "snapshot"; status: WorldStatus; terrain: TerrainGrid; entities: EntityRecord[] }
-  | { type: "frame"; tick: number; movers: MoverDto[]; resources?: [EntityId, number][] }
+  | {
+      type: "frame";
+      tick: number;
+      /** Movers in view that changed since this observer's last frame; all in view when `full`. */
+      movers: MoverDto[];
+      resources?: [EntityId, number][];
+      /** Entities that appeared or changed shape: replace any copy held. */
+      spawned?: EntityRecord[];
+      despawned?: EntityId[];
+      full?: boolean;
+    }
   | { type: "status"; status: WorldStatus }
   | { type: "event"; event: HistoryEvent }
   | { type: "error"; message: string };
 
 export type Envelope = ServerMessage & { v: number; world_id: string; seq: number };
 
-export type ClientMessage = { type: "ping" } | { type: "resync" };
+export type ClientMessage =
+  | { type: "ping" }
+  | { type: "resync" }
+  /** The part of the map in view, in tiles; frames leave out movers well outside it. */
+  | { type: "view"; x0: number; y0: number; x1: number; y1: number };
 
 export interface RuntimeState {
   tick: number;

@@ -604,8 +604,8 @@ async fn observe(s: AppState, mut socket: WebSocket) {
     s.sim.observers.fetch_add(1, Ordering::Relaxed);
     let _guard = ObserverGuard(s.sim.observers.clone());
     let mut seq = 0u64;
-    let mut frames = s.sim.frames.clone();
     let mut statuses = s.sim.status.clone();
+    let mut view = crate::view::ObserverView::new();
     let mut events = s.sim.events.subscribe();
 
     macro_rules! send {
@@ -628,22 +628,37 @@ async fn observe(s: AppState, mut socket: WebSocket) {
     }
 
     loop {
-        // Snapshot first, so every later frame applies to a known state.
+        // Subscribe before the snapshot so no frame between the two is missed; frames
+        // older than the snapshot only repeat what it already holds.
+        let mut frames = s.sim.frames.subscribe();
+        let mut since = 0u64;
         match s.sim.snapshot_message().await {
-            Ok(snapshot) => send!(snapshot),
+            Ok(snapshot) => {
+                if let ServerMessage::Snapshot { status, .. } = &snapshot {
+                    since = status.tick;
+                }
+                send!(snapshot)
+            }
             Err(e) => send!(ServerMessage::Error {
                 message: e.to_string()
             }),
         }
-        frames.mark_unchanged();
+        view.reset();
         statuses.mark_unchanged();
         loop {
             tokio::select! {
-                changed = frames.changed() => {
-                    if changed.is_err() { return; }
-                    let frame = (**frames.borrow_and_update()).clone();
-                    send!(frame);
-                }
+                frame = frames.recv() => match frame {
+                    Ok(frame) => {
+                        if let ServerMessage::Frame { tick, .. } = &*frame
+                            && *tick < since
+                        {
+                            continue;
+                        }
+                        send!(view.filter(&frame));
+                    }
+                    Err(RecvError::Lagged(_)) => break,
+                    Err(RecvError::Closed) => return,
+                },
                 changed = statuses.changed() => {
                     if changed.is_err() { return; }
                     let mut st = (**statuses.borrow_and_update()).clone();
@@ -659,6 +674,7 @@ async fn observe(s: AppState, mut socket: WebSocket) {
                     Some(Ok(Message::Text(t))) => match serde_json::from_str::<ClientMessage>(&t) {
                         Ok(ClientMessage::Resync) => break,
                         Ok(ClientMessage::Ping) => {}
+                        Ok(ClientMessage::View { x0, y0, x1, y1 }) => view.set_view(x0, y0, x1, y1),
                         Err(e) => send!(ServerMessage::Error { message: format!("bad message: {e}") }),
                     },
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return,

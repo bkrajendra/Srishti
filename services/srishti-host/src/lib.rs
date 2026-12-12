@@ -8,6 +8,7 @@ pub mod cognition;
 pub mod config;
 pub mod persist;
 pub mod runtime;
+pub mod view;
 
 use std::net::SocketAddr;
 use std::sync::Arc;

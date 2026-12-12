@@ -353,7 +353,17 @@ pub fn decide(
 
         // Water. With none in sight, search for it.
         if n.thirst > 0.3 {
-            match index.nearest_water(&nav.0, pos) {
+            // A person knows the way back to the water they have lived by: past the usual
+            // sight range, real thirst sends them to the nearest water they can reach (M6a,
+            // found when big worlds let people settle far from it).
+            let water = index.nearest_water(&nav.0, pos).or_else(|| {
+                (n.thirst > crate::rules::FAR_WATER_THIRST).then(|| {
+                    index.nearest_reachable(&nav.0, pos, crate::rules::FAR_WATER_RANGE, |r| {
+                        r.kind == ResourceKind::Water
+                    })
+                })?
+            });
+            match water {
                 Some(w) => {
                     let plan = Plan::new(K::Drink, format!("thirsty ({:.0}%)", n.thirst * 100.0))
                         .at(w.id, w.pos);
