@@ -61,5 +61,5 @@ export function WorldView() {
   useEffect(() => sceneRef.current?.setSelectedHealth(health), [health, selected]);
   useEffect(() => sceneRef.current?.setFollow(follow), [follow]);
 
-  return <canvas ref={canvasRef} className="block h-full w-full" aria-label="Live 3D view of the world" />;
+  return <canvas ref={canvasRef} data-world className="block h-full w-full" aria-label="Live 3D view of the world" />;
 }

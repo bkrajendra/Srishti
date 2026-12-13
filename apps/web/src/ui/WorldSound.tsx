@@ -9,16 +9,16 @@ export function WorldSound() {
   const alerts = useSyncExternalStore(alertSounds.subscribe, alertSounds.getSnapshot);
   useEffect(() => music.init(), []);
 
-  const btn = "rounded px-2.5 py-1 text-sm bg-stone-800 hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300";
+  const btn = "rounded px-2.5 py-1 text-sm glass-chip focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300";
   const on = settings.playing;
   const pct = Math.round(settings.volume * 100);
 
   return (
     <section className="space-y-1.5" aria-label="World sound" data-testid="world-sound">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-400">World sound</h2>
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-300">World sound</h2>
       <div className="flex items-center gap-1.5">
         <button
-          className={`${btn} ${on ? "bg-amber-600 text-stone-950 hover:bg-amber-500" : ""}`}
+          className={`${btn} ${on ? "accent" : ""}`}
           onClick={() => (on ? music.stop() : void music.play())}
           aria-pressed={on}
           data-testid="music-toggle"
@@ -41,18 +41,18 @@ export function WorldSound() {
           step={1}
           value={pct}
           onChange={(e) => music.setVolume(Number(e.target.value) / 100)}
-          className="min-w-0 flex-1 accent-amber-500"
+          className="min-w-0 flex-1 accent-[var(--accent)]"
           aria-label="Music volume"
           aria-valuetext={`${pct}%`}
           data-testid="music-volume"
         />
-        <span className="w-9 text-right text-xs tabular-nums text-stone-400">{settings.muted ? "muted" : `${pct}%`}</span>
+        <span className="w-9 text-right text-xs tabular-nums text-stone-300">{settings.muted ? "muted" : `${pct}%`}</span>
       </div>
       <div className="flex items-center gap-3 text-xs text-stone-300">
         <label className="flex items-center gap-1.5">
           <input
             type="checkbox"
-            className="accent-amber-500"
+            className="accent-[var(--accent)]"
             checked={alerts.sounds}
             onChange={(e) => alertSounds.update({ sounds: e.target.checked })}
             data-testid="alert-sounds"
@@ -62,7 +62,7 @@ export function WorldSound() {
         <label className="flex items-center gap-1.5">
           Notices
           <select
-            className="rounded bg-stone-800 px-1 py-0.5 text-xs"
+            className="rounded glass-chip px-1 py-0.5 text-xs"
             value={alerts.maxToasts}
             onChange={(e) => alertSounds.update({ maxToasts: Number(e.target.value) })}
             aria-label="Notices shown at once"

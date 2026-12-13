@@ -574,6 +574,35 @@ export class WorldScene {
     }
   }
 
+  /** Where the camera looks, in tiles, how far out it is and its heading, for the minimap. */
+  view(): { x: number; y: number; radius: number; alpha: number } {
+    const t = this.camera.target;
+    return { x: t.x, y: t.z, radius: this.camera.radius, alpha: this.camera.alpha };
+  }
+
+  /** Moves the camera to look at a tile, keeping its distance and angle. */
+  lookAt(x: number, y: number): void {
+    this.follow = false;
+    this.camera.target = new Vector3(x, this.heights?.at(x, y) ?? 0, y);
+  }
+
+  /** Zooms in (factor < 1) or out (factor > 1) within the camera's limits. */
+  zoomBy(factor: number): void {
+    const c = this.camera;
+    c.radius = Math.min(c.upperRadiusLimit ?? 220, Math.max(c.lowerRadiusLimit ?? 6, c.radius * factor));
+  }
+
+  /** Back to the whole-world view the first snapshot set up. */
+  resetView(): void {
+    const h = this.heights;
+    if (!h) return;
+    this.follow = false;
+    this.camera.target = new Vector3(h.w / 2, 0, h.h / 2);
+    this.camera.radius = Math.max(h.w, h.h) * 0.75;
+    this.camera.alpha = -Math.PI / 2;
+    this.camera.beta = 0.9;
+  }
+
   /** Test and diagnostics hook: number of instances drawn per kind. */
   counts(): Record<string, number> {
     return Object.fromEntries([...this.groups].map(([k, g]) => [k, g.ids.length]));

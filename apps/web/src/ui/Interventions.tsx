@@ -19,22 +19,22 @@ export function Interventions() {
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 401 ? "Admin token required (set it under the clock controls)." : e instanceof Error ? e.message : String(e));
+      setError(e instanceof ApiError && e.status === 401 ? "Admin token required: enter it in Settings." : e instanceof Error ? e.message : String(e));
     }
   };
-  const btn = "rounded px-2.5 py-1 text-sm bg-stone-800 hover:bg-stone-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300";
+  const btn = "rounded px-2.5 py-1 text-sm glass-chip focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300";
 
   if (status.intervention_mode === "observer") {
     return (
       <section aria-label="Interventions" className="space-y-1.5 text-sm">
-        <p className="text-stone-400">
+        <p className="text-stone-300">
           Observer mode: this world is a pure experiment{status.influenced ? " (previously influenced)" : ""}.
         </p>
         {confirming ? (
           <div className="space-y-1.5">
             <p className="text-amber-200">Enable nature interventions? This cannot be undone and is recorded in history.</p>
             <div className="flex gap-1.5">
-              <button className={`${btn} bg-amber-600 text-stone-950 hover:bg-amber-500`} onClick={() => run(async () => { await acts.raiseMode("nature"); setConfirming(false); })}>
+              <button className={`${btn} accent`} onClick={() => run(async () => { await acts.raiseMode("nature"); setConfirming(false); })}>
                 Enable
               </button>
               <button className={btn} onClick={() => setConfirming(false)}>
@@ -95,7 +95,7 @@ export function Interventions() {
       </div>
       {deity ? (
         <div className="space-y-1">
-          <p className="text-xs text-stone-400">
+          <p className="text-xs text-stone-300">
             Messages, not miracles: the selected person may believe a dream or vision, or dismiss it. Omens need a drought or bounty under way.
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -120,7 +120,7 @@ export function Interventions() {
         <div className="space-y-1.5 text-sm">
           <p className="text-amber-200">Allow dreams, visions and omens? This cannot be undone and is recorded in history.</p>
           <div className="flex gap-1.5">
-            <button className={`${btn} bg-amber-600 text-stone-950 hover:bg-amber-500`} onClick={() => run(async () => { await acts.raiseMode("deity"); setConfirming(false); })}>
+            <button className={`${btn} accent`} onClick={() => run(async () => { await acts.raiseMode("deity"); setConfirming(false); })}>
               Enable
             </button>
             <button className={btn} onClick={() => setConfirming(false)}>

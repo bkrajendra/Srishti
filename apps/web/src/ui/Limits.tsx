@@ -40,7 +40,7 @@ export function Limits() {
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 401
-          ? "Admin token required (set it under the clock controls)."
+          ? "Admin token required: enter it in Settings."
           : err instanceof Error
             ? err.message
             : String(err),
@@ -58,35 +58,35 @@ export function Limits() {
       </p>
       {living >= s.max_humans && <p className="text-amber-300">At the limit: no new births until someone dies or it is raised.</p>}
       {c?.enabled && (c.daily_ceiling ?? 0) > 0 && (
-        <p className="text-stone-400">
+        <p className="text-stone-300">
           Deliberations today {c.thoughts_today ?? 0} of {c.daily_ceiling}
           {(c.held_back ?? 0) > 0 && <span> · {c.held_back} routine held back</span>}
         </p>
       )}
       <form className="flex items-center gap-1" onSubmit={submit}>
-        <label className="text-stone-400" htmlFor="max-humans">
+        <label className="text-stone-300" htmlFor="max-humans">
           People
         </label>
         <input
           id="max-humans"
-          className="w-14 rounded bg-stone-800 px-1 py-0.5 text-stone-200"
+          className="w-14 rounded glass-chip px-1 py-0.5 text-stone-200"
           inputMode="numeric"
           placeholder={String(s.max_humans)}
           value={humans}
           onChange={(e) => setHumans(e.target.value)}
         />
-        <label className="text-stone-400" htmlFor="max-animals">
+        <label className="text-stone-300" htmlFor="max-animals">
           Animals
         </label>
         <input
           id="max-animals"
-          className="w-14 rounded bg-stone-800 px-1 py-0.5 text-stone-200"
+          className="w-14 rounded glass-chip px-1 py-0.5 text-stone-200"
           inputMode="numeric"
           placeholder={String(s.max_animals)}
           value={animals}
           onChange={(e) => setAnimals(e.target.value)}
         />
-        <button className="rounded bg-stone-800 px-2 py-0.5 hover:bg-stone-700" disabled={busy} type="submit">
+        <button className="rounded glass-chip px-2 py-0.5 hover:bg-stone-700" disabled={busy} type="submit">
           Set
         </button>
       </form>

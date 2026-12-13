@@ -56,7 +56,7 @@ function Toast({ a }: { a: ShownAlert }) {
   const clickable = a.subject !== undefined;
   return (
     <li
-      className={`srishti-toast pointer-events-auto flex max-w-sm items-start gap-2 rounded-md border-l-4 ${ACCENT[a.kind]} bg-stone-900/90 px-3 py-2 text-sm text-stone-100 shadow-lg ring-1 ring-black/40 backdrop-blur-sm ${clickable ? "cursor-pointer hover:bg-stone-800/95" : ""}`}
+      className={`glass srishti-toast pointer-events-auto flex max-w-sm items-start gap-2 rounded-2xl border-l-4 ${ACCENT[a.kind]} px-3.5 py-2.5 text-sm ${clickable ? "cursor-pointer hover:brightness-125" : ""}`}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       onClick={() => pick(a)}
@@ -69,7 +69,7 @@ function Toast({ a }: { a: ShownAlert }) {
       </span>
       <span className="min-w-0 flex-1 leading-5">{a.text}</span>
       <button
-        className="-mr-1 rounded px-1 text-stone-500 hover:text-stone-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+        className="-mr-1 rounded px-1 text-stone-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
         onClick={(ev) => {
           ev.stopPropagation();
           dismiss(a.id);
@@ -89,7 +89,7 @@ function Banner({ a }: { a: ShownAlert }) {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-[18%] flex justify-center px-4" role="status" aria-live="polite">
       <button
-        className="srishti-banner pointer-events-auto max-w-xl rounded-xl border border-amber-400/60 bg-gradient-to-b from-stone-900/95 to-stone-950/95 px-8 py-4 text-center shadow-2xl shadow-amber-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+        className="glass srishti-banner pointer-events-auto max-w-xl rounded-3xl !border-amber-300/60 px-8 py-4 text-center shadow-2xl shadow-amber-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         onClick={() => {
@@ -119,7 +119,7 @@ export function Notices() {
   return (
     <>
       {banner && <Banner key={banner.id} a={banner} />}
-      <ol className="pointer-events-none absolute bottom-3 left-3 flex flex-col gap-1.5" aria-live="polite" aria-label="Live notices" data-testid="toasts">
+      <ol className="pointer-events-none absolute bottom-28 left-4 flex flex-col gap-1.5" aria-live="polite" aria-label="Live notices" data-testid="toasts">
         {shown.map((a) => (
           <Toast key={a.id} a={a} />
         ))}

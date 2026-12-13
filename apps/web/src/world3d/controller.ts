@@ -24,6 +24,8 @@ export class WorldController {
   private readonly names = new Map<EntityId, string>();
   /** Where buildings and resources stand, from the latest snapshot. */
   private readonly places = new Map<EntityId, { x: number; y: number }>();
+  /** Kind of each building or building site, for the settlement card. */
+  private readonly kinds = new Map<EntityId, string>();
   /** Living people by id, for the roster. */
   private readonly humans = new Map<EntityId, string>();
   private resyncAt = 0;
@@ -71,6 +73,7 @@ export class WorldController {
 
   private learn(e: EntityRecord): void {
     if (!e.locomotion) this.places.set(e.id, e.position);
+    if (e.body.type === "structure") this.kinds.set(e.id, e.body.kind);
     if (e.body.type === "human") {
       this.humans.set(e.id, e.body.name);
       this.names.set(e.id, e.body.name);
@@ -82,6 +85,28 @@ export class WorldController {
     const list = [...this.humans].map(([id, name]) => ({ id, name }));
     list.sort((a, b) => a.id - b.id);
     useUi.getState().setHumans(list);
+  }
+
+  /** Buildings and sites within `radius` tiles of a point, nearest first. */
+  structuresNear(x: number, y: number, radius: number): { id: EntityId; kind: string }[] {
+    const out: { id: EntityId; kind: string; d: number }[] = [];
+    for (const [id, kind] of this.kinds) {
+      const p = this.places.get(id);
+      if (!p) continue;
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d <= radius) out.push({ id, kind, d });
+    }
+    return out.sort((a, b) => a.d - b.d).map(({ id, kind }) => ({ id, kind }));
+  }
+
+  /** The terrain of the last snapshot, for the minimap. */
+  terrain(): Extract<ServerMessage, { type: "snapshot" }>["terrain"] | null {
+    return this.lastSnapshot?.terrain ?? null;
+  }
+
+  /** The scene, for camera tools and the minimap; null before it mounts. */
+  view(): WorldScene | null {
+    return this.scene;
   }
 
   positionOf(id: EntityId): { x: number; y: number } | undefined {
@@ -110,6 +135,7 @@ export class WorldController {
         this.lastSnapshot = m;
         // Names are kept across snapshots so history can still name the dead.
         this.places.clear();
+        this.kinds.clear();
         this.humans.clear();
         for (const e of m.entities) this.learn(e);
         this.publishHumans();
@@ -124,6 +150,7 @@ export class WorldController {
           for (const e of m.spawned ?? []) this.learn(e);
           for (const id of m.despawned ?? []) {
             this.places.delete(id);
+            this.kinds.delete(id);
             this.humans.delete(id);
           }
           this.publishHumans();

@@ -45,6 +45,13 @@ const firstTrack = await fetch(`${base}/audio/music/${mp3.tracks[0].file}`, { he
 if (firstTrack.status !== 206) fail(`music track range request returned ${firstTrack.status}`);
 await page.getByTestId("connection").click();
 await page.waitForFunction(() => window.__srishtiMusic.state().status === "playing" && window.__srishtiMusic.state().time > 0, null, { timeout: 10000 });
+// Panels live in the left rail; each opens one flyout (the shell, ui/shell).
+const rail = (name) => page.getByRole("navigation", { name: "Panels" }).getByRole("button", { name, exact: true });
+const openPanel = async (name) => {
+  if ((await rail(name).getAttribute("aria-expanded")) !== "true") await rail(name).click();
+};
+const tab = (name) => page.getByRole("tab", { name, exact: true }).click();
+await openPanel("Settings");
 await page.getByTestId("music-volume").fill("45");
 const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("srishti.sound.v1")));
 if (saved.volume !== 0.45 || !saved.playing) fail(`sound settings not saved: ${JSON.stringify(saved)}`);
@@ -55,6 +62,7 @@ await page.waitForFunction(() => window.__srishtiMusic.state().status === "playi
 console.log("music:", JSON.stringify(await page.evaluate(() => window.__srishtiMusic.state())));
 
 // Select a person from the roster; the inspector loads their record from the host.
+await openPanel("People");
 const firstPerson = page.getByRole("region", { name: "Population" }).getByRole("button").first();
 const name = (await firstPerson.textContent()).trim();
 await firstPerson.click();
@@ -62,25 +70,33 @@ await page.getByTestId("inspector-title").filter({ hasText: name }).waitFor();
 console.log("inspector shows", name);
 // M1: the inspector shows inner state and the roster shows the population breakdown.
 await page.getByTestId("needs").getByRole("meter", { name: "Thirst" }).waitFor();
+await tab("Life");
 await page.getByTestId("family").filter({ hasText: "Generation" }).waitFor();
 const pop = await page.getByTestId("population").textContent();
 if (!/adult/.test(pop)) fail(`population line lacks stages: ${pop}`);
 console.log("population:", pop.trim());
 
 // M2: skills and knowledge in the inspector, and the world's know-how in the roster.
+await tab("Skills");
 await page.getByTestId("knowledge").getByRole("meter", { name: "Toolmaking" }).waitFor();
+await openPanel("World overview");
 const know = await page.getByTestId("world-knowledge").textContent();
-if (!/Know-how:/.test(know) || !/Buildings:/.test(know)) fail(`world knowledge line missing: ${know}`);
+if (!/Know-how/.test(know) || !/Buildings/.test(know)) fail(`world knowledge line missing: ${know}`);
 console.log("knowledge:", know.trim());
 
 // M3a: standing and memories in the inspector, and the world chronicle.
+await tab("Life");
 await page.getByTestId("social").getByRole("meter", { name: "Reputation" }).waitFor();
+await openPanel("History");
+await tab("Chronicle");
 await page.getByTestId("chronicle").filter({ hasText: "World created" }).waitFor({ timeout: 15000 });
 console.log("chronicle shows the world's creation");
 
 // Model call audit: the world log and the selected person's calls are shown (possibly empty
 // this early at 1x).
+await openPanel("Minds and spend");
 await page.getByTestId("world-llm-calls").waitFor({ timeout: 15000 });
+await tab("Mind");
 await page.getByTestId("llm-calls").waitFor({ timeout: 15000 });
 console.log("LLM call audit sections shown");
 // M3b: the inspector shows the person's mind and who thinks for them; status shows minds.
@@ -88,8 +104,13 @@ await page.getByTestId("mind").waitFor();
 await page.getByTestId("model-select").locator("option[value=scripted]").waitFor({ state: "attached" });
 await page.getByTestId("cognition").filter({ hasText: "Minds:" }).waitFor({ timeout: 15000 });
 console.log("mind and model selector shown");
-// M4a: the roster lists settlements (none yet in a new world).
-await page.getByTestId("settlements").filter({ hasText: "Settlements:" }).waitFor();
+// M4a: the settlements flyout lists settlements (none yet in a new world).
+await openPanel("Settlements");
+await page.getByTestId("settlements").waitFor();
+// Escape closes the flyout first, then the inspector.
+await page.keyboard.press("Escape");
+await page.locator("#flyout").waitFor({ state: "detached" });
+await openPanel("People");
 await page.waitForTimeout(1500);
 if (shot) await page.screenshot({ path: shot });
 
@@ -121,9 +142,13 @@ await api("POST", "/v1/world/speed", { multiplier: 10 });
 
 // Select by clicking a figure on the map (picking once missed everything away from the origin).
 await api("POST", "/v1/world/pause");
+// Clear the flyout and the inspector so they cannot cover the figure being clicked.
+await page.keyboard.press("Escape");
+await page.keyboard.press("Escape");
+await page.getByTestId("inspector-title").waitFor({ state: "detached" });
 {
   const people = (await api("GET", "/v1/world/entities")).filter((e) => e.body.type === "human");
-  const box = await page.locator("canvas").boundingBox();
+  const box = await page.locator("canvas[data-world]").boundingBox();
   let picked = null;
   for (const person of people.slice(0, 4)) {
     await page.evaluate((id) => window.__srishti.focus(id), person.id);

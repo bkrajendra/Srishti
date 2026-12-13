@@ -25,11 +25,18 @@ export interface Notice {
   tick: number;
 }
 
+/** Flyouts opened from the left rail; one at a time. */
+export type PanelId = "overview" | "people" | "settlements" | "nature" | "history" | "minds" | "settings";
+
 /** UI state only. Authoritative world state lives on the host; the 3D scene keeps its own copy of transforms. */
 interface UiState {
   connection: ConnectionState;
   status: WorldStatus | null;
   selected: EntityId | null;
+  /** A settlement shown in the inspector card, by settlement id; exclusive with `selected`. */
+  settlement: number | null;
+  /** The rail flyout on screen, if any. */
+  panel: PanelId | null;
   follow: boolean;
   /** Human roster for quick selection: id and name, from the last snapshot. */
   humans: { id: EntityId; name: string }[];
@@ -40,6 +47,10 @@ interface UiState {
   setConnection: (c: ConnectionState) => void;
   setStatus: (s: WorldStatus) => void;
   select: (id: EntityId | null) => void;
+  selectSettlement: (id: number | null) => void;
+  /** Opens a flyout, or closes it when it is already open. */
+  togglePanel: (p: PanelId) => void;
+  setPanel: (p: PanelId | null) => void;
   setFollow: (f: boolean) => void;
   setHumans: (h: { id: EntityId; name: string }[]) => void;
   pushEvent: (e: HistoryEvent, text: string) => void;
@@ -57,6 +68,8 @@ export const useUi = create<UiState>((set) => ({
   connection: { kind: "connecting", attempt: 0 },
   status: null,
   selected: null,
+  settlement: null,
+  panel: null,
   follow: false,
   humans: [],
   notices: [],
@@ -64,7 +77,10 @@ export const useUi = create<UiState>((set) => ({
   banners: [],
   setConnection: (connection) => set({ connection }),
   setStatus: (status) => set({ status }),
-  select: (selected) => set({ selected }),
+  select: (selected) => set(selected === null ? { selected } : { selected, settlement: null }),
+  selectSettlement: (settlement) => set(settlement === null ? { settlement } : { settlement, selected: null, follow: false }),
+  togglePanel: (p) => set((s) => ({ panel: s.panel === p ? null : p })),
+  setPanel: (panel) => set({ panel }),
   setFollow: (follow) => set({ follow }),
   setHumans: (humans) => set({ humans }),
   pushEvent: (e, text) =>

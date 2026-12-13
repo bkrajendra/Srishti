@@ -24,7 +24,7 @@ export function Spend() {
       await setSpendCap(value);
       setDraft("");
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 401 ? "Admin token required (set it under the clock controls)." : e instanceof Error ? e.message : String(e));
+      setError(e instanceof ApiError && e.status === 401 ? "Admin token required: enter it in Settings." : e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -45,10 +45,10 @@ export function Spend() {
       <h3 className="text-sm font-semibold text-stone-300">Model spend</h3>
       <p className="text-stone-300">
         {rupees(spent)} {cap > 0 ? `of ${rupees(cap)}` : "(no cap)"} in {c.month || "this month"} (UTC)
-        <span className="text-stone-500"> · cap from {c.cap_source === "admin" ? "admin" : "config"}</span>
+        <span className="text-stone-300"> · cap from {c.cap_source === "admin" ? "admin" : "config"}</span>
       </p>
       {cap > 0 && spent >= cap && <p className="text-rose-300">Cap reached: priced models are skipped; free models still run.</p>}
-      {(c.fallback ?? []).length > 0 && <p className="text-stone-400">Fallback order: {(c.fallback ?? []).join(" → ")}</p>}
+      {(c.fallback ?? []).length > 0 && <p className="text-stone-300">Fallback order: {(c.fallback ?? []).join(" → ")}</p>}
       {resting.length > 0 && (
         <ul className="text-amber-300" data-testid="resting-models">
           {resting.map((m) => (
@@ -59,22 +59,22 @@ export function Spend() {
         </ul>
       )}
       <form className="flex items-center gap-1" onSubmit={submit}>
-        <label className="text-stone-400" htmlFor="spend-cap">
+        <label className="text-stone-300" htmlFor="spend-cap">
           Cap ₹
         </label>
         <input
           id="spend-cap"
-          className="w-20 rounded bg-stone-800 px-1 py-0.5 text-stone-200"
+          className="w-20 rounded glass-chip px-1 py-0.5 text-stone-200"
           inputMode="decimal"
           placeholder={cap > 0 ? String(cap) : "none"}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
         />
-        <button className="rounded bg-stone-800 px-2 py-0.5 hover:bg-stone-700" disabled={busy} type="submit">
+        <button className="rounded glass-chip px-2 py-0.5 hover:bg-stone-700" disabled={busy} type="submit">
           Set
         </button>
         {c.cap_source === "admin" && (
-          <button className="rounded bg-stone-800 px-2 py-0.5 hover:bg-stone-700" disabled={busy} type="button" onClick={() => void apply(null)}>
+          <button className="rounded glass-chip px-2 py-0.5 hover:bg-stone-700" disabled={busy} type="button" onClick={() => void apply(null)}>
             Use config
           </button>
         )}

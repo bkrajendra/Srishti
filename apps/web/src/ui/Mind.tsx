@@ -30,7 +30,7 @@ export function Mind({
       await assignModel(id, value === "" ? null : value);
       await qc.invalidateQueries({ queryKey: ["entity", id] });
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 401 ? "Admin token required (set it under the clock controls)." : e instanceof Error ? e.message : String(e));
+      setError(e instanceof ApiError && e.status === 401 ? "Admin token required: enter it in Settings." : e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -38,7 +38,7 @@ export function Mind({
 
   return (
     <div className="space-y-1" data-testid="mind">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">Mind</h3>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-300">Mind</h3>
       {t ? (
         <p className="text-xs text-stone-300" data-testid="thought">
           Day {day(t.tick)}, {TRIGGER_NAMES[t.trigger]}:{" "}
@@ -48,18 +48,18 @@ export function Mind({
               {t.target !== undefined && <> ({who(t.target)})</>}. <span className="italic text-amber-100">“{t.text}”</span>
             </>
           ) : (
-            <span className="text-stone-400">thought it over, but {t.text}</span>
+            <span className="text-stone-300">thought it over, but {t.text}</span>
           )}{" "}
-          <span className="text-stone-500">({t.model})</span>
+          <span className="text-stone-300">({t.model})</span>
         </p>
       ) : (
-        <p className="text-xs text-stone-500">Has not stopped to think yet; lives by habit.</p>
+        <p className="text-xs text-stone-300">Has not stopped to think yet; lives by habit.</p>
       )}
       {registry && (
-        <label className="flex items-center gap-2 text-xs text-stone-400">
+        <label className="flex items-center gap-2 text-xs text-stone-300">
           Thinks with
           <select
-            className="rounded bg-stone-800 px-1 py-0.5 text-stone-200"
+            className="rounded glass-chip px-1 py-0.5 text-stone-200"
             data-testid="model-select"
             value={social.model ?? ""}
             disabled={busy}

@@ -15,7 +15,7 @@ export function Chronicle() {
       <ul className="max-h-48 space-y-0.5 overflow-y-auto text-xs">
         {[...data].reverse().map((e) => (
           <li key={e.seq} className="text-stone-300">
-            <span className="text-stone-500">day {Math.floor(e.tick / ticksPerDay)}</span> {narrate(e, (id) => controller.describe(id))}
+            <span className="text-stone-300">day {Math.floor(e.tick / ticksPerDay)}</span> {narrate(e, (id) => controller.describe(id))}
           </li>
         ))}
       </ul>
