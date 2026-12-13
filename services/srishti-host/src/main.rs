@@ -58,13 +58,18 @@ async fn main() -> anyhow::Result<()> {
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "info,sqlx=warn".into()),
         )
+        // Logs go to stderr so `init` and `worlds` output on stdout stays scriptable.
+        .with_writer(std::io::stderr)
         .init();
     let cli = Cli::parse();
     let config_path = cli.config.clone().or_else(|| {
         let local = PathBuf::from("srishti.toml");
         local.is_file().then_some(local)
     });
-    let cfg = HostConfig::load(config_path.as_deref())?;
+    let mut cfg = HostConfig::load(config_path.as_deref())?;
+    if cfg.server.web_dir.is_none() {
+        cfg.server.web_dir = bundled_web_dir();
+    }
     match &config_path {
         Some(p) => tracing::info!(
             file = %std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()).display(),
@@ -143,6 +148,15 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Release archives ship the built observer in `web/` next to the executable; serve it when
+/// neither the config nor `SRISHTI_WEB_DIR` names another directory.
+fn bundled_web_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let exe = std::fs::canonicalize(&exe).unwrap_or(exe);
+    let dir = exe.parent()?.join("web");
+    dir.join("index.html").is_file().then_some(dir)
 }
 
 async fn shutdown_signal() {

@@ -1,0 +1,225 @@
+name: release
+
+# Every push to main publishes host binaries for the workspace version in Cargo.toml.
+# A new version creates tag v<version> and its GitHub Release; the same version again
+# re-uploads (overwrites) the assets of that existing release.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "site/**"
+      - "docs/**"
+      - "**/*.md"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_RELEASE_STRIP: symbols
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      # The repository uses SHA-256 object format, which actions/checkout cannot fetch.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - id: v
+        name: Read workspace version
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version *= *"\([^"]*\)".*/\1/p}' Cargo.toml)
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
+            echo "::error::could not read [workspace.package] version from Cargo.toml (got '$version')"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @srishti/web build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          if-no-files-found: error
+
+  build:
+    needs: [version, web]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            # Oldest supported runner, for the widest glibc compatibility (2.35+).
+            os: ubuntu-22.04
+            archive: tar.gz
+          - name: windows-x86_64
+            os: windows-2022
+            archive: zip
+          - name: macos-universal
+            os: macos-14
+            archive: tar.gz
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git config --global core.autocrlf false
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Add macOS targets
+        if: matrix.name == 'macos-universal'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.name }}
+
+      - name: Build (Linux, Windows)
+        if: matrix.name != 'macos-universal'
+        run: |
+          cargo build --release --locked -p srishti-host
+          mkdir -p out
+          cp target/release/srishti-host* out/ 2>/dev/null || true
+          rm -f out/*.d out/*.pdb
+      - name: Build universal binary (macOS)
+        if: matrix.name == 'macos-universal'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          cargo build --release --locked -p srishti-host --target aarch64-apple-darwin
+          cargo build --release --locked -p srishti-host --target x86_64-apple-darwin
+          mkdir -p out
+          lipo -create -output out/srishti-host \
+            target/aarch64-apple-darwin/release/srishti-host \
+            target/x86_64-apple-darwin/release/srishti-host
+          lipo -info out/srishti-host
+          # Ad-hoc signature so Apple silicon runs the merged binary.
+          codesign --force --sign - out/srishti-host
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web-dist
+
+      - name: Package
+        id: pkg
+        run: |
+          set -euo pipefail
+          dir="srishti-v${{ needs.version.outputs.version }}-${{ matrix.name }}"
+          mkdir -p "$dir"
+          cp out/srishti-host* "$dir/"
+          cp -R web-dist "$dir/web"
+          cp srishti.example.toml "$dir/"
+          if [ "${{ matrix.name }}" = "windows-x86_64" ]; then
+            cp packaging/start.cmd "$dir/"
+          else
+            cp packaging/start.sh "$dir/"
+            chmod +x "$dir/start.sh" "$dir/srishti-host"
+          fi
+          cp packaging/README.txt "$dir/"
+          "$dir"/srishti-host* --version
+          asset="srishti-${{ matrix.name }}.${{ matrix.archive }}"
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            7z a -tzip -bso0 "$asset" "$dir"
+          else
+            tar -czf "$asset" "$dir"
+          fi
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+          ls -l "$asset"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.name }}
+          path: ${{ steps.pkg.outputs.asset }}
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+      - name: Checksums
+        working-directory: assets
+        run: |
+          sha256sum srishti-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create or update release
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag exists; replacing its assets"
+            gh release upload "$tag" assets/* --clobber
+            echo "Updated existing release $tag" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat > notes.md <<EOF
+          Srishti ${tag}: a persistent world that starts with a few founders and grows its own
+          settlements, leaders, beliefs, trade, quarrels and words.
+
+          | Platform | Download |
+          | --- | --- |
+          | Linux x86_64 (glibc 2.35+) | \`srishti-linux-x86_64.tar.gz\` |
+          | Windows x86_64 | \`srishti-windows-x86_64.zip\` |
+          | macOS 11+ (Apple silicon and Intel) | \`srishti-macos-universal.tar.gz\` |
+
+          Unpack, then run \`start.sh\` (Linux, macOS) or \`start.cmd\` (Windows) and open
+          http://127.0.0.1:8080/. Full instructions: https://github.com/${GH_REPO}#install-a-release
+
+          Built from ${GITHUB_SHA}.
+          EOF
+            gh release create "$tag" assets/* --target "$GITHUB_SHA" --title "Srishti ${tag}" \
+              --notes-file notes.md --latest
+            echo "Created release $tag" >> "$GITHUB_STEP_SUMMARY"
+          fi

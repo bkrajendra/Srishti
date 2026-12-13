@@ -1,0 +1,2 @@
+packaging/start.cmd text eol=crlf
+packaging/start.sh text eol=lf

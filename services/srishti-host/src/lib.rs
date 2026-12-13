@@ -241,7 +241,11 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
             tracing::error!(error = %e, "http server failed");
         }
     });
-    tracing::info!(%addr, "observer API listening");
+    if web_dir.is_some() {
+        tracing::info!(%addr, "observer API listening; open http://{addr}/ in a browser");
+    } else {
+        tracing::info!(%addr, "observer API listening");
+    }
 
     Ok(RunningHost {
         addr,

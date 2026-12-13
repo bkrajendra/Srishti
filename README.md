@@ -4,6 +4,8 @@
 
 <p>
   <a href="https://github.com/bkrajendra/Srishti/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/bkrajendra/Srishti/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/bkrajendra/Srishti/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/bkrajendra/Srishti?label=release&color=f7cf4a"></a>
+  <a href="https://bkrajendra.github.io/Srishti/"><img alt="Website" src="https://img.shields.io/badge/website-srishti-f7cf4a"></a>
   <a href="rust-toolchain.toml"><img alt="Rust toolchain" src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbkrajendra%2FSrishti%2Fmain%2Frust-toolchain.toml&query=%24.toolchain.channel&label=rust&logo=rust&color=orange"></a>
   <a href="apps/web/package.json"><img alt="React" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbkrajendra%2FSrishti%2Fmain%2Fapps%2Fweb%2Fpackage.json&query=%24.dependencies.react&label=react&logo=react&color=61dafb"></a>
   <a href="apps/web/package.json"><img alt="Babylon.js" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fbkrajendra%2FSrishti%2Fmain%2Fapps%2Fweb%2Fpackage.json&query=%24.dependencies%5B%27%40babylonjs%2Fcore%27%5D&label=babylon.js&color=bb464b"></a>
@@ -20,6 +22,72 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 - Implementation plan and milestone status: [docs/plan.md](docs/plan.md)
 - Simulation model, clock and durability semantics: [docs/simulation-model.md](docs/simulation-model.md)
 - Music, ambience and sound effects brief and the audio roadmap: [docs/audio-plan.md](docs/audio-plan.md)
+- Landing page and downloads: [bkrajendra.github.io/Srishti](https://bkrajendra.github.io/Srishti/) (source in [site/](site/))
+
+## Install a release
+
+Prebuilt downloads need nothing else installed: no Rust, Node or database. Each archive holds the `srishti-host` program, the browser observer in `web/` (served automatically), a launcher, `srishti.example.toml` and a short `README.txt`.
+
+| Platform | Download | Notes |
+|---|---|---|
+| Windows 10/11, x86_64 | [srishti-windows-x86_64.zip](https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-windows-x86_64.zip) | |
+| macOS 11+, Apple silicon and Intel (universal) | [srishti-macos-universal.tar.gz](https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-macos-universal.tar.gz) | not notarised, see below |
+| Linux x86_64 | [srishti-linux-x86_64.tar.gz](https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-linux-x86_64.tar.gz) | glibc 2.35+ (Ubuntu 22.04, Debian 12 or newer) |
+
+Checksums are in `SHA256SUMS.txt` on the [release page](https://github.com/bkrajendra/Srishti/releases/latest).
+
+**Windows.** Unzip, open the `srishti-v<version>-windows-x86_64` folder and double-click `start.cmd`. If SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway** (the binary is not code-signed yet). From PowerShell:
+
+```powershell
+Expand-Archive srishti-windows-x86_64.zip -DestinationPath .
+cd srishti-v*-windows-x86_64
+.\start.cmd
+```
+
+**macOS.** The build is ad-hoc signed but not notarised, so Gatekeeper blocks it with "cannot be opened because the developer cannot be verified". Clear the quarantine flag once, in Terminal:
+
+```sh
+tar xzf ~/Downloads/srishti-macos-universal.tar.gz
+cd srishti-v*-macos-universal
+xattr -dr com.apple.quarantine .
+./start.sh
+```
+
+(Or right-click `srishti-host` in Finder, choose **Open**, then **Open** again; after that it runs from Terminal too.)
+
+**Linux.**
+
+```sh
+tar xzf srishti-linux-x86_64.tar.gz
+cd srishti-v*-linux-x86_64
+./start.sh
+```
+
+The launcher creates a world on its first run (`./data/srishti.db` inside the folder), runs it and serves the observer; on Windows it also opens the browser. Open **http://127.0.0.1:8080/** once the log says `observer API listening`. Ctrl+C saves and stops; the next start continues the same world. A world keeps running only while the host does (there is no catch-up for time it was stopped).
+
+Manual commands, run inside the unpacked folder (`srishti-host.exe` on Windows):
+
+```sh
+./srishti-host --version
+./srishti-host init --name Valley --seed 42 --humans 10   # create a world (prints its id)
+./srishti-host worlds                                     # list worlds: id, name, seed, tick, paused, speed, owner
+./srishti-host run                                        # run the only world; serves the observer at :8080
+./srishti-host run --world <id>                           # pick one when there are several
+./srishti-host advance --ticks 43200                      # fast-forward 30 simulated days headlessly, then exit
+```
+
+To change the port, database, speed or language models, copy `srishti.example.toml` to `srishti.toml` in the same folder (the host reads `./srishti.toml` from the working directory) and see [Configuration](#configuration). `SRISHTI_BIND=0.0.0.0:8080` exposes it on the network, which requires `SRISHTI_ADMIN_TOKEN`. Logs go to stderr, so the output of `init` and `worlds` can be piped. To upgrade, unpack the new release and move the old `data/` folder (and `srishti.toml`) into it; check the release notes for snapshot schema changes.
+
+### How releases are made
+
+`.github/workflows/release.yml` runs on every push to `main` that touches code (not `site/`, `docs/` or Markdown), and on demand from the Actions tab. It reads `version` from `[workspace.package]` in the root `Cargo.toml`, builds the web observer once, then builds the host for Linux x86_64 (on Ubuntu 22.04 for older glibc), Windows x86_64 (MSVC) and macOS (aarch64 and x86_64 merged with `lipo` into one universal binary, ad-hoc signed), and packages each with `web/`, the launcher and the example config.
+
+- If tag `v<version>` does not exist, it creates the tag on the pushed commit and a GitHub Release with the three archives and `SHA256SUMS.txt`.
+- If it already exists, it re-uploads the archives to that release, replacing the old ones (`--clobber`). The tag itself stays on the commit that first had that version.
+
+So to cut a new release, bump `version` under `[workspace.package]` (all crates inherit it) and push to `main`. Asset names carry no version, so `releases/latest/download/<asset>` links (used by the landing page) always point at the newest release.
+
+The landing page in `site/` is deployed by `.github/workflows/pages.yml` on pushes that touch `site/`. One-time setup: **Settings > Pages > Build and deployment > Source: GitHub Actions**.
 
 ## Status
 
@@ -88,6 +156,9 @@ M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): pla
 | `apps/web/public/audio/music` | Background music beds and `playlist.json` (copied to `dist`, streamed, not bundled) |
 | `apps/web/public/audio/ui` | Short alert sounds for live notices (made once with ElevenLabs, committed as MP3) |
 | `infra/compose` | PostgreSQL (and optional containerised host) for local use |
+| `packaging` | Release launchers (`start.sh`, `start.cmd`) and the `README.txt` shipped in each archive |
+| `site` | Static landing page with the story of a world and download links (GitHub Pages) |
+| `.github/workflows` | `ci.yml` (tests, e2e), `release.yml` (binaries and GitHub Releases), `pages.yml` (landing page) |
 
 ## First run: read this before you start
 
@@ -149,7 +220,7 @@ pnpm install
 pnpm --filter @srishti/web build
 ```
 
-Set `web_dir = "./apps/web/dist"` under `[server]` in `srishti.toml` (or `SRISHTI_WEB_DIR`), start the host and open http://localhost:8080. Rebuild after pulling changes to `apps/web`.
+Set `web_dir = "./apps/web/dist"` under `[server]` in `srishti.toml` (or `SRISHTI_WEB_DIR`), start the host and open http://localhost:8080. (Release archives need none of this: when no `web_dir` is set, the host serves a `web/` folder found next to its own executable.) Rebuild after pulling changes to `apps/web`.
 
 **7. The browser is only a window.** The world runs on the host whether or not a page is open; refreshing or closing the page never pauses or resets it. Speed and pause are saved with the world, not the page, so after a restart the world continues at the speed last set. If people race across the map, check the highlighted speed button (1x is one simulated minute per real second).
 
