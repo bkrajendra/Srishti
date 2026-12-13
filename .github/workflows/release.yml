@@ -91,7 +91,7 @@ jobs:
             os: windows-2022
             archive: zip
           - name: macos-universal
-            os: macos-14
+            os: macos-latest
             archive: tar.gz
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
