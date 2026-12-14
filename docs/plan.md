@@ -484,7 +484,7 @@ Measured on a 500-person world (304 x 304, 960 animals) at 10x in the cloud cont
 
 Not done: binary encoding (JSON at 213 KB/s for 500 people does not need it yet); LOD, frustum culling and region-based asset streaming; WebGPU; the 60 fps check on Apple M1 or Iris Xe hardware, which needs a real GPU. Thin instances are drawn as one mesh, so culling needs the map split into chunks first.
 
-**Unity client (owner decision 2026-12-13):** a Unity 3D desktop renderer in `unity/`, beside the Babylon.js observer, with no engine change. Phased plan and effort in [unity-plan.md](unity-plan.md).
+**Unity client (owner decisions 2026-12-13 and 2026-12-14):** a Unity desktop renderer in `apps/unity`, beside the Babylon.js observer, with no engine change. Long-term goal photorealism: world artefacts first, existing characters as FBX from Blender, realistic humans and animals later. Requirements, phases and effort (about 41 days) in [unity-plan.md](unity-plan.md).
 
 #### M6c: History, replay and analytics (spec 21.5, 21.4, 13.2, 24.5)
 

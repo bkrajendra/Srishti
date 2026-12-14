@@ -139,7 +139,7 @@ Milestones **M0a** to **M6a** and the protocol part of **M6b** are done (see [do
 
 - **M6b (protocol part), observer stream at scale.** Frames are built from light queries, carry births, deaths and building changes themselves instead of forcing a fresh snapshot, and each viewer gets only what changed in the part of the map it is looking at. A 500-person world at 10x costs about 213 KB/s for the whole map and 40 KB/s for a close view. LOD, culling and the real-GPU frame-rate check are still open.
 
-M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): places spread, split and merge, and with grievances between places they now turn hostile, raid each other and go to war. Next: the rest of M6b (rendering). A Unity 3D desktop client, beside (not replacing) the browser observer and using the same protocol, is planned in [docs/unity-plan.md](docs/unity-plan.md). The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): places spread, split and merge, and with grievances between places they now turn hostile, raid each other and go to war. Next: the rest of M6b (rendering). A Unity desktop client in `apps/unity`, beside (not replacing) the browser observer and using the same protocol, is planned in [docs/unity-plan.md](docs/unity-plan.md): a photorealistic world first (land, water, trees, rock), then the existing people and animals as FBX, with realistic humans and animals later. The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 
@@ -153,7 +153,7 @@ M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): pla
 | `crates/srishti-cognition` | Agent runtime: model registry, prompts, reply parsing, Rig backend, offline scripted mind |
 | `services/srishti-host` | Long-running host: scheduler thread, checkpoints, lease, Axum API, CLI |
 | `apps/web` | Browser observer: React + Vite + Babylon.js (WebGL 2), Tailwind, Zustand, TanStack Query |
-| `unity/` (planned) | Unity 6.7 LTS desktop client that renders the same world beside the browser observer; plan and effort in [docs/unity-plan.md](docs/unity-plan.md) |
+| `apps/unity` (planned) | Unity 6.7 LTS (URP) desktop client rendering the same world towards photorealism, beside the browser observer; requirements and plan in [docs/unity-plan.md](docs/unity-plan.md) |
 | `apps/web/public/audio/music` | Background music beds and `playlist.json` (copied to `dist`, streamed, not bundled) |
 | `apps/web/public/audio/ui` | Short alert sounds for live notices (made once with ElevenLabs, committed as MP3) |
 | `infra/compose` | PostgreSQL (and optional containerised host) for local use |

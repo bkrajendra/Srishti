@@ -1,243 +1,268 @@
-# Unity world rendering client: plan
+# Unity world client: requirements and plan
 
-Status: plan only, nothing built yet (2026-12-13). Owner decision (2026-12-13): build a Unity 3D client in a new top-level `unity/` folder, beside the Babylon.js observer in `apps/web`. The Rust engine, host and web observer stay as they are.
+Version 2, 2026-12-14. Status: planned, not started.
 
-## 1. Summary
+## 1. Goal
+
+Srishti gets a second observer: a desktop Unity client in `apps/unity` that renders the same live world as the browser observer, aiming for a **photorealistic world**. It connects to a running `srishti-host` exactly as the browser does and adds nothing to the simulation.
+
+The direction is set in three steps:
+
+1. **World first.** Land, mountains, water, trees, grass, stones and rock, lit and shaded towards photorealism. This is the focus of this plan.
+2. **Life on it.** The existing human and animal models, exported from their Blender projects as FBX, animated from the simulation's activities.
+3. **Realistic beings, later and gradually.** High-quality humans and animals close to real ones, replacing the current models step by step without code changes.
+
+### 1.1 Fixed constraints
+
+- The Rust simulation engine, host and protocol are not changed for this client.
+- The Babylon.js observer in `apps/web` stays and keeps working; the two clients live side by side.
+- The client never advances time, never owns state, and closing it changes nothing on the host.
+- Every visual is derived from protocol v2 data (`crates/srishti-protocol`) plus deterministic, seed-based detail that cannot contradict it (section 2.7).
+
+### 1.2 Summary
 
 | | |
 |---|---|
-| What | A desktop Unity client that connects to a running `srishti-host` exactly like the browser does (WebSocket stream plus HTTP), and renders the world with richer 3D: real lighting, skinned characters, post-processing, 3D sound |
-| Where | `unity/` (Unity project root), tests and tools beside it |
-| Unity | Unity 6.7 LTS (`6000.7.x`), Universal Render Pipeline, 3D (Universal 3D) template |
-| Targets | Windows x64 first; macOS later from the same project (Mono backend) |
-| Engine changes | None. One optional, non-behavioural addition later (protocol schema export, section 5.3) |
-| Effort | About **29 working days** (range 23 to 34), in 11 phases (0 to 10). A watchable first version (world, people, animals, camera, basic controls) after phase 5, about **13 days** in |
+| Location | `apps/unity` (Unity project root) |
+| Engine | Unity 6.7 LTS (`6000.7.x`), Universal Render Pipeline, Universal 3D template |
+| Target | Windows x64 desktop; macOS later from the same project |
+| Asset formats | FBX (models, rigs, animation) exported from Blender; PNG/TGA/EXR textures; no GLB, no `.blend` inside the project |
+| Effort | About **41 working days** (range 34 to 50) for phases 0 to 12 |
+| Milestones | Live photoreal-direction landscape you can fly over: day **18**. World with people and animals, basic controls: day **25**. Full UI, audio, performance, CI: day **41** |
 
-The client is a second window on the same world. It never advances time, never owns state, and closing it changes nothing on the host. Everything it shows comes from protocol v2 (`crates/srishti-protocol`, mirrored for the web in `apps/web/src/net/protocol.ts`).
+## 2. Technical decisions
 
-## 2. Key decisions and why
+### 2.1 Unity 6.7 LTS
 
-### 2.1 Unity version: 6.7 LTS
+The current LTS (released 9 Dec 2026, two years of fixes, [Unity blog](https://unity.com/blog/unity-6.7-lts-is-now-available)) and the last Unity 6 release. Unity 7 (expected early 2027) moves to CoreCLR and drops domain reloads, so the project runs with **Enter Play Mode Options, domain reload off** from day one and avoids Mono-specific code. The project stays on 6.7 LTS until Unity 7 is proven.
 
-- 6.7 LTS shipped on 9 Dec 2026 with two years of fixes ([Unity blog](https://unity.com/blog/unity-6.7-lts-is-now-available)). It is the last Unity 6 release; Unity 7 (early 2027) moves to CoreCLR and drops domain reloads.
-- Stay on 6.7 LTS for this project. To make a later move to 7 cheap: turn **Enter Play Mode Options** on with domain reload off from day one (no static state that relies on reloads), and run Project Auditor's CoreCLR checks once before any upgrade.
-- The Built-in pipeline is removed in 6.7, so URP or HDRP is the real choice anyway.
+Editor setup on the Windows PC: Editor `6000.7.x`, **Universal 3D** template, Windows Build Support (Mono, included). Mac Build Support (Mono) only when a macOS build is wanted. IL2CPP (Visual Studio C++ workload) is not needed at first.
 
-**Your machine:** "Unity 2D" means the 2D template (URP with the 2D Renderer) was used, not a separate product. Phase 0 checks which Editor is installed (`unity editors list`). Needed:
-- Editor `6000.7.x` LTS (install through Hub or `unity install`; skip 6000.5.0 to 6000.5.2, which can't run the Pipeline package the Unity plugin uses).
-- Template: **Universal 3D** (`unity projects create ... --template 3d`), not 2D.
-- Modules: **Windows Build Support (Mono)** comes with the Windows Editor. Add **Mac Build Support (Mono)** only when a macOS build is wanted. IL2CPP needs Visual Studio's C++ workload; not needed at first.
+### 2.2 Render pipeline: URP, high-end PC tier
 
-### 2.2 Render pipeline: URP
+**URP**, configured for photorealism on PC. Reasons:
 
-URP over HDRP: the look is stylised (flat-coloured tiles, vertex-coloured low-poly figures), the target includes laptops (Iris Xe / M1 class, same as M6b), and URP has the instancing, LOD, decals, post-processing and Shader Graph we need. HDRP would cost frame time and build size for realism the assets don't have.
+- Unity's render pipeline strategy for 2026 puts all new work into URP; HDRP gets maintenance only, with no new features ([80.lv summary of Unity's strategy](https://80.lv/articles/unity-unveils-2026-render-pipelines-strategy)). The planned URP lighting work is what a photoreal world needs: physical light units, auto exposure, a physical sky with a dynamic sky manager, real-time global illumination and screen-space reflections.
+- Srishti is a long-lived project heading to Unity 7. HDRP would give a stronger look today (built-in water system, volumetric clouds) but on a pipeline with no new development, and moving later means redoing every material, light and effect.
+- URP also scales down: the same project gets a Medium tier for laptops.
 
-Project settings: Linear colour space, Forward+ renderer, SRP Batcher on, GPU Resident Drawer on (instanced drawing of the many identical meshes: trees, rocks, buildings), Asset Serialization **Force Text**, Visible Meta Files.
+What URP lacks today and how the plan covers it: water (custom Shader Graph in phase 4, a store asset if it falls short), volumetric clouds and fog (skybox clouds and height fog first, volumetrics later from a store asset or custom pass), physically based sky (procedural sky now, Unity's physical sky when it ships in URP).
 
-### 2.3 Networking: built-in .NET, JSON, protocol v2
+Project settings: Linear colour space, Forward+ renderer, HDR, SRP Batcher and GPU Resident Drawer on, soft shadows with 4 cascades, SSAO, Asset Serialization Force Text, Visible Meta Files. Two quality tiers: **High** (Rajendra's PC, the visual reference) and **Medium** (laptop class).
 
-- **WebSocket:** `System.Net.WebSockets.ClientWebSocket` on a background task, messages pushed into a `ConcurrentQueue`, drained on the main thread each frame with a time budget. No third-party socket library is needed for desktop. (A WebGL build would need one; it is out of scope because the browser observer already covers the web.)
-- **HTTP:** `UnityWebRequest` (or `HttpClient`) for entity details, chronicle, LLM calls, models, and admin POSTs with `Authorization: Bearer <token>`.
-- **JSON:** Newtonsoft (`com.unity.nuget.newtonsoft-json`, a Unity package). `JsonUtility` can't read tagged unions (`type`, `kind`, `act`), which the protocol uses everywhere. Custom converters map `ServerMessage.type`, `Body.type` and `EventKind.kind`.
-- **Big messages:** a 500-person snapshot is about 3.6 MB. Parse it off the main thread, then apply on the main thread in slices so the first frame doesn't stall.
-- **Behaviour copied from `apps/web/src/net/stream.ts`:** reconnect with capped exponential backoff and jitter (0.5 s doubling to 10 s), ping every 20 s, reject envelopes whose `v` isn't 2 with a clear banner, resync on a `seq` gap, always start from the snapshot the host sends first, send `{"type":"view",...}` about once a second when the camera moves.
-- **Host address:** default `ws://127.0.0.1:8080/v1/world/stream`, editable in Settings. Watching needs no token. A host bound to a non-loopback address requires `SRISHTI_ADMIN_TOKEN` for commands; reading stays open, so only expose a host on a LAN you trust.
+### 2.3 Scale: real metres
 
-### 2.4 Assets: glTFast at edit time, same GLB files as the web
+1 Unity unit = 1 metre. A simulation tile is 10 m, so tile (x, y) maps to world (10x, height, 10y) and a 304 × 304 tile world is 3.04 km square. Terrain heights use the simulation's elevation in metres with a configurable vertical scale (default 1.0). Humans and animals are true size. Readability at map zoom comes from selection rings, labels and optional markers, not from enlarging figures.
 
-- Import the existing GLBs (`apps/web/public/models/{human,deer,boar,wolf,rabbit}.glb`) with **glTFast** (`com.unity.cloud.gltfast`, 6.22.0, Unity 6.0+) as editor assets, with Mecanim (Generic) animation import. One export from Blender feeds both clients, and the web's fixes (single vertex-coloured material, deform-only skeleton) carry over.
-- A sync script (`unity/tools/sync-models.ps1` and `.sh`) copies them into `unity/Assets/Srishti/Art/Models/`, and a CI step fails if the copies differ from `apps/web/public/models`. The files are small (4.7 MB in all), so copying is simpler than symlinks, which Unity on Windows handles badly.
-- **Fallback:** if glTFast's Mecanim clips misbehave with the human's 45 clips (the web viewer had to fold a root mirror into its matrices and flip winding), export FBX from Blender with a second text block beside `srishti_export_single`. Decide in phase 4 after one import test; budget 1 extra day if FBX is needed.
-- Check vertex colours in Linear space: the web viewer applied a gamma step; Unity may need the opposite.
+### 2.4 Networking: built-in .NET, JSON, protocol v2
 
-### 2.5 Animation: Animator for near figures, VAT crowd for scale
+- **WebSocket:** `System.Net.WebSockets.ClientWebSocket` on a background task; messages go into a `ConcurrentQueue` that the main thread drains each frame within a time budget.
+- **HTTP:** `UnityWebRequest` for entity details, chronicle, LLM calls and models, and for admin POSTs with `Authorization: Bearer <token>`.
+- **JSON:** Newtonsoft (`com.unity.nuget.newtonsoft-json`) with converters for the protocol's tagged unions (`type`, `kind`, `act`).
+- **Large messages:** a 500-person snapshot is about 3.6 MB; parse it off the main thread and apply it in slices.
+- **Stream behaviour** (same as `apps/web/src/net/stream.ts`): reconnect with capped exponential backoff and jitter (0.5 s doubling to 10 s), ping every 20 s, accept only `v == 2`, resync on a `seq` gap, start from the snapshot the host sends first, send `{"type":"view",...}` about once a second when the camera moves.
+- **Host address:** default `ws://127.0.0.1:8080/v1/world/stream`, editable in Settings. Watching needs no token; commands need the admin token when the host has one.
 
-- **Phase 4:** a generated Animator Controller (editor script builds states from the clip names), driven by a C# port of `chooseClip` from `apps/web/src/world3d/humans.ts` and `animals.ts` (same rules: walk cadence matched to ground speed, run when fleeing or hunting, limp when hurt, activity clips from the frame's `a`).
-- **Phase 8:** at 500 people plus about 1,000 animals, skinned meshes for everyone won't hold 60 fps on laptop GPUs. Bake the same looping clips into vertex animation textures **in the editor** (the web bakes at load time in `vat.ts`), and draw far figures as GPU instances with a VAT Shader Graph. Near figures (and the selected one) stay skinned. Switch by distance with hysteresis.
+### 2.5 Assets and formats
 
-### 2.6 UI: UI Toolkit, glass style
+| Asset | Source of truth | Format in Unity |
+|---|---|---|
+| Human | `srishti-human.blend` on Rajendra's Windows PC | FBX (mesh, 54-bone rig, clips), exported by a Blender export script beside `srishti_export_single` |
+| Animals (deer, boar, wolf, rabbit) | `assets/blender/animals/build.py` and `.blend` in the repo | FBX, written by the same script (add an FBX output) |
+| Rocks, stones, trees, plants, buildings | Blender projects in `assets/blender/`, or CC0 libraries (Poly Haven, ambientCG) and licensed store packs | FBX, PBR textures (PNG/TGA, EXR for HDRIs) |
+| Terrain materials | CC0 or licensed PBR sets | Terrain Layers (albedo, normal, mask) |
 
-UI Toolkit (UXML + USS) over uGUI because the panels are data-heavy: long virtualised lists (`ListView` for 500 people), tabs, forms and runtime data binding, styled with CSS-like rules that map closely to the web shell (`apps/web/src/ui/shell`). uGUI would mean hand-building lists and layout groups.
+Rules: Unity imports FBX natively, with Humanoid rigs available for future mocap and retargeting. `.blend` files stay out of `apps/unity` (importing them needs Blender on every machine and in CI). Every third-party asset is recorded with its licence in `apps/unity/Assets/Srishti/Art/LICENSES.md`.
 
-Glass look (owner's style: Apple glass, flat floating pills, yellow accent):
-- USS tokens for radius, tint, border, accent yellow, text contrast; panels float over the world, never docked.
-- **Backdrop blur is the one risky part.** UI Toolkit has no `backdrop-filter`. Plan: a URP renderer feature renders a downscaled, blurred copy of the camera image into a RenderTexture, and panels sample it at their screen rectangle through a UI Shader Graph material. Fallback (no extra cost): a darker translucent tint without blur, which is what the web shows under `prefers-reduced-transparency`.
-- Keep the web's behaviour: one flyout at a time, inspector card on the right, minimap bottom right, playback bar bottom left, auto-fade after 4 s idle, H hides all, Space pauses, Esc closes, 1 to 7 open panels.
+### 2.6 Terrain and world artefacts
 
-### 2.7 Camera
+- **Terrain:** Unity Terrain, split into tiles (for example 8 × 8 terrains of 380 m) for culling and streaming. The heightmap is built from the simulation's tile elevations with smooth interpolation, plus deterministic detail noise seeded by the world seed for ridges, gullies and erosion-like breakup.
+- **Ground materials:** splat maps from tile terrain kinds (grass, forest floor, rock, clay, hill, mountain), blended across tile edges, with slope and height rules on top: rock on steep slopes, scree at mountain feet, snow above the snow line, wet sand and mud along water.
+- **Water:** rivers and lakes from water tiles, shaped by the same heightmap. A URP Shader Graph water with depth colour, normal-map waves, shoreline foam, refraction and reflection probes or SSR.
+- **Vegetation:** forest tiles get trees (two or three species first, with LODs and wind), grassland gets grass and small plants (Terrain details or GPU-instanced meshes), density from tile kind and season.
+- **Stones and rock:** scattered stones on rocky and hill tiles, rock outcrops and cliffs on mountains, all with LODs.
+- **Sky and light:** sun and moon from `minute_of_day`, procedural sky, exposure and tonemapping, height fog, season tints (spring green, autumn colour, winter snow cover) from `season`.
 
-Cinemachine 3 (Unity package). An orbit-pan-zoom camera over a ground target (RTS style: WASD/edge pan, right-drag rotate, scroll zoom with height-based limits), a follow mode that tracks the selected figure smoothly, "centre on selection", "whole world" and minimap click to jump. Picking by raycast against terrain chunks, then nearest entity within a screen radius (no colliders on 1,500 movers).
+### 2.7 Simulation data versus visual detail
 
-### 2.8 World coordinates
+- Where the simulation has an entity, the client shows that entity: a `wood` resource is a stand of trees that thins as it is depleted, `stone`, `clay` and `ore` are visible deposits, `berries` are bushes with fruit, and buildings come from `spawned` records.
+- Everything else (scattered trees, grass, pebbles, terrain detail) is decoration, placed deterministically from the world seed and tile coordinates, so every viewer of a world sees the same landscape.
+- Decoration never contradicts the simulation: water tiles stay water, decoration keeps clear of entity positions, and nothing that looks solid blocks a route people walk. Figures stand on the terrain via `Terrain.SampleHeight`.
 
-Same as the web: 1 Unity unit = 1 tile = 10 m, tile (x, y) maps to (x, height, y), height = elevation × 0.05, water tiles sunk 0.25. Port `HeightField` from `apps/web/src/world3d/terrain.ts` exactly (same triangle split), so figures stand on the drawn surface. Figures keep the web's 5× exaggeration (`HUMAN_SCALE` 0.52 units per metre) at first; revisit once the camera can come close.
+### 2.8 Characters and animation
+
+- **Now:** the existing human and animal models, as FBX, driven by an Animator Controller generated from their clip names. A C# port of `chooseClip` (`apps/web/src/world3d/humans.ts`, `animals.ts`) picks clips from the frame's activity (`a`) and ground speed, and a port of `FrameClock` (`interp.ts`) slides figures between frames.
+- **Scale:** near figures are skinned; far figures switch to vertex-animation-texture (VAT) instances baked in the editor, with distance hysteresis. Only figures in or near view animate.
+- **Later:** realistic humans and animals replace the prefabs one at a time (section 6). The code addresses figures by prefab per kind, so a new model needs no code change.
+
+### 2.9 UI: UI Toolkit, glass style
+
+UI Toolkit (UXML and USS) for its virtualised `ListView` (500-person lists), tabs, forms, runtime data binding and CSS-like styling that maps onto the web shell (`apps/web/src/ui/shell`). Style: Apple-glass floating panels, flat pills, yellow accent, light text on a dark tint. Backdrop blur uses a blurred, downscaled camera copy from a URP renderer feature sampled by a UI shader; it ships behind a toggle, with plain tinted panels as the fallback. Behaviour matches the web: one flyout at a time, inspector card right, minimap bottom right, playback bar bottom left, auto-fade after 4 s idle, keys H, Space, Esc and 1 to 7.
+
+### 2.10 Camera
+
+Cinemachine 3. Two modes: **overview** (orbit, pan, zoom from treetop height up to the whole world, terrain-aware so it never clips into hills) and **ground** (low, close camera for looking at the landscape and following a person). Follow, centre on selection, whole world and minimap jump. Picking by raycast on terrain, then the nearest entity within a screen radius.
 
 ## 3. Project layout
 
 ```
-unity/
+apps/unity/
   Assets/Srishti/
     Core/            pure C# (asmdef, noEngineReferences): protocol DTOs, JSON converters,
-                     world state store, frame clock, clip choice, height field
-    Runtime/         MonoBehaviours: stream client, terrain, figures, camera, audio, picking
-    UI/              UXML, USS, UI controllers
-    Art/Models/      synced GLBs (+ VAT bakes later)
-    Art/Materials/   URP materials, Shader Graphs (terrain, water, VAT, glass)
-    Audio/           synced music and alert sounds
+                     world state store, frame clock, clip choice, terrain sampling, scatter rules
+    Runtime/         stream client, terrain builder, scatter, water, figures, camera, audio, picking
+    UI/              UXML, USS, controllers
+    Art/             Models (FBX), Materials, Shaders (Shader Graph), Terrain layers, LICENSES.md
+    Audio/
     Scenes/World.unity
-    Editor/          importers, Animator builder, VAT baker, build script
+    Editor/          FBX import presets, Animator builder, VAT baker, build script
   Packages/manifest.json
   ProjectSettings/
-  Core.Tests/        dotnet test project that compiles Assets/Srishti/Core/**/*.cs
-  tools/             sync-models, sync-audio, record-fixtures
+  Core.Tests/        dotnet test project compiling Assets/Srishti/Core/**/*.cs
+  tools/             record-fixtures, sync-audio
   .gitignore
   README.md
 ```
 
-Keeping protocol, state and logic in `Core` (no `UnityEngine` references) means most of the client's logic is tested with plain `dotnet test`, in the cloud container and in CI, **without a Unity licence**.
+`Core` has no `UnityEngine` references, so protocol, state, interpolation, clip choice and scatter rules are tested with plain `dotnet test`, in cloud sessions and CI, without a Unity licence. `apps/unity` has no `package.json`, so the pnpm workspace (`apps/*`) ignores it.
 
 ## 4. Phases
 
-Effort is working days for one developer with Claude, including tests. "Win" marks steps that need Rajendra's Windows machine (Editor, GPU, licence); the rest can be written and unit-tested from a cloud session.
+Days are working days for one developer with Claude, tests included. **Win** marks work that needs the Windows PC (Editor, GPU, Blender project, licence). Asset sourcing time (choosing and buying packs) is Rajendra's and not counted.
 
-### Phase 0: Setup (1 day, Win)
-- Install Editor 6000.7 LTS, Universal 3D template; check the Unity CLI and plugin (`unity --version`, `unity status`), add the Pipeline package so Claude can drive the Editor through a Remote Control session.
-- Create `unity/` with `unity projects create`, set Linear, Force Text, Visible Meta Files, Enter Play Mode Options (no domain reload).
-- Add `unity/.gitignore` (Library, Temp, Obj, Logs, UserSettings, Build, Builds, MemoryCaptures, `*.csproj`, `*.sln`, `.vs`), `.gitattributes` entries (UnityYAMLMerge for `*.unity`, `*.prefab`, `*.asset`, `*.mat`, `*.controller`; `*.meta text eol=lf`), commit with every `.meta`.
-- Packages: glTFast, Newtonsoft JSON, Cinemachine, Input System, Test Framework.
-- **Done when:** the empty URP scene opens clean (zero console errors) on Windows and the project is on `main`.
+### Phase 0: Project setup (1 day, Win)
+- Install Editor 6000.7 LTS; create `apps/unity` from the Universal 3D template with the Unity CLI; add the Pipeline package so Claude can drive the Editor through a Remote Control session.
+- Settings from 2.1 and 2.2; packages: Newtonsoft JSON, Cinemachine, Input System, Test Framework, Shader Graph, Terrain Tools.
+- Git: `apps/unity/.gitignore` (Library, Temp, Obj, Logs, UserSettings, Build, Builds, MemoryCaptures, `*.csproj`, `*.sln`, `.vs`), `.gitattributes` (UnityYAMLMerge for `*.unity`, `*.prefab`, `*.asset`, `*.mat`, `*.controller`, `*.terrainlayer`; `*.meta text eol=lf`), every `.meta` committed.
+- Git LFS trial (section 7).
+- **Done when:** the empty scene opens with zero console errors and the project is on `main`.
 
 ### Phase 1: Core protocol and world state (3 days)
-- C# DTOs for protocol v2: `Envelope`, `ServerMessage` (snapshot, frame, status, event, error), `EntityRecord`, `Body` variants, `MoverDto`, `TerrainGrid`, `WorldStatus` with `SettlementSummary`, `ClientMessage`. Events: typed for the ones the UI shows, an `UnknownEvent` for any other `kind`, so a newer host never breaks the client.
-- `WorldStore`: entities by id, apply snapshot, frames (`movers`, `resources`, `spawned`, `despawned`, `full`), status, events (ring buffer); change notifications for the renderer and UI.
-- `WorldStream` with the behaviour in 2.3; `HostApi` for HTTP reads and admin POSTs.
-- `tools/record-fixtures`: a small Node script (like `apps/web/e2e/stream-bytes.cjs`) that records real envelopes from a host into JSON fixtures.
-- **Done when:** `dotnet test unity/Core.Tests` parses recorded snapshot, frame, status and every event fixture, applies a frame sequence and gets the same entity set as a fresh snapshot.
+- Protocol v2 DTOs and converters; typed events for those the UI shows, an `UnknownEvent` for the rest.
+- `WorldStore` (snapshot, frames with `movers`, `resources`, `spawned`, `despawned`, `full`; status; event ring buffer) with change notifications; `WorldStream` and `HostApi` per 2.4.
+- `tools/record-fixtures`: a Node script that records real envelopes from a host into JSON fixtures.
+- **Done when:** `dotnet test apps/unity/Core.Tests` parses every recorded message type and a replayed frame sequence matches a fresh snapshot.
 
-### Phase 2: Terrain, structures, resources, sky (2.5 days, Win for look)
-- Terrain mesh in 64 × 64 tile chunks (one mesh each, vertex colours, flat per tile like `tileColour`, snow line), so chunks cull and the 304 × 304 world stays at about 25 draw calls. Water as a separate surface with a simple URP water Shader Graph.
-- Placeholder prefabs per resource kind and per structure recipe (`lean_to`, brick hut, store, field with crop growth, pen, kiln, workshop, palisade, records house, ruins), placed and updated from `spawned` and `resources`. Real Blender models replace them later without code changes (prefab per kind).
-- Settlement rings hugging the ground (`HeightField.ring`), name labels.
-- Sun and sky from `minute_of_day` and `is_daylight`, season tint from `season`.
-- **Done when:** a default world renders with correct heights and colours, buildings appear and finish live, day turns to night.
+### Phase 2: World foundation (3 days, Win for look)
+- Terrain tiles and heightmap from the grid (2.6) at real scale; base splat maps from tile kinds; water surfaces placed from water tiles (flat material for now); sun and sky from the world clock; the client follows the live world.
+- **Done when:** a default world appears at true scale, shorelines and hills match the browser observer's map, and day turns to night in step with the host.
 
-### Phase 3: Camera, picking and selection (1.5 days)
-- Cinemachine rig (2.7), view rectangle sent to the host about once a second, picking, selection ring with health arc (green, amber under 60 %, red under 30 %), follow.
-- **Done when:** you can fly anywhere, click a person, and follow them while frames for distant areas drop off.
+### Phase 3: Camera and picking (1.5 days)
+- Overview and ground cameras (2.10), view rectangle sent to the host, picking, selection ring with health arc, follow.
 
-### Phase 4: People and animals (4 days, Win)
-- glTFast import test of `human.glb` and one animal; FBX fallback decision (2.4).
-- Prefabs and generated Animator Controllers; C# ports of `chooseClip` (humans and animals) and `FrameClock` with `MAX_SLIDE_TILES`, unit-tested against the same cases as `humans.test.ts`, `animals.test.ts`, `interp.test.ts`.
-- Per-figure size (age, strength), skin and cloth tint and coat brightness through `MaterialPropertyBlock`, as the web does.
-- Object pools for figures; despawn plays nothing yet (no die clip exists).
-- **Done when:** 100 people and their animals walk, run, graze, sleep and work with the right clips and no foot sliding at 1x to 10x.
+### Phase 4: Photoreal world artefacts, first pass (9 days, Win)
+- **Ground** (2 days): PBR terrain layers, slope, height and shore rules, snow line, macro variation so large areas don't tile visibly.
+- **Water** (2 days): Shader Graph water per 2.6, shoreline foam, shallow-to-deep colour, reflections.
+- **Vegetation** (2 days): two or three tree species with LODs and wind, grass and ground plants, seeded scatter by tile kind, season colour.
+- **Stones and mountains** (1.5 days): stone scatter, rock outcrops and cliffs with LODs, mountain rock and snow materials.
+- **Light and atmosphere** (1.5 days): exposure, tonemapping, height fog, SSAO, shadow cascades, reflection probes, High and Medium tiers.
+- **Done when:** at the High tier, flying low over the world at noon, dusk and night reads as a natural landscape with no visible tiling, popping or floating objects, and the Medium tier runs at 60 fps on the reference laptop class. **Milestone: landscape, day 18.**
 
-### Phase 5: First usable version (1 day)
-- Minimal HUD: connection state, year, season, day, time, speed; play, pause and speed buttons (admin POSTs); a plain inspector for the selected entity.
-- Windows build with `unity build` and a launcher note in `unity/README.md`.
-- **Milestone: watchable Unity client, about 13 days in.**
+### Phase 5: Resources and structures in the world (2 days)
+- Resource entities per 2.7 (tree stands that thin, berry bushes, stone, clay and ore deposits), updated from frame `resources`; structure prefabs per recipe (lean-to, brick hut, store, field with crop growth, pen, kiln, workshop, palisade, records house, ruins) as simple, well-lit placeholders until real models exist; settlement rings and names.
 
-### Phase 6: Glass UI shell, full parity (6 days, Win for look; +1.5 if blur goes in)
-- USS theme and tokens; top bar with the ⋯ details; left rail and its seven flyouts (World overview, People, Settlements, Animals and land, History, Minds and spend, Settings); inspector card with person tabs (Overview, Mind, Life, Skills) fetched over HTTP like the web; settlement card tabs; playback bar; minimap (top-down render of the terrain plus settlement and selection markers, drag to move); toasts and celebration banners with the web's rate limits; auto-fade; keyboard shortcuts; model assignment and spend cap forms.
-- Admin token kept in `PlayerPrefs` (plain text in the user's registry, same trust level as the browser's local storage; say so in Settings).
-- Backdrop blur (2.6) last, behind a toggle.
-- **Done when:** every panel in the README's "Browser observer" section has a Unity equivalent and the e2e-style smoke test (phase 9) opens each one.
+### Phase 6: People and animals (4 days, Win)
+- FBX export scripts: a Blender text block for the human project on Windows, an FBX output in `assets/blender/animals/build.py`.
+- Import presets, prefabs, generated Animator Controllers, the C# `chooseClip` and `FrameClock` ports, unit-tested against the same cases as `humans.test.ts`, `animals.test.ts` and `interp.test.ts`; per-figure size, skin, cloth and coat variation via `MaterialPropertyBlock`; figure pools.
+- **Done when:** 100 people and their animals move and act with the right clips and no foot sliding from 1x to 10x.
 
-### Phase 7: Audio (1.5 days)
-- Audio Mixer with Music, Alerts and World groups; music beds from `playlist.json` with crossfades; alert sounds with the audio plan's budget (one at a time, cooldown per kind, at most 4 per 30 s, milestones always play); volume and mute in Settings.
-- Positional world sound (fire, rain, crowd murmur near settlements) only as sounds exist; Rajendra composes from `docs/audio-plan.md`.
-- Sync script copies `apps/web/public/audio` into `unity/Assets/Srishti/Audio`, like the models.
+### Phase 7: First usable client (1 day)
+- Minimal HUD (connection, year, season, day, time, speed), play, pause and speed controls, a plain inspector, Windows build. **Milestone: world with life, day 25.**
 
-### Phase 8: Scale and performance (5 days, Win)
-- Target: 1080p at 60 fps with a 500-person world (about 1,500 movers) on Rajendra's GPU, and a recorded number for an Iris Xe / M1 class machine if one is available.
-- VAT bake in the editor and instanced crowd drawing for far figures (2.5); LOD groups for buildings and props (Unity 6 Mesh LOD for imported meshes); chunk culling; only figures in or near view are animated; snapshot parsing off the main thread; per-frame allocation budget (zero GC in steady state).
-- Measure with the Profiler and a 30-second capture at 1x and 10x; record results in this file.
-- **Done when:** the numbers are recorded and the target holds, or the gap and its cause are written down.
+### Phase 8: Glass UI shell (6 days, +1.5 for backdrop blur)
+- Top bar, left rail with seven flyouts (World overview, People, Settlements, Animals and land, History, Minds and spend, Settings), person inspector tabs (Overview, Mind, Life, Skills), settlement card, playback bar, minimap, toasts and banners with the web's rate limits, auto-fade, shortcuts, model assignment, spend cap and population forms. Admin token kept in `PlayerPrefs` (plain text in the user profile, stated in Settings).
 
-### Phase 9: Tests, CI and release (3 days)
-- **CI without a licence (every push):** a `unity-core` job in `ci.yml` runs `dotnet test unity/Core.Tests`, checks the C# `PROTOCOL_VERSION` matches `crates/srishti-protocol`, and checks the synced models and audio match `apps/web/public`.
-- **Unity tests:** EditMode tests for importers and the Animator builder, one PlayMode smoke test that starts a host, connects, waits for the snapshot and a frame, selects a person and opens each panel.
-- **Builds and release:** the Unity build reads its version from `[workspace.package] version` in the root `Cargo.toml` (the same number that drives `release.yml`) and adds `srishti-unity-windows-x86_64.zip` to the release. How it is built depends on the licence choice (section 6).
+### Phase 9: Audio (2 days)
+- Mixer groups (Music, Alerts, World); music beds from `playlist.json` with crossfades; alert sounds within the audio plan's budget; positional world sound by landscape (wind on hills, water by rivers and lakes, birds in forests by day, insects at night, crowd near settlements) as sounds become available from `docs/audio-plan.md`.
 
-### Phase 10: Docs and handover (0.5 day)
-- `unity/README.md` (open, run, build, sync assets, troubleshoot), README "Unity client" section and layout row, plan.md status line, memory notes.
+### Phase 10: Scale and performance (5 days, Win)
+- Targets: High tier 1080p at 60 fps on Rajendra's PC with a 500-person world (about 1,500 movers) and full scenery; Medium tier recorded on a laptop-class GPU.
+- Terrain and scatter streaming by distance, vegetation and rock LODs and impostors for far trees, VAT crowd for far figures, animation only in view, off-thread snapshot parsing, zero steady-state GC allocation. Results recorded in this file.
 
-### Effort table
+### Phase 11: Tests, CI and release (3 days)
+- CI on every push, no licence: `dotnet test apps/unity/Core.Tests`; C# `PROTOCOL_VERSION` equals `crates/srishti-protocol`; fixtures re-recorded from a freshly built host so a Rust change that breaks C# parsing fails the build.
+- Unity tests: EditMode (import presets, Animator builder, scatter determinism), one PlayMode smoke test (start host, connect, snapshot and frame arrive, select a person, open each panel).
+- Release: the build takes its version from `[workspace.package] version` in the root `Cargo.toml` and is added to the GitHub release as `srishti-unity-windows-x86_64.zip`, built as chosen in section 8.
 
-| Phase | Days | Needs Windows |
+### Phase 12: Docs (0.5 day)
+- `apps/unity/README.md` (open, run, build, export assets, troubleshoot), README section, plan status.
+
+### Effort
+
+| Phase | Days | Windows PC |
 |---|---|---|
-| 0 Setup | 1 | Yes |
+| 0 Project setup | 1 | Yes |
 | 1 Core protocol and state | 3 | No |
-| 2 Terrain, structures, sky | 2.5 | For look |
+| 2 World foundation | 3 | For look |
 | 3 Camera and picking | 1.5 | For feel |
-| 4 People and animals | 4 | Yes |
-| 5 First usable version | 1 | Yes (build) |
-| 6 Glass UI shell | 6 (+1.5 blur) | For look |
-| 7 Audio | 1.5 | For listening |
-| 8 Scale and performance | 5 | Yes (GPU) |
-| 9 Tests, CI, release | 3 | Partly |
-| 10 Docs | 0.5 | No |
-| **Total** | **29 (30.5 with blur)** | |
+| 4 Photoreal world artefacts | 9 | Yes |
+| 5 Resources and structures | 2 | For look |
+| 6 People and animals | 4 | Yes |
+| 7 First usable client | 1 | Yes |
+| 8 Glass UI shell | 6 (+1.5 blur) | For look |
+| 9 Audio | 2 | For listening |
+| 10 Scale and performance | 5 | Yes |
+| 11 Tests, CI, release | 3 | Partly |
+| 12 Docs | 0.5 | No |
+| **Total** | **41 (42.5 with blur)** | |
 
-Ranges: best case about 23 days (glTFast clips work first time, no blur, perf target met by culling and LOD before VAT); worst about 34 (FBX fallback, blur, VAT plus extra perf work, CI licence trouble). Calendar time depends mostly on how often the Windows machine is free for Editor and GPU checks, since about half the phases need it.
+Range 34 to 50 days. The low end assumes store packs cover trees and water well; the high end covers custom water, more vegetation work and extra performance passes. Calendar time depends on how often the Windows PC is available, since most phases need it for looking and measuring.
 
 ## 5. Protocol compatibility
 
-### 5.1 Rules for the client
-- Accept only `v == 2`; on anything else stop applying messages and show "host speaks protocol vN, this client understands v2".
-- Ignore unknown JSON fields; map unknown `kind`, `type`, `act` values to "unknown" instead of failing.
-- Never assume a frame contains every mover unless `full` is true.
+- Accept only `v == 2`; otherwise stop and show "host speaks protocol vN, this client understands v2".
+- Ignore unknown fields; map unknown `kind`, `type` and `act` values to "unknown".
+- Treat a frame as complete only when `full` is true.
+- Keep Rust, TypeScript and C# in step with the CI version check and fixture tests (phase 11). Generating C# and TypeScript from a JSON Schema of the Rust types (`schemars` derives in `srishti-protocol` only) is the next step if drift becomes a cost. Payloads stay JSON (213 KB/s for 500 people at 10x).
 
-### 5.2 Keeping three copies in step (Rust, TypeScript, C#)
-- CI check that the C# version constant equals `PROTOCOL_VERSION` in `crates/srishti-protocol/src/lib.rs` (cheap and catches the most common miss).
-- Recorded fixtures from a real host (phase 1) are the contract tests; re-record them in CI from a freshly built host so a Rust change that breaks C# parsing fails the build.
+## 6. Roadmap beyond this plan
 
-### 5.3 Later, optional
-Generate a JSON Schema from the Rust types (`schemars` derive in `srishti-protocol`) and generate C# and TypeScript types from it. This touches only the protocol crate's derives, not the engine, and is worth it once the C# copy is complete and drift becomes a real cost. Binary encoding stays out until payload profiling asks for it (M6b note: 213 KB/s for 500 people is fine as JSON).
+Estimated when each starts; listed so the architecture leaves room for them.
 
-## 6. CI licence: a choice to make
+- **Realistic humans:** high-detail body and head, skin, hair and eye shaders, clothing by era, Humanoid rig, mocap-based animation, children, adults and elders as separate bodies, facial expression from emotions.
+- **Realistic animals:** the same for each species, plus fur and herd behaviour detail.
+- **Buildings by era:** real models for every structure recipe, weathering from `condition`, ruins.
+- **Weather and seasons:** rain, drought haze and dust, snow cover and melt, volumetric clouds and fog.
+- **Physical sky and real-time GI** as URP ships them, and Unity 7 once it is proven.
 
-Unity Editor runs in CI need an activated licence. Options:
+## 7. Version control and large files
+
+- Commit `Assets/`, `Packages/`, `ProjectSettings/` and every `.meta`; never `Library/`. Force Text serialization and UnityYAMLMerge so scenes and prefabs diff and merge. Work goes to `main`.
+- Photoreal textures and scanned meshes make **Git LFS necessary** (`*.fbx`, `*.png`, `*.tga`, `*.exr`, `*.psd`, `*.wav`). The repository uses the SHA-256 object format: `git-lfs` 3.4.1 commits LFS files in a SHA-256 repository locally, and phase 0 confirms a push to GitHub and an LFS pull in CI's manual checkout before any large file is committed. If GitHub LFS fails with this repository, large art goes into a separate asset repository pulled in as a Unity package.
+- Check the GitHub account's LFS storage and bandwidth quota before buying large asset packs.
+
+## 8. CI licence
 
 | Option | Cost | Notes |
 |---|---|---|
-| **A. Core tests only in cloud CI, Unity builds on your Windows machine** (recommended to start) | ₹0 | `dotnet test` covers protocol, state, interpolation and clip logic. Builds via `unity build` locally, zip uploaded to the release with a small script. Releases depend on you running it |
-| B. Self-hosted GitHub runner on your Windows machine | ₹0 | Fully automatic release builds using your activated Editor; the machine must be on during releases. Runner security: this repo is private, keep it that way while a self-hosted runner is attached |
-| C. GameCI on GitHub-hosted runners with a Personal licence | ₹0 cash | Needs secrets `UNITY_LICENSE` (contents of `C:\ProgramData\Unity\Unity_lic.ulf`), `UNITY_EMAIL`, `UNITY_PASSWORD` ([GameCI activation](https://game.ci/docs/github/activation/)). Your Unity password sits in repo secrets; Personal activation in CI has broken before when Unity changed licensing; GameCI images can lag a new LTS. Windows IL2CPP needs a Windows runner; Mono builds work from Linux |
-| D. Unity Pro seat for CI | about $2,310 a year (about ₹2 lakh), [pricing](https://unity.com/en/products/pricing-updates) | Serial-based activation, most reliable. Only required above $200K revenue or funding |
+| **A. Core tests in cloud CI, Unity builds on the Windows PC** (chosen to start) | ₹0 | `dotnet test` covers protocol, state, interpolation, clip and scatter logic; releases need the PC to run a build script |
+| B. Self-hosted GitHub runner on the Windows PC | ₹0 | Automatic release builds with the already activated Editor; the PC must be on; keep the repository private while the runner is attached |
+| C. GameCI on GitHub-hosted runners, Personal licence | ₹0 cash | Secrets `UNITY_LICENSE` (contents of `C:\ProgramData\Unity\Unity_lic.ulf`), `UNITY_EMAIL`, `UNITY_PASSWORD` ([GameCI activation](https://game.ci/docs/github/activation/)); the Unity password sits in repository secrets |
+| D. Unity Pro seat | about $2,310 a year (about ₹2 lakh) ([pricing](https://unity.com/en/products/pricing-updates)) | Serial activation; required only above $200K revenue or funding |
 
-Unity Personal is free under $200K revenue or funding and is listed for games and entertainment, which fits Srishti today. Recommendation: **A now, B once releases include the Unity client regularly.** C only if fully cloud builds matter more than keeping your Unity password out of GitHub.
+Plan: A now, B once releases carry the Unity client regularly.
 
-## 7. Git setup
-
-- Commit `Assets/`, `Packages/`, `ProjectSettings/` and every `.meta` file; a missing `.meta` breaks references silently. Never commit `Library/`.
-- Force Text serialization plus UnityYAMLMerge so scenes and prefabs diff and merge.
-- **No Git LFS at first.** Binary assets are small (models 4.7 MB, audio 11 MB, already in plain git for the web). This repo uses SHA-256 object format: `git-lfs` 3.4.1 tracked and committed files in a SHA-256 repo in a local test, but pushing LFS objects to GitHub from a SHA-256 repo is untested, and the CI's manual checkout would need `git lfs pull`. Add LFS only when large binaries (textures, baked VAT, `.blend` files over a few MB) start churning, after a one-file push test.
-- Work goes to `main` directly, as for the rest of the repo.
-
-## 8. Risks
+## 9. Risks
 
 | Risk | Mitigation |
 |---|---|
-| glTFast Mecanim import of the 45-clip human misbehaves | One import test at the start of phase 4; FBX fallback (+1 day) |
-| Backdrop blur in UI Toolkit costs too much time or GPU | Behind a toggle, done last; tinted panels without blur are the fallback |
-| 1,500 animated figures miss 60 fps | VAT instancing for far figures, animation only in view, measured in phase 8 |
-| Protocol drift between Rust, TS and C# | Version check and fixture contract tests in CI (5.2) |
-| 3.6 MB snapshot stalls the first frames | Background parse, sliced apply |
-| Unity 7 (CoreCLR) upgrade pressure in 2027 | Stay on 6.7 LTS; no domain-reload reliance from day one |
-| CI licence breaks | Option A keeps CI independent of Unity licensing |
+| URP water and atmosphere fall short of the photoreal goal | Custom Shader Graph first, then a licensed store asset; physical sky when URP ships it |
+| Photoreal scenery and 1,500 figures miss 60 fps | High and Medium tiers, streaming, LODs and impostors, VAT crowd, measured in phase 10 |
+| Seeded decoration contradicts the simulation | Rules in 2.7, determinism tests in `Core.Tests` |
+| Git LFS with the SHA-256 repository | Trial in phase 0; separate asset repository as fallback |
+| Protocol drift between Rust, TypeScript and C# | Version check and fixture contract tests in CI |
+| Unity 7 (CoreCLR) upgrade | Stay on 6.7 LTS; no reliance on domain reload |
 
-## 9. Needed from Rajendra before phase 0
+## 10. Inputs needed to start phase 0
 
-1. Output of `unity editors list` (or Hub's Installs page) on the Windows machine, to know whether 6000.7 LTS must be installed.
-2. The path of the Srishti clone on Windows, so a Remote Control session can open `unity/` there.
-3. Confirm Windows x64 as the first target (macOS later).
-4. CI licence choice (section 6); A is assumed until you say otherwise.
+1. Installed Editor versions on the Windows PC (`unity editors list`), to know whether 6000.7 LTS must be installed.
+2. Path of the Srishti clone on the Windows PC.
+3. GPU model of the Windows PC (the High tier reference) and whether a laptop is available for the Medium tier.
+4. Budget for licensed assets (water, trees, rock packs) or a CC0-only rule.
 
-## 10. Sources
+## 11. Sources
 
-- Unity 6.7 LTS announcement: https://unity.com/blog/unity-6.7-lts-is-now-available
-- glTFast package (latest 6.22.0, Unity 6.0+): https://packages.unity.com/com.unity.cloud.gltfast
+- Unity 6.7 LTS: https://unity.com/blog/unity-6.7-lts-is-now-available
+- Unity render pipeline strategy for 2026 (summary): https://80.lv/articles/unity-unveils-2026-render-pipelines-strategy
 - GameCI activation: https://game.ci/docs/github/activation/
 - Unity plans and pricing: https://unity.com/en/products/pricing-updates
-- Unity agent skills used for this plan: `using-unity`, `new-unity-project`, `unity-cli`, `ui`
