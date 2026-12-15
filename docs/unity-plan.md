@@ -1,6 +1,6 @@
 # Unity world client: requirements and plan
 
-Version 3, 2026-12-14. Status: planned, not started.
+Version 4, 2026-12-15. Status: planned, not started.
 
 ## 1. Goal
 
@@ -44,11 +44,11 @@ Editor setup on the Windows PC: Editor `6000.7.x`, **Universal 3D** template, Wi
 
 - Unity's render pipeline strategy for 2026 puts all new work into URP; HDRP gets maintenance only, with no new features ([80.lv summary of Unity's strategy](https://80.lv/articles/unity-unveils-2026-render-pipelines-strategy)). The planned URP lighting work is what a photoreal world needs: physical light units, auto exposure, a physical sky with a dynamic sky manager, real-time global illumination and screen-space reflections.
 - Srishti is a long-lived project heading to Unity 7. HDRP would give a stronger look today (built-in water system, volumetric clouds) but on a pipeline with no new development, and moving later means redoing every material, light and effect.
-- URP also scales down: the same project gets a Medium tier for laptops.
+- URP also scales down, which matters because the development PC has a 4 GB entry-level GPU.
 
 What URP lacks today and how the plan covers it: water (custom Shader Graph in phase 4), volumetric clouds and fog (skybox clouds and height fog first, a custom volumetric pass later), physically based sky (procedural sky now, Unity's physical sky when it ships in URP).
 
-Project settings: Linear colour space, Forward+ renderer, HDR, SRP Batcher and GPU Resident Drawer on, soft shadows with 4 cascades, SSAO, Asset Serialization Force Text, Visible Meta Files. Two quality tiers: **High** (Rajendra's PC, the visual reference) and **Medium** (laptop class).
+Project settings: Linear colour space, Forward+ renderer, HDR, SRP Batcher and GPU Resident Drawer on, soft shadows with 4 cascades, SSAO, Asset Serialization Force Text, Visible Meta Files. Two quality tiers: **Medium**, the performance reference, measured on the development PC (GTX 1050 Ti, 4 GB VRAM): 1080p at 60 fps with a tight texture budget (2K terrain layers, 1K props, compressed, mipmapped); **High**, the visual target for 6 GB+ GPUs (RTX 3060 class): 4K hero textures, more shadow distance and vegetation density, checked when such a GPU is available.
 
 ### 2.3 Scale: real metres
 
@@ -163,7 +163,7 @@ Days are working days for one developer with Claude, tests included. **Win** mar
 - **Vegetation** (3.5 days): two or three tree species made in Blender (geometry nodes or Sapling, with CC0 bark and leaf textures) with LODs, a custom wind shader, grass and ground plants, seeded scatter by tile kind, season colour.
 - **Stones and mountains** (1.5 days): stone scatter, rock outcrops and cliffs with LODs, mountain rock and snow materials.
 - **Light and atmosphere** (1.5 days): exposure, tonemapping, height fog, SSAO, shadow cascades, reflection probes, High and Medium tiers.
-- **Done when:** at the High tier, flying low over the world at noon, dusk and night reads as a natural landscape with no visible tiling, popping or floating objects, and the Medium tier runs at 60 fps on the reference laptop class. **Milestone: landscape, day 20.**
+- **Done when:** flying low over the world at noon, dusk and night reads as a natural landscape with no visible tiling, popping or floating objects, and the Medium tier holds 60 fps at 1080p on the development PC within 3.5 GB of VRAM. **Milestone: landscape, day 20.**
 
 ### Phase 5: Resources and structures in the world (2 days)
 - Resource entities per 2.7 (tree stands that thin, berry bushes, stone, clay and ore deposits), updated from frame `resources`; structure prefabs per recipe (lean-to, brick hut, store, field with crop growth, pen, kiln, workshop, palisade, records house, ruins) as simple, well-lit placeholders until real models exist; settlement rings and names.
@@ -183,7 +183,7 @@ Days are working days for one developer with Claude, tests included. **Win** mar
 - Mixer groups (Music, Alerts, World); music beds from `playlist.json` with crossfades; alert sounds within the audio plan's budget; positional world sound by landscape (wind on hills, water by rivers and lakes, birds in forests by day, insects at night, crowd near settlements) as sounds become available from `docs/audio-plan.md`.
 
 ### Phase 10: Scale and performance (5 days, Win)
-- Targets: High tier 1080p at 60 fps on Rajendra's PC with a 500-person world (about 1,500 movers) and full scenery; Medium tier recorded on a laptop-class GPU.
+- Targets: Medium tier 1080p at 60 fps on the development PC (GTX 1050 Ti, i5-8300H) with a 500-person world (about 1,500 movers) and full scenery, under 3.5 GB of VRAM; High tier recorded on a 6 GB+ GPU when one is available.
 - Terrain and scatter streaming by distance, vegetation and rock LODs and impostors for far trees, VAT crowd for far figures, animation only in view, off-thread snapshot parsing, zero steady-state GC allocation. Results recorded in this file.
 
 ### Phase 11: Tests, CI and release (3 days)
@@ -256,7 +256,7 @@ Plan: A now, B once releases carry the Unity client regularly.
 | URP water and atmosphere fall short of the photoreal goal | Custom Shader Graph and render passes, improved over time; physical sky when URP ships it |
 | Few CC0 assets of the needed quality (trees especially) | Make them in Blender with geometry nodes; CC0 textures only for surfaces |
 | A third-party asset turns out to carry other terms | Per-asset licence check and `LICENSES.md`; CI check; replace on doubt |
-| Photoreal scenery and 1,500 figures miss 60 fps | High and Medium tiers, streaming, LODs and impostors, VAT crowd, measured in phase 10 |
+| Photoreal scenery and 1,500 figures miss 60 fps on the 4 GB development GPU | Medium tier is the measured target; texture and VRAM budget from phase 0; streaming, LODs and impostors, VAT crowd, measured in phase 10 |
 | Seeded decoration contradicts the simulation | Rules in 2.7, determinism tests in `Core.Tests` |
 | Git LFS with the SHA-256 repository | Trial in phase 0; separate asset repository as fallback |
 | Protocol drift between Rust, TypeScript and C# | Version check and fixture contract tests in CI |
@@ -265,8 +265,11 @@ Plan: A now, B once releases carry the Unity client regularly.
 ## 10. Machine and inputs for phase 0
 
 - Windows PC: Srishti clone at `D:\projects\Srishti`; Unity Editor, Unity MCP and the Unity plugin installed. Claude works on it through a Remote Control session in that folder.
-- To read at the start of phase 0: installed Editor versions and modules (`unity editors list`), and the GPU model, which is the High tier reference.
-- A laptop-class machine for checking the Medium tier, when one is available.
+- Installed: Unity 6000.7.0f1 LTS (Windows Mono and Web modules; Universal 3D template ready), Unity Personal signed in and active, Unity Hub 4.0.3 (Microsoft Store build), Blender 5.3, Git LFS 3.8.0, Visual Studio 2022 with C++ tools.
+- Machine: Intel i5-8300H (4 cores, 8 threads), 24 GB RAM, NVIDIA GTX 1050 Ti 4 GB plus Intel UHD 630, Windows 11 Pro; 57 GB free on D:, where the project and its `Library` live.
+- Before phase 0: update the NVIDIA driver (installed 457.49 is years old); install the standalone Unity CLI (`winget install Unity.CLI`), because the Hub's Store build hides its CLI from the terminal; set up Unity MCP with `unity mcp configure` once the project exists.
+- Not needed yet: Windows IL2CPP and Mac Build Support modules.
+- A 6 GB+ GPU for checking the High tier, when one is available.
 
 ## 11. Sources
 
