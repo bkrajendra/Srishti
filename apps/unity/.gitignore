@@ -12,6 +12,7 @@
 .vs/
 .idea/
 *.csproj
+!/Core.Tests/Core.Tests.csproj
 *.sln
 *.slnx
 *.pidb
@@ -24,3 +25,7 @@
 *.log
 *.DotSettings.user
 /AgentScripts/
+
+# dotnet test
+/Core.Tests/bin/
+/Core.Tests/obj/

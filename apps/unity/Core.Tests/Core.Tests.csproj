@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tests Assets/Srishti/Core without Unity: dotnet test apps/unity/Core.Tests -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Runs on a newer runtime too, such as the SDK bundled with the Unity Editor. -->
+    <RollForward>Major</RollForward>
+    <!-- What Unity compiles Core with. -->
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Srishti.Core.Tests</RootNamespace>
+    <AssemblyName>Srishti.Core.Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <!-- SourceLink only accepts SHA-1 commits; this repository uses SHA-256. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../Assets/Srishti/Core/**/*.cs" LinkBase="Core" />
+    <Content Include="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The version inside com.unity.nuget.newtonsoft-json 3.2.2. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+</Project>
