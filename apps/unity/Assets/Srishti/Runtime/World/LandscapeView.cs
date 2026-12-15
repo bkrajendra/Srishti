@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Srishti.Core.Landscape;
+using Srishti.Core.Protocol;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Srishti.Runtime.World
+{
+    /// <summary>
+    /// Draws the host's land and water: a grid of Unity terrains at true scale, with water surfaces.
+    /// Shapes are worked out on background threads; the scene gets one block per frame.
+    /// </summary>
+    public sealed class LandscapeView : MonoBehaviour
+    {
+        /// <summary>Most tiles along a terrain block's side.</summary>
+        const int BlockTiles = 40;
+        const int HeightSamples = 257;
+        const int CoverSamples = 256;
+
+        [SerializeField] WorldClient client;
+        [SerializeField] Material terrainMaterial;
+        [SerializeField] Material waterMaterial;
+
+        readonly List<UnityEngine.Object> _owned = new();
+        TerrainLayer[] _layers;
+        GameObject _root;
+        TerrainGrid _grid;
+        ulong _seed;
+        CancellationTokenSource _building;
+
+        /// <summary>Heights of the land that is shown, or null before the first world.</summary>
+        public HeightField Heights { get; private set; }
+        public bool Ready { get; private set; }
+        /// <summary>A new land is complete.</summary>
+        public event Action Built;
+
+        sealed class Block
+        {
+            public int X, Y;
+            public float[,] Heights;
+            public float[,,] Cover;
+            public WaterSurface Water;
+        }
+
+        void OnEnable()
+        {
+            client.Store.SnapshotApplied += OnSnapshot;
+            if (client.Store.HasWorld) OnSnapshot();
+        }
+
+        void OnDisable()
+        {
+            client.Store.SnapshotApplied -= OnSnapshot;
+            _building?.Cancel();
+        }
+
+        void OnDestroy()
+        {
+            Clear();
+            if (_layers != null) GroundTextures.Destroy(_layers);
+        }
+
+        async void OnSnapshot()
+        {
+            var grid = client.Store.Terrain;
+            var seed = client.Store.Status.Seed;
+            // Every reconnect brings a snapshot, nearly always of the same land.
+            if (_grid != null && seed == _seed && Same(grid, _grid)) return;
+            _building?.Cancel();
+            _building = new CancellationTokenSource();
+            var stop = _building.Token;
+            _grid = grid;
+            _seed = seed;
+            try
+            {
+                await Build(grid, seed, stop);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e)
+            {
+                _grid = null;
+                Debug.LogException(e, this);
+            }
+        }
+
+        static bool Same(TerrainGrid a, TerrainGrid b) =>
+            a.Width == b.Width && a.Height == b.Height
+            && a.Tiles.SequenceEqual(b.Tiles) && a.Elevation.SequenceEqual(b.Elevation);
+
+        async Awaitable Build(TerrainGrid grid, ulong seed, CancellationToken stop)
+        {
+            var columns = Mathf.CeilToInt(grid.Width / (float)BlockTiles);
+            var rows = Mathf.CeilToInt(grid.Height / (float)BlockTiles);
+            var (heights, blocks) = await Task.Run(() => Shape(grid, seed, columns, rows, stop), stop);
+            // The await returns to the main thread, where this object may be gone by now.
+            stop.ThrowIfCancellationRequested();
+
+            Clear();
+            Ready = false;
+            Heights = heights;
+            _layers ??= GroundTextures.CreateLayers();
+            _root = new GameObject("Landscape");
+            _root.transform.SetParent(transform, false);
+            var size = new Vector3(
+                TileSpace.ToMetres(grid.Width) / columns,
+                heights.Highest - heights.Lowest,
+                TileSpace.ToMetres(grid.Height) / rows);
+            var terrains = new Terrain[columns, rows];
+            foreach (var block in blocks)
+            {
+                terrains[block.X, block.Y] = AddTerrain(block, size, heights.Lowest);
+                AddWater(block);
+                await Awaitable.NextFrameAsync(stop);
+            }
+            for (var y = 0; y < rows; y++)
+                for (var x = 0; x < columns; x++)
+                    terrains[x, y].SetNeighbors(
+                        x > 0 ? terrains[x - 1, y] : null,
+                        y < rows - 1 ? terrains[x, y + 1] : null,
+                        x < columns - 1 ? terrains[x + 1, y] : null,
+                        y > 0 ? terrains[x, y - 1] : null);
+            Ready = true;
+            Built?.Invoke();
+        }
+
+        static (HeightField, Block[]) Shape(TerrainGrid grid, ulong seed, int columns, int rows, CancellationToken stop)
+        {
+            var heights = new HeightField(grid, seed);
+            var cover = new GroundCover(grid, heights, seed);
+            var range = heights.Highest - heights.Lowest;
+            var tilesX = grid.Width / (float)columns;
+            var tilesY = grid.Height / (float)rows;
+            var blocks = new Block[columns * rows];
+            // Leave a core for drawing.
+            var options = new ParallelOptions { CancellationToken = stop, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) };
+            Parallel.For(0, blocks.Length, options, i =>
+            {
+                var block = blocks[i] = new Block { X = i % columns, Y = i / columns };
+                const int steps = HeightSamples - 1;
+                block.Heights = new float[HeightSamples, HeightSamples];
+                heights.Fill(block.Heights, block.X * steps, block.Y * steps, tilesX / steps, tilesY / steps, heights.Lowest, range);
+
+                block.Cover = new float[CoverSamples, CoverSamples, GroundCover.LayerCount];
+                var weights = new float[GroundCover.LayerCount];
+                for (var y = 0; y < CoverSamples; y++)
+                    for (var x = 0; x < CoverSamples; x++)
+                    {
+                        // The outer samples lie on the block's edges, so neighbours agree there.
+                        cover.WeightsAt(
+                            (block.X + x / (CoverSamples - 1f)) * tilesX,
+                            (block.Y + y / (CoverSamples - 1f)) * tilesY, weights);
+                        for (var l = 0; l < weights.Length; l++) block.Cover[y, x, l] = weights[l];
+                    }
+
+                // Cells run from -1, half a tile before the first centre.
+                int Cell(int b, int count, int size) => b == 0 ? -1 : b == count ? size : b * size / count;
+                block.Water = WaterSurface.Build(heights,
+                    Cell(block.X, columns, grid.Width), Cell(block.Y, rows, grid.Height),
+                    Cell(block.X + 1, columns, grid.Width), Cell(block.Y + 1, rows, grid.Height));
+            });
+            return (heights, blocks);
+        }
+
+        Terrain AddTerrain(Block block, Vector3 size, float lowest)
+        {
+            var data = Own(new TerrainData
+            {
+                name = $"Land {block.X},{block.Y}",
+                heightmapResolution = HeightSamples,
+                alphamapResolution = CoverSamples,
+                baseMapResolution = 512,
+            });
+            // Setting the resolution resets the size.
+            data.size = size;
+            data.terrainLayers = _layers;
+            data.SetHeights(0, 0, block.Heights);
+            data.SetAlphamaps(0, 0, block.Cover);
+
+            var go = Terrain.CreateTerrainGameObject(data);
+            go.name = data.name;
+            go.transform.SetParent(_root.transform, false);
+            go.transform.localPosition = new Vector3(block.X * size.x, lowest, block.Y * size.z);
+            var terrain = go.GetComponent<Terrain>();
+            terrain.materialTemplate = terrainMaterial;
+            // Instanced terrain is cheaper, but in a built player Unity 6000.7.0f1 leaves its normal map null
+            // for terrain made at run time, and the land gets no sunlight.
+            terrain.drawInstanced = false;
+            terrain.allowAutoConnect = false;
+            terrain.heightmapPixelError = 2;
+            terrain.basemapDistance = 1200;
+            terrain.shadowCastingMode = ShadowCastingMode.On;
+            terrain.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            return terrain;
+        }
+
+        void AddWater(Block block)
+        {
+            var p = block.Water.Positions;
+            if (p.Count == 0) return;
+            var mesh = Own(new Mesh { name = $"Water {block.X},{block.Y}" });
+            mesh.SetVertices(Enumerable.Range(0, p.Count / 3).Select(i => new Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])).ToList());
+            mesh.SetTriangles(block.Water.Triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.UploadMeshData(true);
+            var go = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(_root.transform, false);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var drawn = go.GetComponent<MeshRenderer>();
+            drawn.sharedMaterial = waterMaterial;
+            drawn.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        T Own<T>(T made) where T : UnityEngine.Object
+        {
+            _owned.Add(made);
+            return made;
+        }
+
+        void Clear()
+        {
+            if (_root != null) Destroy(_root);
+            foreach (var made in _owned) Destroy(made);
+            _owned.Clear();
+        }
+    }
+}

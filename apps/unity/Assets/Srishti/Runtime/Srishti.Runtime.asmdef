@@ -2,7 +2,8 @@
     "name": "Srishti.Runtime",
     "rootNamespace": "Srishti.Runtime",
     "references": [
-        "Srishti.Core"
+        "Srishti.Core",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
