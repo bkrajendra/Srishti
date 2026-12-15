@@ -1,0 +1,16 @@
+{
+    "name": "Srishti.Runtime",
+    "rootNamespace": "Srishti.Runtime",
+    "references": [
+        "Srishti.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

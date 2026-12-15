@@ -1,0 +1,26 @@
+# Unity generated
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Bb]uild/
+/[Bb]uilds/
+/[Mm]emory[Cc]aptures/
+
+# IDE
+.vs/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.pidb
+*.booproj
+*.userprefs
+
+# Unity and tool leftovers
+/[Rr]ecordings/
+/.utmp/
+*.log
+*.DotSettings.user
+/AgentScripts/

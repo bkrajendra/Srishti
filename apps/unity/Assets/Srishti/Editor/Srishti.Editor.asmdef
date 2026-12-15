@@ -1,0 +1,19 @@
+{
+    "name": "Srishti.Editor",
+    "rootNamespace": "Srishti.Editor",
+    "references": [
+        "Srishti.Core",
+        "Srishti.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

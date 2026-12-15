@@ -1,2 +1,18 @@
 packaging/start.cmd text eol=crlf
 packaging/start.sh text eol=lf
+
+# BEGIN unity vcs merge-setup
+# Unity scene and prefab merging. Managed block: edits here are overwritten.
+*.anim merge=unityyamlmerge
+*.asset merge=unityyamlmerge
+*.controller merge=unityyamlmerge
+*.mat merge=unityyamlmerge
+*.physicMaterial merge=unityyamlmerge
+*.prefab merge=unityyamlmerge
+*.unity merge=unityyamlmerge
+# END unity vcs merge-setup
+
+# Unity client: text files stay LF on every platform (binary assets are detected and left alone)
+apps/unity/** text=auto eol=lf
+apps/unity/**/*.meta text eol=lf
+apps/unity/**/*.terrainlayer merge=unityyamlmerge
