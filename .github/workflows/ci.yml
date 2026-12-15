@@ -74,6 +74,25 @@ jobs:
       - run: pnpm --filter @srishti/web test
       - run: pnpm --filter @srishti/web build
 
+  unity-core:
+    # Unity client logic (protocol, world state, stream) as plain .NET: no Unity licence needed.
+    # The tests also compare the C# protocol version, event kinds and enums with the Rust sources.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet test apps/unity/Core.Tests
+
   e2e:
     # Browser observer against a real host: render, inspect, controls, and the world keeps
     # running with no viewer connected.

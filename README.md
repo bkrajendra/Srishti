@@ -139,7 +139,7 @@ Milestones **M0a** to **M6a** and the protocol part of **M6b** are done (see [do
 
 - **M6b (protocol part), observer stream at scale.** Frames are built from light queries, carry births, deaths and building changes themselves instead of forcing a fresh snapshot, and each viewer gets only what changed in the part of the map it is looking at. A 500-person world at 10x costs about 213 KB/s for the whole map and 40 KB/s for a close view. LOD, culling and the real-GPU frame-rate check are still open.
 
-M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): places spread, split and merge, and with grievances between places they now turn hostile, raid each other and go to war. Next: the rest of M6b (rendering). A Unity desktop client in `apps/unity`, beside (not replacing) the browser observer and using the same protocol, is under way (phase 0 done), planned in [docs/unity-plan.md](docs/unity-plan.md): a photorealistic world first (land, water, trees, rock), then the existing people and animals as FBX, with realistic humans and animals later. Art is self-made or CC0 only. The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
+M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): places spread, split and merge, and with grievances between places they now turn hostile, raid each other and go to war. Next: the rest of M6b (rendering). A Unity desktop client in `apps/unity`, beside (not replacing) the browser observer and using the same protocol, is under way (phases 0 and 1 done), planned in [docs/unity-plan.md](docs/unity-plan.md): a photorealistic world first (land, water, trees, rock), then the existing people and animals as FBX, with realistic humans and animals later. Art is self-made or CC0 only. The full M5 and M6 milestone list, a spec gap check and the open owner decisions are in [docs/plan.md](docs/plan.md#roadmap-after-m4-planned-2026-12-10).
 
 ## Layout
 
@@ -153,7 +153,7 @@ M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): pla
 | `crates/srishti-cognition` | Agent runtime: model registry, prompts, reply parsing, Rig backend, offline scripted mind |
 | `services/srishti-host` | Long-running host: scheduler thread, checkpoints, lease, Axum API, CLI |
 | `apps/web` | Browser observer: React + Vite + Babylon.js (WebGL 2), Tailwind, Zustand, TanStack Query |
-| `apps/unity` | Unity 6.7 LTS (URP) desktop client, in progress: renders the same world towards photorealism, beside the browser observer. Phase 0 done (project, packages, quality tiers Medium and High, assemblies); requirements and plan in [docs/unity-plan.md](docs/unity-plan.md) |
+| `apps/unity` | Unity 6.7 LTS (URP) desktop client, in progress: renders the same world towards photorealism, beside the browser observer. Phase 0 (project, packages, quality tiers Medium and High, assemblies) and phase 1 (protocol v2 in C#, live world store, reconnecting stream, HTTP client; `dotnet test apps/unity/Core.Tests`, no Unity licence needed) done; requirements and plan in [docs/unity-plan.md](docs/unity-plan.md) |
 | `apps/web/public/audio/music` | Background music beds and `playlist.json` (copied to `dist`, streamed, not bundled) |
 | `apps/web/public/audio/ui` | Short alert sounds for live notices (made once with ElevenLabs, committed as MP3) |
 | `infra/compose` | PostgreSQL (and optional containerised host) for local use |
@@ -408,4 +408,6 @@ cargo run --release -p srishti-host --example bench -- 500 7                    
 
 Web: `pnpm --filter @srishti/web typecheck`, `test` and `build`. End to end (needs a running host serving `apps/web/dist`): `node apps/web/e2e/observer.e2e.cjs http://127.0.0.1:8080`. Stream budget (needs a host with no admin token): `node apps/web/e2e/stream-bytes.cjs http://127.0.0.1:8080 10 400000` prints bytes per second for the whole map and a small view and fails above 400 KB/s.
 
-CI runs fmt, clippy (`-D warnings`), the Rust suite against both backends, the 30-year soak, the web checks, and the end-to-end observer test in headless Chromium.
+Unity client logic (no Unity licence needed, .NET 8 SDK): `dotnet test apps/unity/Core.Tests`. Re-record its fixtures from a fresh throwaway host with `node apps/unity/tools/record-fixtures.mjs [host binary]` (about 4 minutes).
+
+CI runs fmt, clippy (`-D warnings`), the Rust suite against both backends, the 30-year soak, the web checks, the Unity client's .NET tests, and the end-to-end observer test in headless Chromium.

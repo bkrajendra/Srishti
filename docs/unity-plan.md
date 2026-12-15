@@ -1,6 +1,8 @@
 # Unity world client: requirements and plan
 
-Version 4, 2026-12-15. Status: phase 0 done 2026-12-15 (68b0786); phase 1 next.
+Version 4, 2026-12-15. Status: phase 0 done 2026-12-15 (68b0786); phase 1 done 2026-12-15 (d7a8825, 72 tests, CI job `unity-core`); phase 2 next.
+
+Phase 1 notes: recorded fixtures cover 31 of 63 event kinds (the rest are checked by name against the Rust sources). The host re-sends a building only when it starts, finishes, falls to ruin or is harvested, so wear, stock and crop growth in between need an HTTP fetch, or a host change, when fields and buildings are drawn.
 
 ## 1. Goal
 
