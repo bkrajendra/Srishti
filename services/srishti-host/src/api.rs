@@ -65,17 +65,56 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/v1/world/llm-calls/{id}", get(llm_call))
         .route("/v1/agents/{id}/llm-calls", get(agent_llm_calls))
         .route("/v1/cognition/models", get(models))
-        .route("/v1/world/stream", get(stream))
         .merge(control)
+        // JSON such as terrain and entities shrinks 5-10x; the stream below stays uncompressed.
+        .layer(tower_http::compression::CompressionLayer::new())
+        .route("/v1/world/stream", get(stream))
         .with_state(state);
     match web_dir {
         // Static observer app; unknown paths fall back to index.html for client-side routing.
-        Some(dir) => api.fallback_service(
+        Some(dir) => api.merge(static_files(
             tower_http::services::ServeDir::new(dir)
+                .precompressed_br()
+                .precompressed_gzip()
                 .fallback(tower_http::services::ServeFile::new(dir.join("index.html"))),
-        ),
+        )),
         None => api,
     }
+}
+
+/// Serves a static directory with cache headers: Vite's hashed `/assets/` never change, so
+/// browsers keep them for a year; pages revalidate every time; the rest (models, audio,
+/// images) for an hour, then revalidate by ETag. `.br` / `.gz` siblings made at build time
+/// are sent when the browser accepts them.
+fn static_files<S>(svc: S) -> Router
+where
+    S: tower::Service<Request, Error = std::convert::Infallible> + Clone + Send + Sync + 'static,
+    S::Response: IntoResponse,
+    S::Future: Send + 'static,
+{
+    Router::new()
+        .fallback_service(svc)
+        .layer(middleware::from_fn(cache_control))
+}
+
+async fn cache_control(req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_owned();
+    let mut res = next.run(req).await;
+    let status = res.status();
+    if status.is_success() || status == StatusCode::NOT_MODIFIED {
+        let value = if path.starts_with("/assets/") {
+            "public, max-age=31536000, immutable"
+        } else if path.ends_with('/') || path.ends_with(".html") || !path.contains('.') {
+            "no-cache"
+        } else {
+            "public, max-age=3600"
+        };
+        res.headers_mut().insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static(value),
+        );
+    }
+    res
 }
 
 /// Puts the API and observer under `base_path` (e.g. `/live`) and, when given, a static
@@ -86,7 +125,13 @@ pub fn mount(app: Router, base_path: &str, site_dir: Option<&std::path::Path>) -
         return app;
     }
     let base: Arc<str> = base_path.into();
-    let site = site_dir.map(tower_http::services::ServeDir::new);
+    let site = site_dir.map(|d| {
+        static_files(
+            tower_http::services::ServeDir::new(d)
+                .precompressed_br()
+                .precompressed_gzip(),
+        )
+    });
     let svc = tower::service_fn(move |mut req: axum::extract::Request| {
         let (base, app, site) = (base.clone(), app.clone(), site.clone());
         async move {

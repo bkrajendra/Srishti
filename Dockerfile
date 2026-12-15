@@ -11,7 +11,10 @@ COPY apps/web/package.json apps/web/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --filter @srishti/web
 COPY apps/web apps/web
-RUN pnpm --filter @srishti/web build
+COPY site site
+# Brotli and gzip siblings are served as-is by the host (no per-request compression).
+RUN pnpm --filter @srishti/web build \
+    && node apps/web/scripts/precompress.mjs apps/web/dist site
 
 FROM rust:1.97.1-bookworm AS build
 WORKDIR /src
@@ -25,7 +28,7 @@ LABEL org.opencontainers.image.source="https://github.com/bkrajendra/Srishti" \
       org.opencontainers.image.description="Srishti host with browser observer and landing page"
 COPY --from=build /srishti-host /usr/local/bin/srishti-host
 COPY --from=web /src/apps/web/dist /usr/share/srishti/web
-COPY site /usr/share/srishti/site
+COPY --from=web /src/site /usr/share/srishti/site
 WORKDIR /var/lib/srishti
 ENV SRISHTI_BIND=0.0.0.0:8080 \
     SRISHTI_WEB_DIR=/usr/share/srishti/web \

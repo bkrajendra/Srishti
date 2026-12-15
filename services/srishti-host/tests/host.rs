@@ -913,3 +913,39 @@ async fn serves_observer_under_base_path_and_landing_page_at_root() {
     assert_eq!(http(addr, "GET", "/v1/world", None, None).await.0, 404);
     host.stop().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn static_files_are_precompressed_and_cached() {
+    let dir = tempfile::tempdir().unwrap();
+    let web = dir.path().join("web");
+    std::fs::create_dir_all(web.join("assets")).unwrap();
+    std::fs::write(web.join("index.html"), "observer-page").unwrap();
+    std::fs::write(web.join("assets/app-abc123.js"), "plain-js").unwrap();
+    std::fs::write(web.join("assets/app-abc123.js.br"), "brotli-js").unwrap();
+    let mut cfg = config(&dir, None);
+    cfg.server.web_dir = Some(web);
+    srishti_host::init_world(&cfg, world(), None).await.unwrap();
+    let host = srishti_host::start(&cfg, None).await.unwrap();
+
+    let get = |path: &'static str, enc: &'static str| async move {
+        let mut s = tokio::net::TcpStream::connect(host.addr).await.unwrap();
+        let req = format!(
+            "GET {path} HTTP/1.1\r\nHost: t\r\nAccept-Encoding: {enc}\r\nConnection: close\r\n\r\n"
+        );
+        s.write_all(req.as_bytes()).await.unwrap();
+        let mut raw = Vec::new();
+        s.read_to_end(&mut raw).await.unwrap();
+        String::from_utf8_lossy(&raw).to_ascii_lowercase()
+    };
+    let br = get("/assets/app-abc123.js", "br, gzip").await;
+    assert!(br.contains("content-encoding: br"), "{br}");
+    assert!(br.contains("cache-control: public, max-age=31536000, immutable"));
+    assert!(br.ends_with("brotli-js"));
+    let plain = get("/assets/app-abc123.js", "identity").await;
+    assert!(plain.ends_with("plain-js"));
+    let page = get("/", "br").await;
+    assert!(page.contains("cache-control: no-cache"), "{page}");
+    let json = get("/v1/world/terrain", "gzip").await;
+    assert!(json.contains("content-encoding: gzip"), "{json}");
+    host.stop().await.unwrap();
+}
