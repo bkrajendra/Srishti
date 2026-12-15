@@ -1,8 +1,10 @@
 # Unity world client: requirements and plan
 
-Version 4, 2026-12-15. Status: phase 0 done 2026-12-15 (68b0786); phase 1 done 2026-12-15 (d7a8825, 72 tests, CI job `unity-core`); phase 2 done 2026-12-15 (ea4fc71, b53fc24; 93 tests); phase 3 next.
+Version 4, 2026-12-15. Status: phase 0 done 2026-12-15 (68b0786); phase 1 done 2026-12-15 (d7a8825, 72 tests, CI job `unity-core`); phase 2 done 2026-12-15 (ea4fc71, b53fc24; 93 tests); phase 3 done 2026-12-15 (68d8132; 123 tests); phase 4 next, in parts (ground first).
 
 Phase 2 notes: Medium tier, 304 × 304 world, land and water only: 8 to 9 ms a frame at 1080p on the GTX 1050 Ti. Terrain uses ordinary (not instanced) drawing because instanced terrain drew nothing or no sunlight in the Windows player; revisit in phase 10. A 304 world takes 6 to 8 s to appear with one stutter of about 0.4 s. Ponds the simulation puts on steep slopes look like pits; improve in phase 4. New worlds default to 96 × 96 tiles. Screenshots in `docs/unity-screens/`.
+
+Phase 3 notes: 304 world, 490 movers, Medium, 1080p on the GTX 1050 Ti: 9.4 ms a frame on the map view, 12 ms following (worst frame 55 ms). The view filter cut movers sent from 490 to 116 up close. A click costs 20 to 30 ms on that world. Selecting buildings and settlements is untested (the test worlds had none yet).
 
 Phase 1 notes: recorded fixtures cover 31 of 63 event kinds (the rest are checked by name against the Rust sources). The host re-sends a building only when it starts, finishes, falls to ruin or is harvested, so wear, stock and crop growth in between need an HTTP fetch, or a host change, when fields and buildings are drawn.
 
