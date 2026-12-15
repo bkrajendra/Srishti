@@ -6,8 +6,8 @@ using UnityEngine.InputSystem;
 namespace Srishti.Runtime.View
 {
     /// <summary>
-    /// Debug camera until phase 3: WASD to fly, E and Q for up and down, right mouse button to look,
-    /// wheel for speed, Shift for four times as fast.
+    /// Debug camera, on while <see cref="CameraRig"/> says so: the mouse looks, WASD flies, E and Q go up and
+    /// down, the wheel sets the speed and Shift is four times as fast. It holds the pointer while it is on.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public sealed class FreeFlyCamera : MonoBehaviour
@@ -18,29 +18,18 @@ namespace Srishti.Runtime.View
         [SerializeField] LandscapeView landscape;
         [SerializeField] float metresPerSecond = 60;
 
-        void OnEnable() => landscape.Built += Overlook;
-        void OnDisable() => landscape.Built -= Overlook;
-
-        /// <summary>Looks across the whole map from its south side.</summary>
-        void Overlook()
-        {
-            float width = TileSpace.ToMetres(landscape.Heights.Width), depth = TileSpace.ToMetres(landscape.Heights.Height);
-            transform.position = new Vector3(width / 2, landscape.Heights.Highest + depth * 0.35f, -depth * 0.3f);
-            transform.LookAt(new Vector3(width / 2, 0, depth * 0.45f));
-        }
+        void OnEnable() => Cursor.lockState = CursorLockMode.Locked;
+        void OnDisable() => Cursor.lockState = CursorLockMode.None;
 
         void Update()
         {
             if (Mouse.current is { } mouse)
             {
                 metresPerSecond = Mathf.Clamp(metresPerSecond * Mathf.Pow(1.2f, Mathf.Clamp(mouse.scroll.ReadValue().y, -1, 1)), 2, 1000);
-                if (mouse.rightButton.isPressed)
-                {
-                    var moved = mouse.delta.ReadValue() * DegreesPerPixel;
-                    var angles = transform.eulerAngles;
-                    var pitch = Mathf.Clamp(Mathf.DeltaAngle(0, angles.x) - moved.y, -89, 89);
-                    transform.rotation = Quaternion.Euler(pitch, angles.y + moved.x, 0);
-                }
+                var moved = mouse.delta.ReadValue() * DegreesPerPixel;
+                var angles = transform.eulerAngles;
+                var pitch = Mathf.Clamp(Mathf.DeltaAngle(0, angles.x) - moved.y, -89, 89);
+                transform.rotation = Quaternion.Euler(pitch, angles.y + moved.x, 0);
             }
             if (Keyboard.current is { } keys)
             {

@@ -3,7 +3,8 @@
     "rootNamespace": "Srishti.Runtime",
     "references": [
         "Srishti.Core",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.Cinemachine"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

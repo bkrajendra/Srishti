@@ -109,6 +109,14 @@ namespace Srishti.Core.Landscape
             return level + (Math.Max(land, level + 0.3f) - level) * Smooth(-shore * 2);
         }
 
+        /// <summary>The surface someone there stands on or swims in: the ground, or the water over it.</summary>
+        public float SurfaceAt(float x, float y)
+        {
+            var ground = At(x, y);
+            var c = new Cell(this, x, y);
+            return c.Water > 0 && Shore(c, x, y) > 0 ? Math.Max(ground, Level(c)) : ground;
+        }
+
         /// <summary>Above 0 in water and below 0 on land, from 0.5 to -0.5; 0 is the shoreline.</summary>
         public float ShoreAt(float x, float y)
         {

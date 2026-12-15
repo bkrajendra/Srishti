@@ -46,6 +46,12 @@ namespace Srishti.Runtime.World
             public WaterSurface Water;
         }
 
+        /// <summary>Height of the ground, or of the water over it, at scene x, z.</summary>
+        public float SurfaceAt(float x, float z) => Heights.SurfaceAt(TileSpace.ToTiles(x), TileSpace.ToTiles(z));
+
+        /// <summary>Where a place in tiles is in the scene.</summary>
+        public Vector3 OnSurface(float x, float y) => new(TileSpace.ToMetres(x), Heights.SurfaceAt(x, y), TileSpace.ToMetres(y));
+
         void OnEnable()
         {
             client.Store.SnapshotApplied += OnSnapshot;

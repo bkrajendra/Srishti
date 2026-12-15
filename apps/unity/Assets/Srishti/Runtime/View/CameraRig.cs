@@ -1,0 +1,255 @@
+using System;
+using Srishti.Core.Landscape;
+using Srishti.Core.View;
+using Srishti.Runtime.World;
+using Unity.Cinemachine;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Srishti.Runtime.View
+{
+    public enum CameraMode { Overview, Ground, Fly }
+
+    /// <summary>
+    /// Moves the camera. Over the map: WASD, arrows or the screen's edge pan, right drag turns, the wheel
+    /// zooms to the pointer. On the ground: WASD walks, right drag looks, the wheel sets the distance to
+    /// whoever is followed. G changes between the two, F follows the selected person or animal, C goes to
+    /// the selection, Home shows the whole world, F1 is the debug fly camera. The rigs in Core decide where
+    /// the camera is; Cinemachine blends between them.
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    public sealed class CameraRig : MonoBehaviour
+    {
+        const float DegreesPerPixel = 0.2f;
+        const float ZoomPerNotch = 0.82f;
+        const float EdgePixels = 6;
+        /// <summary>Share of its distance that the map camera moves in a second.</summary>
+        const float PanPerSecond = 0.9f;
+        const float WalkMetresPerSecond = 6;
+        const float CheckViewEvery = 0.25f;
+
+        [SerializeField] WorldClient client;
+        [SerializeField] LandscapeView landscape;
+        [SerializeField] Selection selection;
+        [SerializeField] Camera view;
+        [SerializeField] CinemachineBrain brain;
+        [SerializeField] CinemachineCamera overviewCamera;
+        [SerializeField] CinemachineCamera groundCamera;
+        [SerializeField] FreeFlyCamera flyCamera;
+
+        readonly System.Numerics.Vector3[] _corners = new System.Numerics.Vector3[4];
+        OverviewRig _overview;
+        GroundRig _ground;
+        ViewArea? _reported;
+        float _checkViewAt;
+        bool _turning;
+
+        public CameraMode Mode { get; private set; }
+        /// <summary>The camera stays with the selected person or animal.</summary>
+        public bool Following { get; private set; }
+
+        void OnEnable()
+        {
+            landscape.Built += OnBuilt;
+            selection.Changed += OnSelected;
+            CinemachineCore.CameraUpdatedEvent.AddListener(KeepAboveGround);
+            if (landscape.Ready) OnBuilt();
+        }
+
+        void OnDisable()
+        {
+            landscape.Built -= OnBuilt;
+            selection.Changed -= OnSelected;
+            CinemachineCore.CameraUpdatedEvent.RemoveListener(KeepAboveGround);
+        }
+
+        void OnBuilt()
+        {
+            float width = TileSpace.ToMetres(landscape.Heights.Width), depth = TileSpace.ToMetres(landscape.Heights.Height);
+            _overview = new OverviewRig(width, depth, landscape.SurfaceAt);
+            _ground = new GroundRig(width, depth, landscape.SurfaceAt);
+            _reported = null;
+            Following = false;
+            SetMode(CameraMode.Overview);
+        }
+
+        void OnSelected()
+        {
+            if (!selection.IsMover) StopFollowing();
+        }
+
+        public void SetMode(CameraMode mode)
+        {
+            if (_overview == null) return;
+            if (mode == CameraMode.Ground && Mode != CameraMode.Ground) EnterGround();
+            if (mode == CameraMode.Overview && Mode == CameraMode.Ground)
+            {
+                _overview.MoveTo(_ground.X, _ground.Z);
+                _overview.Face(_ground.Yaw);
+                _overview.CentreOn(_ground.X, _ground.Z);
+                _overview.Snap();
+            }
+            Mode = mode;
+            flyCamera.enabled = mode == CameraMode.Fly;
+            brain.enabled = mode != CameraMode.Fly;
+            overviewCamera.Priority = mode == CameraMode.Overview ? 10 : 0;
+            groundCamera.Priority = mode == CameraMode.Ground ? 10 : 0;
+        }
+
+        void EnterGround()
+        {
+            Following |= selection.IsMover;
+            var yaw = Mode == CameraMode.Fly ? view.transform.eulerAngles.y : _overview.Yaw;
+            if (Following && selection.TryPlace(out var feet, out _)) _ground.Enter(feet.x, feet.z, yaw);
+            else _ground.Enter(_overview.FocusX, _overview.FocusZ, yaw);
+        }
+
+        /// <summary>Follows the selected person or animal from close by.</summary>
+        public void Follow()
+        {
+            if (!selection.IsMover) return;
+            Following = true;
+            SetMode(CameraMode.Ground);
+        }
+
+        public void StopFollowing()
+        {
+            Following = false;
+            _ground?.LetGo();
+        }
+
+        /// <summary>Goes to the selection.</summary>
+        public void Centre()
+        {
+            if (_overview == null || !selection.TryPlace(out var feet, out _)) return;
+            if (Mode == CameraMode.Ground && selection.IsMover)
+            {
+                Follow();
+                return;
+            }
+            SetMode(CameraMode.Overview);
+            _overview.CentreOn(feet.x, feet.z);
+        }
+
+        public void WholeWorld()
+        {
+            if (_overview == null) return;
+            StopFollowing();
+            SetMode(CameraMode.Overview);
+            _overview.WholeWorld();
+        }
+
+        void Update()
+        {
+            if (_overview == null) return;
+            var dt = Time.unscaledDeltaTime;
+            if (Keyboard.current is { } keys) ReadKeys(keys);
+            if (Mode == CameraMode.Fly)
+            {
+                ReportView();
+                return;
+            }
+            Move(dt);
+            if (Following)
+            {
+                if (selection.TryPlace(out var feet, out _))
+                {
+                    if (Mode == CameraMode.Ground) _ground.Trail(feet.x, feet.z);
+                    else _overview.MoveTo(feet.x, feet.z);
+                }
+                else StopFollowing();
+            }
+            if (Mode == CameraMode.Ground) Put(groundCamera, _ground.Advance(dt));
+            else Put(overviewCamera, _overview.Advance(dt));
+            ReportView();
+        }
+
+        void ReadKeys(Keyboard keys)
+        {
+            if (keys.f1Key.wasPressedThisFrame) SetMode(Mode == CameraMode.Fly ? CameraMode.Overview : CameraMode.Fly);
+            if (keys.homeKey.wasPressedThisFrame) WholeWorld();
+            if (Mode == CameraMode.Fly) return;
+            if (keys.gKey.wasPressedThisFrame) SetMode(Mode == CameraMode.Ground ? CameraMode.Overview : CameraMode.Ground);
+            if (keys.cKey.wasPressedThisFrame) Centre();
+            if (keys.fKey.wasPressedThisFrame)
+            {
+                if (Following) StopFollowing();
+                else Follow();
+            }
+        }
+
+        void Move(float dt)
+        {
+            var move = Vector2.zero;
+            if (Keyboard.current is { } keys)
+            {
+                float Axis(Key plus, Key plus2, Key minus, Key minus2) =>
+                    (keys[plus].isPressed || keys[plus2].isPressed ? 1 : 0) - (keys[minus].isPressed || keys[minus2].isPressed ? 1 : 0);
+                move = new Vector2(Axis(Key.D, Key.RightArrow, Key.A, Key.LeftArrow), Axis(Key.W, Key.UpArrow, Key.S, Key.DownArrow));
+                if (keys.shiftKey.isPressed) move *= 3;
+            }
+            if (Mouse.current is { } mouse)
+            {
+                var at = mouse.position.ReadValue();
+                var inside = at.x >= 0 && at.y >= 0 && at.x < Screen.width && at.y < Screen.height;
+                // A drag that began outside the window isn't meant for the world.
+                _turning = mouse.rightButton.isPressed && (_turning || inside && mouse.rightButton.wasPressedThisFrame);
+                if (_turning)
+                {
+                    var by = mouse.delta.ReadValue() * DegreesPerPixel;
+                    if (Mode == CameraMode.Ground) _ground.Turn(by.x, -by.y);
+                    else _overview.Turn(by.x, -by.y);
+                }
+                else if (inside && Application.isFocused && Mode == CameraMode.Overview && move == Vector2.zero)
+                    move = new Vector2(
+                        at.x < EdgePixels ? -1 : at.x >= Screen.width - EdgePixels ? 1 : 0,
+                        at.y < EdgePixels ? -1 : at.y >= Screen.height - EdgePixels ? 1 : 0);
+
+                var notches = Mathf.Clamp(mouse.scroll.ReadValue().y, -3, 3);
+                if (inside && notches != 0)
+                {
+                    var factor = Mathf.Pow(ZoomPerNotch, notches);
+                    if (Mode == CameraMode.Ground) _ground.Zoom(factor);
+                    // Whoever is followed stays in the middle.
+                    else if (!Following && Physics.Raycast(view.ScreenPointToRay(at), out var hit, view.farClipPlane)) _overview.Zoom(factor, ToCore(hit.point));
+                    else _overview.Zoom(factor);
+                }
+            }
+            if (move == Vector2.zero) return;
+            StopFollowing();
+            move *= dt * (Mode == CameraMode.Ground ? WalkMetresPerSecond : PanPerSecond * _overview.Distance);
+            if (Mode == CameraMode.Ground) _ground.Walk(move.x, move.y);
+            else _overview.Pan(move.x, move.y);
+        }
+
+        static void Put(CinemachineCamera to, in CameraPose pose)
+        {
+            var eye = ToUnity(pose.Eye);
+            to.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(ToUnity(pose.LookAt) - eye));
+        }
+
+        /// <summary>A blend between two cameras goes in a straight line, which may lead through a hill.</summary>
+        void KeepAboveGround(CinemachineBrain updated)
+        {
+            if (updated != brain || !brain.IsBlending || landscape.Heights == null) return;
+            var p = view.transform.position;
+            view.transform.position = new Vector3(p.x, Mathf.Max(p.y, landscape.SurfaceAt(p.x, p.z) + 1), p.z);
+        }
+
+        /// <summary>Tells the host which part of the map is in view, so it sends only the movement there.</summary>
+        void ReportView()
+        {
+            if (Time.unscaledTime < _checkViewAt) return;
+            _checkViewAt = Time.unscaledTime + CheckViewEvery;
+            for (var i = 0; i < 4; i++) _corners[i] = ToCore(view.ViewportPointToRay(new Vector3(i & 1, i >> 1)).direction);
+            var heights = landscape.Heights;
+            var area = ViewArea.Of(ToCore(view.transform.position), _corners, heights.Lowest, heights.Width, heights.Height);
+            if (_reported is { } before && !area.DiffersFrom(before)) return;
+            _reported = area;
+            client.SetView(area);
+        }
+
+        static System.Numerics.Vector3 ToCore(Vector3 v) => new(v.x, v.y, v.z);
+        static Vector3 ToUnity(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+    }
+}

@@ -1,6 +1,8 @@
 using System;
 using Srishti.Core.Net;
+using Srishti.Core.View;
 using Srishti.Core.World;
+using Srishti.Runtime.Net;
 using UnityEngine;
 
 namespace Srishti.Runtime.World
@@ -19,10 +21,17 @@ namespace Srishti.Runtime.World
         [SerializeField] string host = "ws://" + HostAddress.Default;
 
         WorldStream _stream;
+        ViewArea? _view;
 
         public WorldStore Store { get; } = new();
+        /// <summary>Where people and animals are drawn at this moment.</summary>
+        public MoverTracks Tracks { get; private set; }
+        /// <summary>Single calls to the current host.</summary>
+        public HostApi Api { get; private set; }
         public ConnectionState Connection { get; private set; } = new();
         public event Action<ConnectionState> ConnectionChanged;
+
+        void Awake() => Tracks = new MoverTracks(Store);
 
         void Start()
         {
@@ -41,11 +50,24 @@ namespace Srishti.Runtime.World
                 Debug.LogError($"Not a host address: {address}", this);
                 return;
             }
+            Api = new HostApi(parsed);
             _stream = new WorldStream(parsed.Stream);
+            if (_view is { } view) SetView(view);
             _stream.Start();
         }
 
-        void Update() => _stream?.Drain(ApplyBudget, Store.Apply, OnConnection);
+        /// <summary>Asks the host for movement in this part of the map only. The stream sends at most one a second.</summary>
+        public void SetView(ViewArea area)
+        {
+            _view = area;
+            _stream?.SetView(area.X0, area.Y0, area.X1, area.Y1);
+        }
+
+        void Update()
+        {
+            Tracks.SetTime(Time.realtimeSinceStartupAsDouble * 1000);
+            _stream?.Drain(ApplyBudget, Store.Apply, OnConnection);
+        }
 
         void OnDestroy() => _stream?.Dispose();
 
