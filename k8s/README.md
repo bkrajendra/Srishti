@@ -1,0 +1,82 @@
+# Srishti on Kubernetes
+
+Serves `https://srishti.rajendrakhope.com/` (landing page, `site/`) and
+`https://srishti.rajendrakhope.com/live/` (browser observer, API and WebSocket stream) from one
+pod. The host runs one world in SQLite on a hostPath volume (`/apps/srishti` on the node).
+
+| File | What |
+|---|---|
+| `01-namespace.yaml` | Namespace `srishti` |
+| `02-persistent-volume.yaml` | hostPath PV `/apps/srishti` (Retain) and its PVC |
+| `03-configmap.yaml` | `srishti.toml`: tick rate, checkpoints, cognition and the ₹ spend cap |
+| `04-deployment.yaml` | One replica, `Recreate`; init steps fix volume ownership and create the world on first start |
+| `05-service.yaml` | ClusterIP on 8080 |
+| `06-ingress.yaml` | ingress-nginx + cert-manager `letsencrypt-prod`, TLS secret `tls-2048-srishti`, 1 h WebSocket timeouts |
+| `srishti-secret.example.yaml` | Template for `srishti-secrets` (admin token, optional model keys) |
+
+## Prerequisites
+
+- ingress-nginx and the `letsencrypt-prod` ClusterIssuer already in the cluster (same as the other sites).
+- DNS: `srishti.rajendrakhope.com` A/CNAME to the ingress.
+- The image `ghcr.io/bkrajendra/srishti:<version>`, built by `.github/workflows/image.yml` on every push to `main` that touches the app. Run it once by hand (Actions > image > Run workflow) for the first image.
+
+## First deploy
+
+```sh
+kubectl apply -f k8s/01-namespace.yaml
+
+# ghcr packages start private; pull secrets are per namespace (PAT with read:packages)
+kubectl -n srishti create secret docker-registry ghcr-pull-secret \
+  --docker-server=ghcr.io --docker-username=bkrajendra --docker-password=<PAT>
+
+kubectl -n srishti create secret generic srishti-secrets \
+  --from-literal=SRISHTI_ADMIN_TOKEN="$(openssl rand -hex 32)"
+
+kubectl apply -k k8s/
+kubectl -n srishti rollout status deployment/srishti
+kubectl -n srishti logs deploy/srishti -c init-world     # world id on first start
+```
+
+Keep the admin token: the observer asks for it (top bar) before pause, speed, model or
+intervention controls work. Visitors only watch.
+
+## Update
+
+```sh
+# after the image workflow has pushed the new image
+kubectl -n srishti rollout restart deployment/srishti
+```
+
+The old pod gets SIGTERM, saves a checkpoint and releases the world lease before the new pod
+starts (`Recreate`, 60 s grace). Simulated time does not pass while the pod is down.
+
+To pin a build instead of the moving version tag, set the image to `:sha-<commit>` in
+`04-deployment.yaml` (both the `init-world` and `host` containers). Bumping `version` in the root
+`Cargo.toml` changes the tag; update the two image lines to match.
+
+## Models and keys
+
+Add keys to `srishti-secrets` (every key becomes an env var) and models to `03-configmap.yaml`,
+then restart. For example:
+
+```sh
+kubectl -n srishti patch secret srishti-secrets --type merge \
+  -p '{"stringData":{"OPENROUTER_API_KEY":"sk-or-...","SRISHTI_OPENROUTER_MODELS":"anthropic/claude-haiku-4.5"}}'
+kubectl -n srishti rollout restart deployment/srishti
+```
+
+`monthly_cap_inr` in the ConfigMap caps spend on priced models (₹500 by default here); the
+observer can change it at runtime with the admin token.
+
+## Operations
+
+- Health: `/live/health` (liveness), `/live/ready` (readiness), metrics at `/live/metrics`.
+- Data: `/apps/srishti/srishti.db` (+ `-wal`, `-shm`) on the node. Back up with the pod scaled to
+  0, or with `sqlite3 srishti.db ".backup /backup/srishti.db"` while it runs.
+- New world: scale to 0, move `srishti.db*` aside on the node, scale to 1; `init-world` creates a
+  fresh one.
+- Resources: requests 250m / 256 Mi, limits 2 CPU / 1 Gi. Raise the memory limit before raising
+  population limits into the hundreds.
+- Local check of the same image: `docker run --rm -p 8080:8080 -e SRISHTI_ADMIN_TOKEN=dev
+  -e SRISHTI_BASE_PATH=/live ghcr.io/bkrajendra/srishti:0.1.0 run` needs a world first; run the
+  same image with `init --if-empty` against a mounted `/var/lib/srishti/data`.

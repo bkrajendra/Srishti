@@ -78,6 +78,46 @@ pub fn router(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
     }
 }
 
+/// Puts the API and observer under `base_path` (e.g. `/live`) and, when given, a static
+/// landing page at `/`. With an empty `base_path` the app is returned unchanged.
+pub fn mount(app: Router, base_path: &str, site_dir: Option<&std::path::Path>) -> Router {
+    use tower::ServiceExt as _;
+    if base_path.is_empty() {
+        return app;
+    }
+    let base: Arc<str> = base_path.into();
+    let site = site_dir.map(tower_http::services::ServeDir::new);
+    let svc = tower::service_fn(move |mut req: axum::extract::Request| {
+        let (base, app, site) = (base.clone(), app.clone(), site.clone());
+        async move {
+            let path = req.uri().path();
+            // The observer resolves its API, stream and assets relative to the page, so
+            // `/live` must become `/live/` before the page loads.
+            if path == &*base {
+                return Ok::<_, std::convert::Infallible>(
+                    axum::response::Redirect::permanent(&format!("{base}/")).into_response(),
+                );
+            }
+            if let Some(rest) = path.strip_prefix(&*base).filter(|r| r.starts_with('/')) {
+                let uri = match req.uri().query() {
+                    Some(q) => format!("{rest}?{q}"),
+                    None => rest.to_owned(),
+                };
+                if let Ok(uri) = uri.parse() {
+                    *req.uri_mut() = uri;
+                    return app.oneshot(req).await;
+                }
+                return Ok(StatusCode::BAD_REQUEST.into_response());
+            }
+            match site {
+                Some(site) => Ok(site.oneshot(req).await.into_response()),
+                None => Ok(StatusCode::NOT_FOUND.into_response()),
+            }
+        }
+    });
+    Router::new().fallback_service(svc)
+}
+
 struct ApiFailure(StatusCode, String);
 
 impl IntoResponse for ApiFailure {

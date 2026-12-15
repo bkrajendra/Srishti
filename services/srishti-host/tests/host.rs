@@ -867,3 +867,49 @@ async fn population_limits_are_admin_only_validated_recorded_and_persisted() {
     assert_eq!(status["max_humans"], 500);
     host.stop().await.unwrap();
 }
+
+/// Raw status line and body, for non-JSON responses.
+async fn http_raw(addr: std::net::SocketAddr, path: &str) -> (u16, String) {
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let req = format!("GET {path} HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n");
+    stream.write_all(req.as_bytes()).await.unwrap();
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).await.unwrap();
+    let text = String::from_utf8_lossy(&raw).into_owned();
+    (text[9..12].parse().unwrap(), text)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn serves_observer_under_base_path_and_landing_page_at_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let web = dir.path().join("web");
+    let site = dir.path().join("site");
+    std::fs::create_dir_all(&web).unwrap();
+    std::fs::create_dir_all(&site).unwrap();
+    std::fs::write(web.join("index.html"), "observer-page").unwrap();
+    std::fs::write(site.join("index.html"), "landing-page").unwrap();
+    let mut cfg = config(&dir, None);
+    cfg.server.web_dir = Some(web);
+    cfg.server.site_dir = Some(site);
+    cfg.server.base_path = "/live".into();
+    srishti_host::init_world(&cfg, world(), None).await.unwrap();
+    let host = srishti_host::start(&cfg, None).await.unwrap();
+    let addr = host.addr;
+
+    let (code, body) = http_raw(addr, "/").await;
+    assert_eq!(code, 200);
+    assert!(body.ends_with("landing-page"));
+    let (code, body) = http_raw(addr, "/live").await;
+    assert_eq!(code, 308);
+    assert!(body.to_ascii_lowercase().contains("location: /live/"));
+    let (code, body) = http_raw(addr, "/live/").await;
+    assert_eq!(code, 200);
+    assert!(body.ends_with("observer-page"));
+    let (code, st) = http(addr, "GET", "/live/v1/world", None, None).await;
+    assert_eq!(code, 200);
+    assert!(st["tick"].is_u64());
+    assert_eq!(http(addr, "GET", "/live/health", None, None).await.0, 200);
+    // The API is only under the prefix; the root belongs to the landing page.
+    assert_eq!(http(addr, "GET", "/v1/world", None, None).await.0, 404);
+    host.stop().await.unwrap();
+}

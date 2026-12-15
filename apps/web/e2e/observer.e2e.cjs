@@ -1,5 +1,6 @@
 // End-to-end check of the browser observer against a real host.
 // Usage: node e2e/observer.e2e.cjs http://127.0.0.1:8080 [screenshot.png]
+// Also works under a prefix: node e2e/observer.e2e.cjs http://127.0.0.1:8080/live (host with base_path).
 // The host must be running with web_dir pointing at apps/web/dist and no admin token.
 const { chromium } = require("playwright");
 
@@ -178,7 +179,7 @@ const pausedAt = await tick();
 await page.waitForTimeout(800);
 if ((await tick()) !== pausedAt) fail("tick moved while paused");
 await page.getByRole("button", { name: "Step 1 h" }).click();
-await page.waitForFunction(async (t) => (await (await fetch("/v1/world")).json()).tick === t + 60, pausedAt);
+await page.waitForFunction(async (t) => (await (await fetch("v1/world")).json()).tick === t + 60, pausedAt);
 await page.getByRole("button", { name: "Resume" }).click();
 await page.getByTestId("world-state").filter({ hasText: "running" }).waitFor();
 
@@ -193,7 +194,8 @@ page.on("pageerror", (e) => errors.push(e.message));
 await page.goto(base);
 await page.getByTestId("connection").filter({ hasText: "Viewer connected" }).waitFor();
 const shownText = await page.getByTestId("world-tick").textContent();
-const shown = Number(shownText.replace(/[^0-9]/g, " ").trim().split(/\s+/)[0]);
+// "1,093 · 4 ticks/s": digits before the separator, grouping commas dropped.
+const shown = Number(shownText.split("·")[0].replace(/[^0-9]/g, ""));
 if (!(shown >= reopenedAt)) fail(`new viewer shows tick ${shown}, expected >= ${reopenedAt} (no reset)`);
 
 // Reload while running: same world, still advancing.

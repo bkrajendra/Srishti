@@ -1,0 +1,40 @@
+# Non-secret host settings. Database URL, bind address, base path and secrets come from the
+# Deployment's env and the srishti-secrets Secret, which override this file.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: srishti-config
+  namespace: srishti
+  labels:
+    app: srishti
+data:
+  srishti.toml: |
+    [runtime]
+    base_ticks_per_second = 1.0
+    checkpoint_every_ticks = 300
+    checkpoint_every_secs = 30
+    keep_snapshots = 5
+    publish_hz = 4.0
+
+    [cognition]
+    enabled = true
+    # "scripted" is the built-in offline mind: no network, no cost. To use a hosted model,
+    # put its key in srishti-secrets and list it below or set SRISHTI_OPENROUTER_MODELS.
+    default_model = "scripted"
+    max_concurrent = 4
+    tokens_per_day = 200000
+    # Monthly spend cap in INR on priced models; also adjustable from the observer UI.
+    monthly_cap_inr = 500.0
+
+    [cognition.audit]
+    enabled = true
+    record_text = true
+    keep_calls = 10000
+
+    # [[cognition.models]]
+    # id = "or-haiku"
+    # provider = "openrouter"
+    # model = "anthropic/claude-haiku-4.5"
+    # api_key_env = "OPENROUTER_API_KEY"
+    # inr_per_million_input = 88.0
+    # inr_per_million_output = 440.0

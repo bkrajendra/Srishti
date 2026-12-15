@@ -6,6 +6,8 @@ import tailwindcss from "@tailwindcss/vite";
 const host = process.env.SRISHTI_HOST ?? "http://127.0.0.1:8080";
 
 export default defineConfig({
+  // Relative base: the same build works at / (desktop release) and under /live/ (cluster).
+  base: "./",
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,

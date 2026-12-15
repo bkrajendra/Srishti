@@ -1,3 +1,4 @@
+import { appUrl } from "../net/base";
 import { useState } from "react";
 import { ApiError, acts } from "../net/api";
 import type { Intervention, Revelation, Species } from "../net/protocol";
@@ -55,7 +56,7 @@ export function Interventions() {
   const act = (i: Intervention) => run(() => acts.intervene(i));
   const spot = async (): Promise<{ x: number; y: number } | null> => {
     if (selected === null) return null;
-    const res = await fetch(`/v1/world/entities/${selected}`);
+    const res = await fetch(appUrl(`v1/world/entities/${selected}`));
     if (!res.ok) return null;
     const e = (await res.json()) as { position: { x: number; y: number } };
     return e.position;

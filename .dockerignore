@@ -2,3 +2,16 @@ target
 data
 .git
 **/node_modules
+**/dist
+apps/unity
+docs
+k8s
+infra
+packaging
+.github
+*.db
+*.db-shm
+*.db-wal
+srishti.toml
+.env
+

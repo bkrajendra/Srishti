@@ -22,7 +22,8 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 - Implementation plan and milestone status: [docs/plan.md](docs/plan.md)
 - Simulation model, clock and durability semantics: [docs/simulation-model.md](docs/simulation-model.md)
 - Music, ambience and sound effects brief and the audio roadmap: [docs/audio-plan.md](docs/audio-plan.md)
-- Landing page and downloads: [bkrajendra.github.io/Srishti](https://bkrajendra.github.io/Srishti/) (source in [site/](site/))
+- Landing page and downloads: [srishti.rajendrakhope.com](https://srishti.rajendrakhope.com/) (source in [site/](site/); also on [GitHub Pages](https://bkrajendra.github.io/Srishti/))
+- Live world in the browser: [srishti.rajendrakhope.com/live](https://srishti.rajendrakhope.com/live/) (deployment in [k8s/](k8s/))
 
 ## Install a release
 
@@ -157,9 +158,11 @@ M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): pla
 | `apps/web/public/audio/music` | Background music beds and `playlist.json` (copied to `dist`, streamed, not bundled) |
 | `apps/web/public/audio/ui` | Short alert sounds for live notices (made once with ElevenLabs, committed as MP3) |
 | `infra/compose` | PostgreSQL (and optional containerised host) for local use |
+| `Dockerfile` | One image: host, built observer and landing page (`ghcr.io/bkrajendra/srishti`) |
+| `k8s` | Cluster deployment: landing page at `/`, live observer at `/live/` ([k8s/README.md](k8s/README.md)) |
 | `packaging` | Release launchers (`start.sh`, `start.cmd`) and the `README.txt` shipped in each archive |
-| `site` | Static landing page with the story of a world and download links (GitHub Pages) |
-| `.github/workflows` | `ci.yml` (tests, e2e), `release.yml` (binaries and GitHub Releases), `pages.yml` (landing page) |
+| `site` | Static landing page with the story of a world, a Live view button and download links (served by the host in the cluster, and GitHub Pages) |
+| `.github/workflows` | `ci.yml` (tests, e2e), `release.yml` (binaries and GitHub Releases), `pages.yml` (landing page), `image.yml` (container image to ghcr.io) |
 
 ## First run: read this before you start
 
@@ -308,9 +311,15 @@ cargo run -p srishti-host -- init && cargo run -p srishti-host -- run
 
 `run` never creates a database or schema. Only `init` does, so pointing the config at the wrong backend or path fails loudly instead of starting an empty world.
 
+## Container and Kubernetes
+
+The root `Dockerfile` builds one distroless image with the host, the built observer and the landing page; `.github/workflows/image.yml` pushes it to `ghcr.io/bkrajendra/srishti` as `<Cargo version>`, `sha-<commit>` and `latest`. By default the image serves the observer at `/`. With `SRISHTI_BASE_PATH=/live` (or `base_path` under `[server]`) the API, stream and observer move under `/live/`, `/live` redirects to `/live/`, and the landing page in `SRISHTI_SITE_DIR` (set in the image) is served at `/`. The observer resolves every request relative to its own page, so the same build works at either path. `srishti-host init --if-empty` creates a world only when the database has none, for container init steps.
+
+Manifests for the cluster (ingress-nginx, cert-manager, hostPath volume, one replica) and the deploy, update and backup steps are in [k8s/README.md](k8s/README.md).
+
 ## Configuration
 
-Copy [`srishti.example.toml`](srishti.example.toml) to `srishti.toml`. The host reads `--config <path>` or `SRISHTI_CONFIG` if given, otherwise `srishti.toml` in the directory it is started from, otherwise built-in defaults; the first log line says which file it loaded, or warns that it found none. Environment overrides: `SRISHTI_CONFIG`, `SRISHTI_DATABASE_BACKEND`, `SRISHTI_DATABASE_URL`, `SRISHTI_BIND`, `SRISHTI_ADMIN_TOKEN`, `SRISHTI_COGNITION_ENABLED`, `SRISHTI_COGNITION_DEFAULT_MODEL`, `SRISHTI_OPENROUTER_MODELS`, `SRISHTI_COGNITION_FALLBACK`, `SRISHTI_LLM_MONTHLY_CAP_INR`, `RUST_LOG`.
+Copy [`srishti.example.toml`](srishti.example.toml) to `srishti.toml`. The host reads `--config <path>` or `SRISHTI_CONFIG` if given, otherwise `srishti.toml` in the directory it is started from, otherwise built-in defaults; the first log line says which file it loaded, or warns that it found none. Environment overrides: `SRISHTI_CONFIG`, `SRISHTI_DATABASE_BACKEND`, `SRISHTI_DATABASE_URL`, `SRISHTI_BIND`, `SRISHTI_WEB_DIR`, `SRISHTI_BASE_PATH`, `SRISHTI_SITE_DIR`, `SRISHTI_ADMIN_TOKEN`, `SRISHTI_COGNITION_ENABLED`, `SRISHTI_COGNITION_DEFAULT_MODEL`, `SRISHTI_OPENROUTER_MODELS`, `SRISHTI_COGNITION_FALLBACK`, `SRISHTI_LLM_MONTHLY_CAP_INR`, `RUST_LOG`.
 
 **Models.** Deliberation runs out of the box with the offline `scripted` mind. To use a real model, add it under `[[cognition.models]]` (see the example file) and export the key variable it names, for example `ANTHROPIC_API_KEY`. Keys are read on the server only; `GET /v1/cognition/models` shows which models are available without revealing keys or URLs. A model whose key is missing is listed as unavailable (greyed out in the inspector, with a warning in the host log) and people assigned to it fall back to the default. If a model you added is not listed at all, the host did not read your config file. Restart the host after any config or key change. Set `SRISHTI_COGNITION_ENABLED=false` for runs that must be reproducible from the seed alone.
 

@@ -1,0 +1,158 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: srishti
+  namespace: srishti
+  labels:
+    app: srishti
+spec:
+  # One writer per world: the host holds a lease in the database. Recreate stops the old pod
+  # (which checkpoints on SIGTERM) before the new one starts.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: srishti
+  template:
+    metadata:
+      labels:
+        app: srishti
+    spec:
+      imagePullSecrets:
+      - name: ghcr-pull-secret
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      # hostPath ignores fsGroup, so hand the data folder to the nonroot user once.
+      - name: data-permissions
+        image: busybox:1.37
+        command: ["sh", "-c", "chown 65532:65532 /data && chmod 0750 /data"]
+        securityContext:
+          runAsNonRoot: false
+          runAsUser: 0
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+            add: ["CHOWN", "FOWNER"]
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 32Mi
+      # Creates the world on first start; does nothing once one exists.
+      - name: init-world
+        image: ghcr.io/bkrajendra/srishti:0.1.0
+        imagePullPolicy: Always
+        args: ["init", "--if-empty", "--name", "Valley", "--seed", "42"]
+        envFrom:
+        - secretRef:
+            name: srishti-secrets
+        env:
+        - name: SRISHTI_CONFIG
+          value: /etc/srishti/srishti.toml
+        - name: SRISHTI_DATABASE_URL
+          value: sqlite:///var/lib/srishti/data/srishti.db
+        - name: SRISHTI_BIND
+          value: "0.0.0.0:8080"
+        - name: SRISHTI_BASE_PATH
+          value: /live
+        - name: RUST_LOG
+          value: info,sqlx=warn
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/srishti/data
+        - name: config
+          mountPath: /etc/srishti
+          readOnly: true
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: "1"
+            memory: 512Mi
+      containers:
+      - name: host
+        image: ghcr.io/bkrajendra/srishti:0.1.0
+        imagePullPolicy: Always
+        args: ["run"]
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        envFrom:
+        - secretRef:
+            name: srishti-secrets
+        env:
+        - name: SRISHTI_CONFIG
+          value: /etc/srishti/srishti.toml
+        - name: SRISHTI_DATABASE_URL
+          value: sqlite:///var/lib/srishti/data/srishti.db
+        - name: SRISHTI_BIND
+          value: "0.0.0.0:8080"
+        - name: SRISHTI_BASE_PATH
+          value: /live
+        - name: RUST_LOG
+          value: info,sqlx=warn
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/srishti/data
+        - name: config
+          mountPath: /etc/srishti
+          readOnly: true
+        resources:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+          limits:
+            cpu: "2"
+            memory: 1Gi
+        startupProbe:
+          httpGet:
+            path: /live/health
+            port: http
+          periodSeconds: 5
+          failureThreshold: 36
+        livenessProbe:
+          httpGet:
+            path: /live/health
+            port: http
+          periodSeconds: 30
+          timeoutSeconds: 3
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /live/ready
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+      restartPolicy: Always
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: srishti-data-pvc
+      - name: config
+        configMap:
+          name: srishti-config

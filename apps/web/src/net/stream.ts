@@ -1,3 +1,4 @@
+import { wsUrl } from "./base";
 import type { ClientMessage, Envelope, ServerMessage } from "./protocol";
 import { PROTOCOL_VERSION } from "./protocol";
 import type { ConnectionState } from "../state/store";
@@ -100,6 +101,5 @@ export class WorldStream {
 }
 
 export function streamUrl(): string {
-  const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  return `${proto}//${location.host}/v1/world/stream`;
+  return wsUrl("v1/world/stream");
 }

@@ -1,0 +1,34 @@
+# Landing page at https://srishti.rajendrakhope.com/ and the live observer at /live/, both
+# served by the host. cert-manager's ingress-shim issues the certificate into
+# tls-2048-srishti from the letsencrypt-prod ClusterIssuer.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: srishti-ingress
+  namespace: srishti
+  labels:
+    app: srishti
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # The observer keeps one WebSocket open per viewer; don't cut it after the 60 s default.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - srishti.rajendrakhope.com
+    secretName: tls-2048-srishti
+  rules:
+  - host: srishti.rajendrakhope.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: srishti
+            port:
+              name: http

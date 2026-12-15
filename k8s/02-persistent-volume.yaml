@@ -1,0 +1,35 @@
+# hostPath storage on the node, like the other apps (/apps/<app>). Reclaim policy is Retain,
+# so deleting the PVC keeps the SQLite world on disk. The pod's init step makes the folder
+# writable by the image's nonroot user (uid 65532).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: srishti-data-pv
+  labels:
+    app: srishti
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  volumeMode: Filesystem
+  hostPath:
+    path: /apps/srishti
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: srishti-data-pvc
+  namespace: srishti
+  labels:
+    app: srishti
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  volumeMode: Filesystem
+  volumeName: srishti-data-pv

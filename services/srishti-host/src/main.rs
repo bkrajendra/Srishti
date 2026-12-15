@@ -34,6 +34,9 @@ enum Cmd {
         /// Logical ticks per simulated day (1440 = one tick per simulated minute).
         #[arg(long, default_value_t = 1440)]
         ticks_per_day: u32,
+        /// Do nothing when the database already holds a world (for container init steps).
+        #[arg(long)]
+        if_empty: bool,
     },
     /// Run the world continuously until SIGINT/SIGTERM. Never creates a database.
     Run {
@@ -93,7 +96,15 @@ async fn main() -> anyhow::Result<()> {
             width,
             height,
             ticks_per_day,
+            if_empty,
         } => {
+            if if_empty
+                && let Ok(worlds) = srishti_host::list_worlds(&cfg).await
+                && let Some(w) = worlds.first()
+            {
+                tracing::info!(world = %w.id, name = %w.name, tick = w.runtime.tick, "a world already exists; not creating another");
+                return Ok(());
+            }
             // Limits and animals grow with the founders; ten founders give the defaults.
             let max_humans = (humans * 2).clamp(200, 4000);
             let world = WorldConfig {

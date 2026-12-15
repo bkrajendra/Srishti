@@ -84,7 +84,10 @@ a:hover { text-decoration: underline; }
 .pill:hover { background: var(--accent-2); text-decoration: none; transform: translateY(-1px); }
 .pill.ghost { background: rgb(255 255 255 / 0.08); color: var(--ink); border: 1px solid rgb(255 255 255 / 0.12); }
 .pill.ghost:hover { background: rgb(255 255 255 / 0.16); }
-@media (max-width: 760px) { .top nav { display: none; } }
+.top-cta { display: flex; gap: 8px; align-items: center; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 0 rgb(229 72 77 / 0.6); animation: live-pulse 1.8s ease-out infinite; }
+@keyframes live-pulse { 70% { box-shadow: 0 0 0 7px rgb(229 72 77 / 0); } 100% { box-shadow: 0 0 0 0 rgb(229 72 77 / 0); } }
+@media (max-width: 760px) { .top nav, .top-cta .ghost { display: none; } }
 
 /* Hero */
 .hero {
@@ -205,6 +208,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
   .reveal { opacity: 1; transform: none; transition: none; }
   .hero-card { animation: none; }
   .shot img, .pill { transition: none; }
+  .live-dot { animation: none; }
 }
 </style>
 </head>
@@ -218,7 +222,10 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <a href="#how">How it works</a>
     <a href="https://github.com/bkrajendra/Srishti">Source</a>
   </nav>
-  <a class="pill" href="#download">Download</a>
+  <div class="top-cta">
+    <a class="pill ghost" href="#download">Download</a>
+    <a class="pill" href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Live view</a>
+  </div>
 </header>
 
 <main>
@@ -229,7 +236,8 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <h1>A world that grows its <em>own</em> civilisation.</h1>
       <p class="lede">Srishti starts with ten founders, a river valley and nothing else. No tech tree, no quests, no script. Everything that follows, from the first stone tool to elected chiefs, rival towns and words nobody taught them, is something the people of the world worked out for themselves.</p>
       <div class="cta">
-        <a class="pill" id="hero-dl" href="#download">Download for your computer</a>
+        <a class="pill" href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Watch the world live</a>
+        <a class="pill ghost" id="hero-dl" href="#download">Download for your computer</a>
         <a class="pill ghost" href="#story">Read the story</a>
       </div>
       <p class="meta" id="hero-meta">Free for Linux, Windows and macOS. Runs offline.</p>

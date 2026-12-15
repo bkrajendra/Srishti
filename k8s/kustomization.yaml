@@ -1,0 +1,10 @@
+# kubectl apply -k k8s/   (the Secret is created separately; see srishti-secret.example.yaml)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 01-namespace.yaml
+  - 02-persistent-volume.yaml
+  - 03-configmap.yaml
+  - 04-deployment.yaml
+  - 05-service.yaml
+  - 06-ingress.yaml

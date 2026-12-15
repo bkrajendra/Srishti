@@ -19,6 +19,7 @@ srishti-protocol.workspace = true
 srishti-cognition.workspace = true
 anyhow.workspace = true
 axum.workspace = true
+tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 clap.workspace = true
 serde.workspace = true

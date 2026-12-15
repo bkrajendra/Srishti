@@ -230,7 +230,18 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
         }
         ok
     });
-    let app = api::router(state, web_dir);
+    let site_dir = cfg.server.site_dir.as_deref().filter(|d| {
+        let ok = d.join("index.html").is_file();
+        if !ok {
+            tracing::warn!(dir = %d.display(), "site_dir has no index.html; landing page not served");
+        }
+        ok
+    });
+    if site_dir.is_some() && cfg.server.base_path.is_empty() {
+        tracing::warn!("site_dir is only served when base_path is set; ignoring it");
+    }
+    let base_path = cfg.server.base_path.clone();
+    let app = api::mount(api::router(state, web_dir), &base_path, site_dir);
     let server = tokio::spawn(async move {
         let result = axum::serve(listener, app)
             .with_graceful_shutdown(async {
@@ -242,7 +253,7 @@ pub async fn start(cfg: &HostConfig, requested_world: Option<&str>) -> anyhow::R
         }
     });
     if web_dir.is_some() {
-        tracing::info!(%addr, "observer API listening; open http://{addr}/ in a browser");
+        tracing::info!(%addr, "observer API listening; open http://{addr}{base_path}/ in a browser");
     } else {
         tracing::info!(%addr, "observer API listening");
     }

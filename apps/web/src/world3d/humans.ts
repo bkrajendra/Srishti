@@ -1,4 +1,5 @@
 // The human figure: which baked clip shows what a person is doing, and how big they are.
+import { appUrl } from "../net/base";
 import type { ActivityKind } from "../net/protocol";
 import { loadVatModel, type ClipChoice as Choice, type VatModel } from "./vat";
 import type { Scene } from "@babylonjs/core/scene";
@@ -6,7 +7,7 @@ import type { Scene } from "@babylonjs/core/scene";
 export { bakeClips, vatLocal, vatOffsetFor, vatRow, type ClipRange } from "./vat";
 
 /** Where the viewer fetches the model from (apps/web/public/models). */
-export const HUMAN_MODEL_URL = "/models/human.glb";
+export const HUMAN_MODEL_URL = appUrl("models/human.glb");
 
 /**
  * World units per metre for an adult. A tile is one unit and 10 m, so true scale would make a

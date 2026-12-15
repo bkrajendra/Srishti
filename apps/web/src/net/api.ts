@@ -1,5 +1,7 @@
 import type { CallOutcome, CallsPage, EntityRecord, HistoryEvent, Intervention, InterventionMode, LlmCall, ModelsResponse, RuntimeState } from "./protocol";
 
+import { appUrl } from "./base";
+
 const TOKEN_KEY = "srishti.adminToken";
 
 export function getToken(): string {
@@ -25,7 +27,7 @@ async function request<T>(method: "GET" | "POST", path: string, body?: unknown):
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const token = getToken();
   if (method === "POST" && token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(appUrl(path), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!res.ok) {
     let msg = res.statusText;
     try {

@@ -27,6 +27,10 @@ pub struct ServerConfig {
     pub admin_token: Option<String>,
     /// Directory with the built browser observer (`apps/web/dist`). Served at `/` when set.
     pub web_dir: Option<std::path::PathBuf>,
+    /// URL prefix for the API and observer, e.g. `/live` behind a shared domain. Empty = `/`.
+    pub base_path: String,
+    /// Directory with a static landing page served at `/` when `base_path` is set.
+    pub site_dir: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -65,6 +69,8 @@ impl Default for ServerConfig {
             bind: SocketAddr::from(([127, 0, 0, 1], 8080)),
             admin_token: None,
             web_dir: None,
+            base_path: String::new(),
+            site_dir: None,
         }
     }
 }
@@ -81,6 +87,26 @@ impl Default for RuntimeConfig {
             lease_ttl_secs: 30,
         }
     }
+}
+
+/// `"live"`, `"/live"` and `"/live/"` all become `"/live"`; `""` and `"/"` mean the root.
+fn normalize_base_path(v: &str) -> anyhow::Result<String> {
+    let trimmed = v.trim().trim_matches('/');
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    let ok = trimmed.split('/').all(|seg| {
+        !seg.is_empty()
+            && seg != "."
+            && seg != ".."
+            && seg
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    });
+    if !ok {
+        bail!("server.base_path must look like /live (letters, digits, - _ . and /), got {v:?}");
+    }
+    Ok(format!("/{trimmed}"))
 }
 
 fn list(v: &str) -> Vec<String> {
@@ -154,6 +180,14 @@ impl HostConfig {
             cfg.server.web_dir =
                 Some(v.into()).filter(|p: &std::path::PathBuf| !p.as_os_str().is_empty());
         }
+        if let Ok(v) = std::env::var("SRISHTI_BASE_PATH") {
+            cfg.server.base_path = v;
+        }
+        if let Ok(v) = std::env::var("SRISHTI_SITE_DIR") {
+            cfg.server.site_dir =
+                Some(v.into()).filter(|p: &std::path::PathBuf| !p.as_os_str().is_empty());
+        }
+        cfg.server.base_path = normalize_base_path(&cfg.server.base_path)?;
         if let Ok(v) = std::env::var("SRISHTI_COGNITION_ENABLED") {
             cfg.cognition.enabled = v.parse().context("SRISHTI_COGNITION_ENABLED")?;
         }
@@ -207,6 +241,19 @@ impl HostConfig {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn base_path_is_normalized() {
+        use super::normalize_base_path as n;
+        assert_eq!(n("").unwrap(), "");
+        assert_eq!(n("/").unwrap(), "");
+        assert_eq!(n("live").unwrap(), "/live");
+        assert_eq!(n("/live/").unwrap(), "/live");
+        assert_eq!(n("/a/b-c").unwrap(), "/a/b-c");
+        assert!(n("/../x").is_err());
+        assert!(n("/a//b").is_err());
+        assert!(n("/a b").is_err());
+    }
+
     use super::*;
 
     #[test]

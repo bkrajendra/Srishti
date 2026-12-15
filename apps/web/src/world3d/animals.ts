@@ -1,5 +1,6 @@
 // Animal figures: rigged low-poly models built in Blender (see assets/blender/animals), one
 // per species, drawn like people as VAT thin instances.
+import { appUrl } from "../net/base";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ActivityKind, Species } from "../net/protocol";
 import { loadVatModel, type ClipChoice, type VatModel } from "./vat";
@@ -20,10 +21,10 @@ export interface AnimalSpec {
 }
 
 export const ANIMALS: Record<Species, AnimalSpec> = {
-  deer: { url: "/models/deer.glb", unitsPerMetre: 0.52, walk: 0.98, run: 3.6, adultYears: 1.5 },
-  boar: { url: "/models/boar.glb", unitsPerMetre: 0.52, walk: 0.85, run: 3.2, adultYears: 1.5 },
-  wolf: { url: "/models/wolf.glb", unitsPerMetre: 0.52, walk: 0.99, run: 3.3, adultYears: 1 },
-  rabbit: { url: "/models/rabbit.glb", unitsPerMetre: 0.8, walk: 0.47, run: 1.5, adultYears: 0.3 },
+  deer: { url: appUrl("models/deer.glb"), unitsPerMetre: 0.52, walk: 0.98, run: 3.6, adultYears: 1.5 },
+  boar: { url: appUrl("models/boar.glb"), unitsPerMetre: 0.52, walk: 0.85, run: 3.2, adultYears: 1.5 },
+  wolf: { url: appUrl("models/wolf.glb"), unitsPerMetre: 0.52, walk: 0.99, run: 3.3, adultYears: 1 },
+  rabbit: { url: appUrl("models/rabbit.glb"), unitsPerMetre: 0.8, walk: 0.47, run: 1.5, adultYears: 0.3 },
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
