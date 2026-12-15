@@ -29,6 +29,7 @@ import { ageScale, chooseClip, HUMAN_SCALE, loadHumanModel, type ClipName } from
 import { animalAgeScale, ANIMALS, chooseAnimalClip, loadAnimalModel, type AnimalClip } from "./animals";
 import { vatLocal, vatOffsetFor, type ClipChoice, type VatModel } from "./vat";
 import type { Species } from "../net/protocol";
+import { bootFrameGate, bootStep } from "../ui/boot";
 
 type Rgb = [number, number, number];
 
@@ -222,28 +223,40 @@ export class WorldScene {
     this.buildHaloArc(null);
 
     this.createGroups();
+    // The loading screen fades only after a frame with the land and figures has been drawn.
+    bootFrameGate((done) => this.scene.onAfterRenderObservable.addOnce(() => done()));
     loadHumanModel(this.scene)
-      .then((model) =>
+      .then((model) => {
         this.useFigure("human", {
           model: model as VatModel,
           unitsPerMetre: HUMAN_SCALE,
           choose: (h, speed, id) =>
             chooseClip({ activity: h.activity, speed, injured: h.injured, tired: h.tired, id, current: h.clip as ClipName | null }),
-        }),
-      )
-      .catch((err: unknown) => console.warn("[srishti] human model unavailable, keeping simple figures:", err));
-    for (const species of Object.keys(ANIMALS) as Species[]) {
+        });
+        bootStep("people");
+      })
+      .catch((err: unknown) => {
+        console.warn("[srishti] human model unavailable, keeping simple figures:", err);
+        bootStep("people", "failed");
+      });
+    const animals = (Object.keys(ANIMALS) as Species[]).map((species) => {
       const spec = ANIMALS[species];
-      loadAnimalModel(this.scene, species)
-        .then((model) =>
+      return loadAnimalModel(this.scene, species).then(
+        (model) => {
           this.useFigure(species, {
             model: model as VatModel,
             unitsPerMetre: spec.unitsPerMetre,
             choose: (h, speed) => chooseAnimalClip(spec, { activity: h.activity, speed, current: h.clip as AnimalClip | null }),
-          }),
-        )
-        .catch((err: unknown) => console.warn(`[srishti] ${species} model unavailable, keeping simple figures:`, err));
-    }
+          });
+          return true;
+        },
+        (err: unknown) => {
+          console.warn(`[srishti] ${species} model unavailable, keeping simple figures:`, err);
+          return false;
+        },
+      );
+    });
+    void Promise.all(animals).then((ok) => bootStep("animals", ok.every(Boolean) ? "done" : "failed"));
 
     this.scene.onPointerObservable.add((info) => {
       if (info.type !== PointerEventTypes.POINTERTAP) return;
@@ -406,6 +419,7 @@ export class WorldScene {
     this.viewSent = null;
     this.buildTerrain(msg.terrain);
     this.populate(msg.entities);
+    bootStep("land");
     this.lastTick = msg.status.tick;
     this.applyStatus(msg.status);
     if (firstLoad) {

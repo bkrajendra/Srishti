@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./app/App";
 import "./index.css";
+import { bootStarted, bootStep } from "./ui/boot";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -18,3 +19,5 @@ createRoot(root).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+bootStarted();
+requestAnimationFrame(() => bootStep("app"));

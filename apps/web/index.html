@@ -4,9 +4,68 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Srishti observer</title>
+    <style>
+      /* Loading screen: plain HTML and CSS so it shows before the script arrives. src/ui/boot.ts
+         ticks the steps and removes it once the land, people and animals are drawn. */
+      #boot {
+        position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+        background: radial-gradient(120% 90% at 50% 10%, #2a3a2c 0%, #141712 60%, #0c0e0b 100%);
+        color: #f5f3ee; font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        pointer-events: none; transition: opacity 600ms ease, visibility 600ms;
+      }
+      #boot.done { opacity: 0; visibility: hidden; }
+      #boot .card {
+        width: min(360px, calc(100vw - 40px)); padding: 26px 26px 22px; border-radius: 28px;
+        background: rgb(34 38 30 / 0.62); border: 1px solid rgb(255 255 255 / 0.14);
+        box-shadow: 0 24px 70px rgb(0 0 0 / 0.45); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      }
+      #boot .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 18px; letter-spacing: 0.01em; }
+      #boot .seed { width: 11px; height: 11px; border-radius: 50%; background: #f7cf4a; box-shadow: 0 0 14px #f7cf4a; animation: boot-breathe 1.8s ease-in-out infinite; }
+      #boot .sub { margin: 4px 0 18px 21px; color: #c9c4b8; font-size: 13px; }
+      #boot .bar { height: 6px; border-radius: 99px; background: rgb(255 255 255 / 0.1); overflow: hidden; }
+      #boot .fill { height: 100%; width: 4%; border-radius: inherit; background: linear-gradient(90deg, #f7cf4a, #ffe28a); transition: width 450ms ease; }
+      #boot ol { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 9px; }
+      #boot li { display: flex; align-items: center; gap: 10px; color: #a8a396; transition: color 200ms; }
+      #boot li::before {
+        content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box;
+        border: 2px solid rgb(255 255 255 / 0.22);
+      }
+      #boot li.active { color: #f5f3ee; }
+      #boot li.active::before { border-color: #f7cf4a; border-right-color: transparent; animation: boot-spin 800ms linear infinite; }
+      #boot li.done { color: #dcd8cd; }
+      #boot li.done::before { border: 0; background: #f7cf4a; box-shadow: inset 0 0 0 3px #3a3a22; }
+      #boot li.failed { color: #e8b4a0; }
+      #boot li.failed::before { border-color: #e5484d; }
+      #boot .note { min-height: 1.4em; margin: 14px 0 0; color: #c9c4b8; font-size: 12.5px; }
+      #boot .note button {
+        pointer-events: auto; margin-left: 6px; padding: 5px 11px; border-radius: 99px; border: 1px solid rgb(255 255 255 / 0.18);
+        background: rgb(255 255 255 / 0.08); color: #f5f3ee; font: inherit; cursor: pointer;
+      }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @keyframes boot-breathe { 50% { box-shadow: 0 0 4px #f7cf4a; } }
+      @media (prefers-reduced-motion: reduce) {
+        #boot, #boot .fill { transition: none; }
+        #boot .seed, #boot li.active::before { animation: none; }
+      }
+    </style>
   </head>
   <body class="bg-stone-950 text-stone-100">
     <div id="root"></div>
+    <div id="boot" role="status" aria-live="polite" aria-label="Loading the world">
+      <div class="card">
+        <div class="brand"><span class="seed" aria-hidden="true"></span>Srishti</div>
+        <p class="sub">Loading the live world</p>
+        <div class="bar" aria-hidden="true"><div class="fill"></div></div>
+        <ol>
+          <li data-step="app" class="active">Opening the observer</li>
+          <li data-step="connect">Connecting to the world</li>
+          <li data-step="land">Shaping the land</li>
+          <li data-step="people">Waking the people</li>
+          <li data-step="animals">Finding the animals</li>
+        </ol>
+        <p class="note"></p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

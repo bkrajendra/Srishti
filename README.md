@@ -259,7 +259,7 @@ cargo run --release -p srishti-host -- advance --ticks 43200
 
 ## Browser observer
 
-The browser only watches and sends commands; closing it never pauses or resets the world. Requires Node 22 and pnpm 10.
+The browser only watches and sends commands; closing it never pauses or resets the world. Requires Node 22 and pnpm 10. While it loads, a loading screen (plain HTML in `apps/web/index.html`, so it shows before the script arrives; driven by `src/ui/boot.ts`) ticks off opening the observer, connecting, the land, the people and the animals, and fades once a frame with all of them is drawn. A model that fails to load is marked and drawn as a simple shape; after 25 s a "Show the world now" button appears.
 
 ```sh
 pnpm install

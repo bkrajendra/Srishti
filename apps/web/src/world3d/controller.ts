@@ -8,6 +8,7 @@ import { isNotable, narrate } from "../ui/narrate";
 /** Toasts closer together than this are dropped (they stay in the Events feed), so fast worlds don't flicker. */
 const MIN_TOAST_GAP_MS = 600;
 import type { WorldScene } from "./scene";
+import { bootNote, bootStep } from "../ui/boot";
 
 /**
  * Routes the observer stream: high-frequency state goes straight to the Babylon scene, low
@@ -18,7 +19,13 @@ export class WorldController {
   private scene: WorldScene | null = null;
   private lastSnapshot: Extract<ServerMessage, { type: "snapshot" }> | null = null;
   private readonly stream = new WorldStream(streamUrl(), {
-    onConnection: (c) => useUi.getState().setConnection(c),
+    onConnection: (c) => {
+      useUi.getState().setConnection(c);
+      if (c.kind === "connected") {
+        bootStep("connect");
+        bootNote("");
+      } else if (c.kind === "disconnected") bootNote("Can't reach the world yet. Retrying...");
+    },
     onMessage: (m) => this.route(m),
   });
   private readonly names = new Map<EntityId, string>();

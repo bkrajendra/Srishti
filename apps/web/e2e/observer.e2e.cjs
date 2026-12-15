@@ -35,6 +35,9 @@ await page.goto(base);
 await page.getByTestId("connection").filter({ hasText: "Viewer connected" }).waitFor({ timeout: 15000 });
 await page.getByTestId("world-state").filter({ hasText: "running" }).waitFor();
 await page.waitForFunction(() => (window.__srishti?.counts().human ?? 0) > 0, null, { timeout: 15000 });
+// The loading screen goes once the land, people and animals are drawn.
+await page.locator("#boot").waitFor({ state: "detached", timeout: 30000 });
+console.log("loading screen dismissed");
 const counts = await page.evaluate(() => window.__srishti.counts());
 const world = await api("GET", "/v1/world");
 if (counts.human !== world.humans) fail(`rendered ${counts.human} humans, host has ${world.humans}`);
