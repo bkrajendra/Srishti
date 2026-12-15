@@ -7,4 +7,5 @@ node_modules
 dist
 .DS_Store
 .env
-srishti.tomlk8s/srishti-secret.yaml
+srishti.toml
+k8s/srishti-secret.yaml
