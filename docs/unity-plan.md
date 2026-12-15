@@ -235,7 +235,7 @@ Estimated when each starts; listed so the architecture leaves room for them.
 ## 7. Version control and large files
 
 - Commit `Assets/`, `Packages/`, `ProjectSettings/` and every `.meta`; never `Library/`. Force Text serialization and UnityYAMLMerge so scenes and prefabs diff and merge. Work goes to `main`.
-- Photoreal textures and scanned meshes make **Git LFS necessary** (`*.fbx`, `*.png`, `*.tga`, `*.exr`, `*.psd`, `*.wav`). The repository uses the SHA-256 object format: `git-lfs` 3.4.1 commits LFS files in a SHA-256 repository locally, and phase 0 confirms a push to GitHub and an LFS pull in CI's manual checkout before any large file is committed. If GitHub LFS fails with this repository, large art goes into a separate asset repository pulled in as a Unity package.
+- Photoreal textures and scanned meshes make **Git LFS necessary** (`*.fbx`, `*.png`, `*.tga`, `*.exr`, `*.psd`, `*.wav`). The repository uses the SHA-256 object format: `git-lfs` 3.4.1 commits LFS files in a SHA-256 repository locally, and on 2026-12-15 a push to GitHub plus a fresh SHA-256 clone and `git lfs pull` (the CI checkout steps) returned the file intact. LFS rules for binary art under `apps/unity` are in the root `.gitattributes`. CI jobs that need the real files add a `git lfs pull` step after checkout. Cloud Claude sessions can't reach `lfs.github.com`, so binary art is committed from the Windows PC.
 - Check the GitHub account's LFS storage and bandwidth quota before adding large texture sets.
 
 ## 8. CI licence

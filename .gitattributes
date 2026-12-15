@@ -16,3 +16,16 @@ packaging/start.sh text eol=lf
 apps/unity/** text=auto eol=lf
 apps/unity/**/*.meta text eol=lf
 apps/unity/**/*.terrainlayer merge=unityyamlmerge
+
+# Unity client binary art goes through Git LFS (trial passed 2026-12-15 on this SHA-256 repo)
+apps/unity/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+apps/unity/**/*.png filter=lfs diff=lfs merge=lfs -text
+apps/unity/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+apps/unity/**/*.tga filter=lfs diff=lfs merge=lfs -text
+apps/unity/**/*.tif filter=lfs diff=lfs merge=lfs -text
+apps/unity/**/*.exr filter=lfs diff=lfs merge=lfs -text
+apps/unity/**/*.hdr filter=lfs diff=lfs merge=lfs -text
+apps/unity/**/*.psd filter=lfs diff=lfs merge=lfs -text
+apps/unity/**/*.wav filter=lfs diff=lfs merge=lfs -text
+apps/unity/**/*.ogg filter=lfs diff=lfs merge=lfs -text
+apps/unity/**/*.mp3 filter=lfs diff=lfs merge=lfs -text
