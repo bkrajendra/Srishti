@@ -29,8 +29,10 @@ kubectl apply -f k8s/01-namespace.yaml
 kubectl -n srishti create secret docker-registry ghcr-pull-secret \
   --docker-server=ghcr.io --docker-username=bkrajendra --docker-password=<PAT>
 
+# admin token (required) and OpenRouter key for the or-haiku model (optional)
 kubectl -n srishti create secret generic srishti-secrets \
-  --from-literal=SRISHTI_ADMIN_TOKEN="$(openssl rand -hex 32)"
+  --from-literal=SRISHTI_ADMIN_TOKEN="$(openssl rand -hex 32)" \
+  --from-literal=OPENROUTER_API_KEY="sk-or-v1-..."
 
 kubectl apply -k k8s/
 kubectl -n srishti rollout status deployment/srishti
@@ -56,17 +58,34 @@ To pin a build instead of the moving version tag, set the image to `:sha-<commit
 
 ## Models and keys
 
-Add keys to `srishti-secrets` (every key becomes an env var) and models to `03-configmap.yaml`,
-then restart. For example:
+The ConfigMap enables `or-haiku` (Claude Haiku 4.5 through OpenRouter) as the default mind,
+with the offline `scripted` mind as fallback. The Deployment reads `OPENROUTER_API_KEY` from
+`srishti-secrets`; it is optional, and without it the model shows as unavailable and people
+use `scripted`.
+
+Add or change the key on a running cluster (keys go in a Secret, never in the ConfigMap):
 
 ```sh
+# secret already exists: add or replace just this key
 kubectl -n srishti patch secret srishti-secrets --type merge \
-  -p '{"stringData":{"OPENROUTER_API_KEY":"sk-or-...","SRISHTI_OPENROUTER_MODELS":"anthropic/claude-haiku-4.5"}}'
+  -p '{"stringData":{"OPENROUTER_API_KEY":"sk-or-v1-..."}}'
+
+# or recreate it with both keys
+kubectl -n srishti create secret generic srishti-secrets \
+  --from-literal=SRISHTI_ADMIN_TOKEN="<your admin token>" \
+  --from-literal=OPENROUTER_API_KEY="sk-or-v1-..." \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl apply -f k8s/03-configmap.yaml -f k8s/04-deployment.yaml
 kubectl -n srishti rollout restart deployment/srishti
+kubectl -n srishti logs deploy/srishti -c host | grep -i "model available"   # expect or-haiku
 ```
 
-`monthly_cap_inr` in the ConfigMap caps spend on priced models (₹500 by default here); the
-observer can change it at runtime with the admin token.
+Env vars and ConfigMaps are read at start, so restart after any key or config change.
+`monthly_cap_inr` in the ConfigMap caps spend on priced models (₹500 here); `or-haiku` is
+priced at ₹88 / ₹440 per million input / output tokens. The observer's **Minds and spend**
+panel shows spend and can change the cap with the admin token. More OpenRouter models: add
+`SRISHTI_OPENROUTER_MODELS` to the Secret or more `[[cognition.models]]` blocks.
 
 ## Operations
 

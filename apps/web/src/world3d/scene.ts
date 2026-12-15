@@ -617,6 +617,16 @@ export class WorldScene {
     this.camera.beta = 0.9;
   }
 
+  /** Diagnostics hook (screenshots, tests): place the camera; x and z in tiles, y on the ground. */
+  setCamera(v: { x: number; z: number; radius: number; alpha?: number; beta?: number }): void {
+    this.follow = false;
+    const y = this.heights ? this.heights.at(v.x, v.z) : 0;
+    this.camera.target = new Vector3(v.x, y, v.z);
+    this.camera.radius = v.radius;
+    if (v.alpha !== undefined) this.camera.alpha = v.alpha;
+    if (v.beta !== undefined) this.camera.beta = v.beta;
+  }
+
   /** Test and diagnostics hook: number of instances drawn per kind. */
   counts(): Record<string, number> {
     return Object.fromEntries([...this.groups].map(([k, g]) => [k, g.ids.length]));

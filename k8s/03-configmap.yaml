@@ -18,9 +18,11 @@ data:
 
     [cognition]
     enabled = true
-    # "scripted" is the built-in offline mind: no network, no cost. To use a hosted model,
-    # put its key in srishti-secrets and list it below or set SRISHTI_OPENROUTER_MODELS.
-    default_model = "scripted"
+    # People think with Claude Haiku 4.5 through OpenRouter (key: OPENROUTER_API_KEY in
+    # srishti-secrets). Without the key, or at the spend cap, they fall back to "scripted",
+    # the built-in offline mind (no network, no cost).
+    default_model = "or-haiku"
+    fallback = ["scripted"]
     max_concurrent = 4
     tokens_per_day = 200000
     # Monthly spend cap in INR on priced models; also adjustable from the observer UI.
@@ -31,10 +33,11 @@ data:
     record_text = true
     keep_calls = 10000
 
-    # [[cognition.models]]
-    # id = "or-haiku"
-    # provider = "openrouter"
-    # model = "anthropic/claude-haiku-4.5"
-    # api_key_env = "OPENROUTER_API_KEY"
-    # inr_per_million_input = 88.0
-    # inr_per_million_output = 440.0
+    [[cognition.models]]
+    id = "or-haiku"
+    provider = "openrouter"
+    model = "anthropic/claude-haiku-4.5"
+    api_key_env = "OPENROUTER_API_KEY"
+    # ₹ per million tokens for the monthly cap (US$1 / US$5 at about ₹88); check openrouter.ai/models
+    inr_per_million_input = 88.0
+    inr_per_million_output = 440.0

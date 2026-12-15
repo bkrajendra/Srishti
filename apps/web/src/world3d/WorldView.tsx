@@ -14,6 +14,7 @@ declare global {
       moverPositions: () => Record<number, [number, number]>;
       humanClips: () => Record<number, string>;
       screenPoint: (id: number) => [number, number] | null;
+      setCamera: (v: { x: number; z: number; radius: number; alpha?: number; beta?: number }) => void;
     };
   }
 }
@@ -38,6 +39,7 @@ export function WorldView() {
       moverPositions: () => scene.moverPositions(),
       humanClips: () => scene.humanClips(),
       screenPoint: (id: number) => scene.screenPoint(id),
+      setCamera: (v) => scene.setCamera(v),
     };
     return () => {
       controller.attach(null);

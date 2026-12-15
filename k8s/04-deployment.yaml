@@ -110,6 +110,14 @@ spec:
           value: /live
         - name: RUST_LOG
           value: info,sqlx=warn
+        # Key for the or-haiku model in the ConfigMap. Optional: without it the model shows as
+        # unavailable and people think with the offline "scripted" mind.
+        - name: OPENROUTER_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: srishti-secrets
+              key: OPENROUTER_API_KEY
+              optional: true
         securityContext:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
