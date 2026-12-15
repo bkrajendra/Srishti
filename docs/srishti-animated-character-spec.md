@@ -5,6 +5,7 @@
 **Recommended repository location:** `docs/animated-character-spec.md`  
 **Status:** Proposed  
 **Scope:** Browser-side 3D character presentation, animation, and visual interactions  
+**Not in scope:** the Unity client in `apps/unity`, whose characters aim for realism over time (see [unity-plan.md](unity-plan.md))  
 **Baseline reviewed:** `main` branch, 11 December 2026
 
 ---

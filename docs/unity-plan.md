@@ -1,6 +1,6 @@
 # Unity world client: requirements and plan
 
-Version 4, 2026-12-15. Status: planned, not started.
+Version 4, 2026-12-15. Status: phase 0 done 2026-12-15 (68b0786); phase 1 next.
 
 ## 1. Goal
 
