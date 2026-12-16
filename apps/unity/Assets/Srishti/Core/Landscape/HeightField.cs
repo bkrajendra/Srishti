@@ -6,7 +6,7 @@ namespace Srishti.Core.Landscape
     /// <summary>
     /// The drawn ground, in metres, at any place in tile units. At the centre of a land tile it is the
     /// simulation's elevation give or take that terrain's detail (<see cref="MaxDetail"/>), which is small
-    /// except on steep rock, where ridges and gullies need metres; only
+    /// and at most a few metres of ridges and gullies on steep rock; only
     /// ground that would lie under neighbouring water is raised. Between centres it is smooth. The
     /// shoreline is a natural-looking line between the centres of water and land tiles: around a centre
     /// the ground always agrees with the tile, but near a tile's edge it can fall on either side.
@@ -82,9 +82,13 @@ namespace Srishti.Core.Landscape
             Highest = highest + 1;
         }
 
-        const float RidgeDetail = 6f;
+        /// <summary>
+        /// Most height of ridges and gullies. The simulation's landforms already carry the mountain's
+        /// shape (neighbour steps of at most ~8 m), so this is surface relief only and must never add peaks.
+        /// </summary>
+        const float RidgeDetail = 2.5f;
         /// <summary>Height from one ledge of a mountain to the next.</summary>
-        const float LedgeMetres = 17f;
+        const float LedgeMetres = 6f;
         /// <summary>Most that ledges move the ground.</summary>
         const float LedgeDetail = LedgeMetres / (2 * MathF.PI);
 
@@ -92,9 +96,9 @@ namespace Srishti.Core.Landscape
         {
             TerrainKind.Clay => 0.15f,
             TerrainKind.Forest => 0.4f,
-            TerrainKind.Hill => 1f,
-            TerrainKind.Rock => 1.5f,
-            TerrainKind.Mountain => 2f,
+            TerrainKind.Hill => 0.6f,
+            TerrainKind.Rock => 1f,
+            TerrainKind.Mountain => 1.2f,
             _ => 0.3f,
         };
 
@@ -107,8 +111,9 @@ namespace Srishti.Core.Landscape
         /// <summary>How strong a tile's ridges and gullies are. A steep side needs high ones to stand out at all.</summary>
         static float Ruggedness(TerrainKind kind, float steepness) => kind switch
         {
-            TerrainKind.Mountain => 1 + 1.2f * Smooth((steepness - 1.2f) / 1.6f),
-            TerrainKind.Rock or TerrainKind.Hill => 2 * Smooth((steepness - 1.2f) / 1.6f),
+            TerrainKind.Mountain => 0.5f + 0.5f * Smooth((steepness - 0.35f) / 0.4f),
+            TerrainKind.Rock => Smooth((steepness - 0.35f) / 0.4f),
+            TerrainKind.Hill => 0.5f * Smooth((steepness - 0.35f) / 0.4f),
             _ => 0,
         };
 
