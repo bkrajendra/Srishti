@@ -151,7 +151,7 @@ namespace Srishti.Runtime.World
                 {
                     Radius = bounds.extents.magnitude,
                     To = new float[1],
-                    IsLarge = shape is >= PropShape.LeanTo and <= PropShape.Furrow or PropShape.Frame or PropShape.BrokenWalls,
+                    IsLarge = shape is >= PropShape.LeanTo and <= PropShape.Furrow or PropShape.Frame or PropShape.BrokenWalls or PropShape.Course or PropShape.WideCourse or PropShape.RoundCourse,
                     Casts = shape is not (PropShape.Fruit or PropShape.Stubble or PropShape.Furrow or PropShape.ClayLump),
                     Mesh = _crowd.Add(mesh, new[] { material }, false),
                 };
@@ -305,7 +305,8 @@ namespace Srishti.Runtime.World
             switch (body)
             {
                 case StructureBody structure:
-                    props = StructureLayout.Of(structure, id);
+                    var (atX, atY) = (x, y);
+                    props = StructureLayout.Of(structure, id, (east, north) => heights.At(atX + TileSpace.ToTiles(east), atY + TileSpace.ToTiles(north)));
                     break;
                 case ResourceBody resource:
                     int tileX = (int)x, tileY = (int)y;
@@ -341,14 +342,13 @@ namespace Srishti.Runtime.World
         {
             x += TileSpace.ToTiles(prop.East);
             y += TileSpace.ToTiles(prop.North);
-            var reach = TileSpace.ToTiles(Mathf.Max(prop.Base, 0.5f));
-            float middle = heights.At(x, y), ground = middle;
+            var ground = prop.Floor ?? heights.At(x, y);
             var turn = Quaternion.AngleAxis(prop.Turn * Mathf.Rad2Deg, Vector3.up);
-            if (prop.Lies || prop.Base > 0)
+            if (prop.Lies)
             {
+                var reach = TileSpace.ToTiles(0.5f);
                 float west = heights.At(x - reach, y), east = heights.At(x + reach, y), south = heights.At(x, y - reach), north = heights.At(x, y + reach);
-                if (prop.Base > 0) ground = (middle + west + east + south + north) / 5;
-                if (prop.Lies) turn = Quaternion.FromToRotation(Vector3.up, new Vector3(west - east, TileSpace.ToMetres(2 * reach), south - north).normalized) * turn;
+                turn = Quaternion.FromToRotation(Vector3.up, new Vector3(west - east, TileSpace.ToMetres(2 * reach), south - north).normalized) * turn;
             }
             // Rocks lie in the ground, not on it.
             var sinks = prop.Shape switch { PropShape.Boulder or PropShape.OreBoulder => 0.4f, PropShape.Cobble or PropShape.Stone or PropShape.OreStone => 0.07f, _ => 0 };

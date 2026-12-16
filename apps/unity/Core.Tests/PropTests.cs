@@ -158,6 +158,77 @@ namespace Srishti.Core.Tests
             Assert.That(TurnOf(77), Is.EqualTo(TurnOf(77)));
         }
 
+        static readonly (string Name, Func<float, float, float> At)[] Grounds =
+        {
+            ("level", (_, _) => 40),
+            ("gentle", (x, z) => 40 + 0.12f * x),
+            ("steep", (x, z) => 40 + 0.5f * x - 0.4f * z),
+            ("very steep", (x, z) => 40 - 1.1f * z),
+            ("hollow", (x, z) => 40 + 0.15f * (x * x + z * z)),
+            ("bank", (x, z) => x > 1.1f ? 36 : 40),
+        };
+
+        [Test]
+        public void Buildings_stand_level_on_footings_that_reach_the_ground()
+        {
+            foreach (var kind in Recipes)
+                foreach (var body in new[] { Built(kind), Built(kind, 0), new StructureBody { Kind = kind, Progress = 0.5f } })
+                    foreach (var (name, at) in Grounds)
+                        for (var id = 1L; id < 12; id++)
+                        {
+                            var what = $"{kind} {body.Condition} on {name}";
+                            var all = StructureLayout.Of(body, id, at);
+                            foreach (var p in all.Where(p => Footing.Of(p.Shape) != null))
+                            {
+                                var under = Footing.Of(p.Shape).Value;
+                                float lowest = float.MaxValue, highest = float.MinValue;
+                                for (var i = -10; i <= 10; i++)
+                                    for (var j = -10; j <= 10; j++)
+                                    {
+                                        var spot = new Prop(p.Shape, i / 10f * under.Wide * p.Size, (j / 10f * under.Deep + under.North) * p.Size).Turned(p.Turn);
+                                        var ground = at(p.East + spot.East, p.North + spot.North);
+                                        (lowest, highest) = (Math.Min(lowest, ground), Math.Max(highest, ground));
+                                    }
+                                Assert.That(p.Floor, Is.Not.Null.And.GreaterThanOrEqualTo(highest - Footing.Sunk - 0.1f), $"{what}: sunk");
+                                Assert.That(p.Floor, Is.LessThanOrEqualTo(highest + 0.01f), $"{what}: floats");
+                                var courses = all.Where(c => c.Shape == under.Course).OrderByDescending(c => c.Floor).ToList();
+                                if (courses.Count == 0)
+                                {
+                                    Assert.That(p.Floor - lowest, Is.LessThanOrEqualTo(Footing.Bare + 0.05f), $"{what}: needs a footing");
+                                    continue;
+                                }
+                                Assert.That(courses[0].Floor.Value, Is.EqualTo(p.Floor.Value).Within(1e-3), what);
+                                for (var i = 1; i < courses.Count; i++) Assert.That(courses[i - 1].Floor - courses[i].Floor, Is.EqualTo(PropShapes.CourseHeight * courses[i - 1].Size).Within(1e-3), $"{what}: gap");
+                                Assert.That(courses[^1].Floor - PropShapes.CourseHeight * courses[^1].Size, Is.LessThan(lowest), $"{what}: hangs over the ground");
+                            }
+                        }
+        }
+
+        [Test]
+        public void Only_sloping_ground_needs_a_footing_and_things_on_the_floor_rise_with_it()
+        {
+            Assert.That(StructureLayout.Of(Built("brick_hut"), 3, (_, _) => 12).Select(p => p.Shape), Is.EqualTo(new[] { PropShape.BrickHut }));
+            var ruin = StructureLayout.Of(Built("brick_hut", 0), 3, (x, _) => x * 0.8f);
+            var walls = ruin.Single(p => p.Shape == PropShape.BrokenWalls);
+            Assert.That(ruin.Single(p => p.Shape == PropShape.FallenPoles).Floor, Is.EqualTo(walls.Floor));
+            // What lies beside the building stays on the ground.
+            Assert.That(StructureLayout.Of(Built("kiln"), 3, (x, _) => x * 0.8f).Single(p => p.Shape == PropShape.LogPile).Floor, Is.Null);
+        }
+
+        [Test]
+        public void Doors_look_uphill_where_it_is_steep()
+        {
+            for (var way = 0; way < 16; way++)
+            {
+                float e = MathF.Sin(way * MathF.PI / 8), n = MathF.Cos(way * MathF.PI / 8);
+                var hut = StructureLayout.Of(Built("brick_hut"), way, (x, z) => 0.6f * (x * e + z * n))[0];
+                // The door looks along -z before it is turned.
+                Assert.That(-MathF.Sin(hut.Turn) * e - MathF.Cos(hut.Turn) * n, Is.GreaterThan(0.92f), $"{way}");
+                var gentle = StructureLayout.Of(Built("brick_hut"), way, (x, z) => 0.1f * (x * e + z * n))[0];
+                Assert.That(gentle.Turn, Is.EqualTo(StructureLayout.Of(Built("brick_hut"), way)[0].Turn));
+            }
+        }
+
         [Test]
         public void Ground_is_bare_around_buildings_only()
         {

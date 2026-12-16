@@ -33,7 +33,7 @@ namespace Srishti.Core.Props
         {
             "field" => Half,
             "pen" or "palisade" => 0,
-            _ => 2.8f,
+            _ => 3.2f,
         };
 
         /// <summary>Metres to its top.</summary>
@@ -72,7 +72,8 @@ namespace Srishti.Core.Props
             return look.ToHashCode();
         }
 
-        public static List<Prop> Of(StructureBody s, long id)
+        /// <param name="groundAt">Height of the ground at metres east and north of it; null for level ground.</param>
+        public static List<Prop> Of(StructureBody s, long id, Func<float, float, float> groundAt = null)
         {
             var into = new List<Prop>();
             if (!s.Complete) Site(s, into);
@@ -81,7 +82,9 @@ namespace Srishti.Core.Props
             // Fields and pens lie along the tile.
             var ways = s.Kind is "field" or "pen" ? 4 : 8;
             var turn = (ulong)id * 2654435761UL / 65536 % (ulong)ways * 2 * MathF.PI / ways;
+            if (groundAt != null && s.Kind is not ("field" or "pen" or "palisade")) turn = Footing.Uphill(groundAt, ways) ?? turn;
             for (var i = 0; i < into.Count; i++) into[i] = into[i].Turned(turn);
+            if (groundAt != null) Footing.Set(into, groundAt);
             return into;
         }
 
@@ -89,16 +92,19 @@ namespace Srishti.Core.Props
         {
             switch (s.Kind)
             {
-                case "lean_to": into.Add(new Prop(PropShape.LeanTo, 0, 0.4f) { Base = 1.5f }); break;
-                case "brick_hut": into.Add(new Prop(PropShape.BrickHut, 0, 0) { Base = 2 }); break;
-                case "store_pit": into.Add(new Prop(PropShape.StorePit, 0, 0) { Base = 1 }); break;
-                case "records": into.Add(new Prop(PropShape.RecordHouse, 0, 0) { Base = 2.3f }); break;
+                case "lean_to":
+                    into.Add(new Prop(PropShape.LeanTo, 0, 0.4f));
+                    into.Add(new Prop(PropShape.Hearth, 0, -2.1f) { Lies = true });
+                    break;
+                case "brick_hut": into.Add(new Prop(PropShape.BrickHut, 0, 0)); break;
+                case "store_pit": into.Add(new Prop(PropShape.StorePit, 0, 0)); break;
+                case "records": into.Add(new Prop(PropShape.RecordHouse, 0, 0)); break;
                 case "workshop":
-                    into.Add(new Prop(PropShape.Workshop, 0, 0) { Base = 1.7f });
+                    into.Add(new Prop(PropShape.Workshop, 0, 0));
                     into.Add(new Prop(PropShape.LogPile, 3.5f, 0.4f, 0.1f) { Lies = true });
                     break;
                 case "kiln":
-                    into.Add(new Prop(PropShape.Kiln, 0, 0.5f) { Base = 1 });
+                    into.Add(new Prop(PropShape.Kiln, 0, 0.5f));
                     into.Add(new Prop(PropShape.BrickPile, 2.4f, -0.8f, 0.3f) { Lies = true });
                     into.Add(new Prop(PropShape.LogPile, -2.5f, -0.4f, -0.2f, 0.7f) { Lies = true });
                     break;
@@ -114,7 +120,7 @@ namespace Srishti.Core.Props
                     break;
                 case "field": Field(s.Crop, into); break;
                 // A building this client does not know yet.
-                default: into.Add(new Prop(PropShape.Frame, 0, 0) { Base = 1.5f }); break;
+                default: into.Add(new Prop(PropShape.Frame, 0, 0)); break;
             }
         }
 
@@ -156,7 +162,7 @@ namespace Srishti.Core.Props
         {
             foreach (var x in new[] { -1, 1 })
                 foreach (var y in new[] { -1, 1 }) into.Add(new Prop(PropShape.Post, x * 2.6f, y * 2.3f, 0, 0.8f));
-            if (s.Progress >= 0.25f && s.Kind is not ("field" or "pen" or "palisade")) into.Add(new Prop(PropShape.Frame, 0, 0) { Base = 1.5f });
+            if (s.Progress >= 0.25f && s.Kind is not ("field" or "pen" or "palisade")) into.Add(new Prop(PropShape.Frame, 0, 0));
             // What has been brought lies ready beside it.
             var spot = 0;
             foreach (var (kind, pile) in Piles)
@@ -175,7 +181,7 @@ namespace Srishti.Core.Props
             switch (kind)
             {
                 case "brick_hut" or "records" or "kiln":
-                    into.Add(new Prop(PropShape.BrokenWalls, 0, 0, 0, kind == "kiln" ? 0.6f : 1) { Base = 2 });
+                    into.Add(new Prop(PropShape.BrokenWalls, 0, 0, 0, kind == "kiln" ? 0.6f : 1));
                     into.Add(new Prop(PropShape.Rubble, 1.2f, -2.6f) { Lies = true });
                     into.Add(new Prop(PropShape.Rubble, -2.7f, 0.5f, 1) { Lies = true });
                     into.Add(new Prop(PropShape.FallenPoles, 0.2f, 0.1f, 0, 0.9f) { Lift = 0.1f });

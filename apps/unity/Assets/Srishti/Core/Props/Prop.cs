@@ -17,8 +17,8 @@ namespace Srishti.Core.Props
         public float Size;
         /// <summary>Follows the slope of the ground rather than standing upright.</summary>
         public bool Lies;
-        /// <summary>Metres around it over which the mean height of the ground counts; 0 takes the height under its middle.</summary>
-        public float Base;
+        /// <summary>Height of the floor it stands on; null for the ground under its middle.</summary>
+        public float? Floor;
         /// <summary>It is there while the resource holds more than Above and no more than UpTo, as shares of what fits.</summary>
         public float Above, UpTo;
 
@@ -32,7 +32,7 @@ namespace Srishti.Core.Props
             Turn = turn;
             Size = size;
             Lies = false;
-            Base = 0;
+            Floor = null;
             Above = -1;
             UpTo = float.MaxValue;
         }

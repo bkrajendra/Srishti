@@ -14,6 +14,9 @@ namespace Srishti.Core.Props
         Stakes, BrokenStakes, Fence, Furrow, Post, Frame,
         LogPile, StonePile, BrickPile, ClayPile, FibrePile,
         BrokenWalls, FallenPoles, Rubble,
+        // Stonework that carries a building on a slope, its top at 0.
+        Course, WideCourse, RoundCourse,
+        Hearth,
     }
 
     /// <summary>
@@ -25,6 +28,18 @@ namespace Srishti.Core.Props
         public static readonly int Count = Enum.GetValues(typeof(PropShape)).Length;
 
         public static bool IsDrawn(PropShape shape) => shape > PropShape.Bush;
+
+        /// <summary>How far down one course of a footing goes, in metres.</summary>
+        public const float CourseHeight = 0.6f;
+
+        /// <summary>Half the width and depth of a course, in metres.</summary>
+        public static (float Wide, float Deep) CourseSize(PropShape course) => course switch
+        {
+            PropShape.Course => (2.42f, 2.06f),
+            PropShape.WideCourse => (3.05f, 2.5f),
+            PropShape.RoundCourse => (1.9f, 1.9f),
+            _ => throw new ArgumentOutOfRangeException(nameof(course), course, "not a course"),
+        };
 
         /// <summary>How deep the feet of buildings go, in metres.</summary>
         public const float Feet = 1.6f;
@@ -123,11 +138,14 @@ namespace Srishti.Core.Props
                     }
                     s.Pole(V(-2.1f, 2.12f, -0.9f), V(2.1f, 2.12f, -0.9f), 0.07f, 0.06f);
                     Thatch(s).Sheet(0.16f, V(-2, 2.32f, -1.2f), V(2, 2.32f, -1.2f), V(2.1f, 0.05f, 1.75f), V(-2.1f, 0.05f, 1.75f));
-                    // Bedding inside, and a hearth in front.
+                    // Bedding inside.
                     s.Use(Surface.Thatch, 0.24f, 0.2f, 0.09f).Ball(V(0, -0.04f, 0.3f), V(1.4f, 0.2f, 0.7f), 10, 3, true);
+                    break;
+
+                case PropShape.Hearth:
                     Rock(s);
-                    for (var i = 0; i < 8; i++) s.Ball(V(0, 0, -2.4f) + Around(i * 0.785f, 0.42f, 0.02f), V(0.14f, 0.11f, 0.13f), 6, 3, false);
-                    Dark(s).Ball(V(0, -0.05f, -2.4f), V(0.35f, 0.1f, 0.35f), 8, 2, true);
+                    for (var i = 0; i < 8; i++) s.Ball(Around(i * 0.785f, 0.42f, 0.02f), V(0.14f, 0.11f, 0.13f), 6, 3, false);
+                    Dark(s).Ball(V(0, -0.05f, 0), V(0.35f, 0.1f, 0.35f), 8, 2, true);
                     break;
 
                 case PropShape.BrickHut:
@@ -162,7 +180,7 @@ namespace Srishti.Core.Props
                     break;
 
                 case PropShape.RecordHouse:
-                    Rock(s).Box(V(-3, -Feet, -2.6f), V(3, 0.2f, 2.3f));
+                    Rock(s).Box(V(-3, -Feet, -2.45f), V(3, 0.2f, 2.3f));
                     PaleBrick(s);
                     Walls(2.7f, 2, 2.7f, 0.6f);
                     // A flat roof with a raised edge.
@@ -318,6 +336,52 @@ namespace Srishti.Core.Props
                     Brick(s);
                     Heap(12, 0.9f, 0.25f, (at, turn) => s.Box(at - V(0.17f, 0.08f, 0.11f), at + V(0.17f, 0.08f, 0.11f), turn));
                     break;
+
+                case PropShape.Course:
+                case PropShape.WideCourse:
+                case PropShape.RoundCourse:
+                {
+                    // Two rows of rough blocks around a core with trodden earth on top.
+                    const float row = CourseHeight / 2, thick = 0.4f;
+                    var (wide, deep) = CourseSize(shape);
+                    if (shape == PropShape.RoundCourse)
+                    {
+                        Earth(s).Pole(V(0, -CourseHeight, 0), V(0, 0, 0), wide - 0.12f, wide - 0.12f, 18);
+                        const int around = 20;
+                        for (var y = 0; y < 2; y++)
+                            for (var i = 0; i < around; i++)
+                            {
+                                var turn = (i + y * 0.5f) * 2 * MathF.PI / around;
+                                var half = MathF.PI * wide / around * Next(0.93f, 0.99f);
+                                var at = Around(turn, wide - thick / 2 + Next(-0.04f, 0.03f), -(y + 0.5f) * row);
+                                Block(at, half, thick / 2, turn);
+                            }
+                        break;
+                    }
+                    Earth(s).Box(V(-wide + 0.12f, -CourseHeight, -deep + 0.12f), V(wide - 0.12f, 0, deep - 0.12f));
+                    for (var y = 0; y < 2; y++)
+                        for (var side = 0; side < 4; side++)
+                        {
+                            float length = side % 2 == 0 ? wide : deep, off = side % 2 == 0 ? deep : wide;
+                            for (var from = -length; from < length - 0.01f;)
+                            {
+                                var to = from + Next(0.42f, 0.85f);
+                                if (length - to < 0.3f) to = length;
+                                float middle = (from + to) / 2, outward = off - thick / 2 + Next(-0.05f, 0.03f), turn = side * MathF.PI / 2;
+                                Block(V(MathF.Sin(turn) * outward + MathF.Cos(turn) * middle, -(y + 0.5f) * row, MathF.Cos(turn) * outward - MathF.Sin(turn) * middle),
+                                    (to - from) / 2 - 0.012f, thick / 2, turn + Next(-0.02f, 0.02f));
+                                from = to;
+                            }
+                        }
+                    break;
+
+                    void Block(Vector3 at, float half, float deepHalf, float turn)
+                    {
+                        var tone = Next(0.8f, 1.25f);
+                        s.Use(Surface.Stone, 0.2f * tone, 0.175f * tone, 0.14f * tone);
+                        s.Box(at - V(half, row / 2 - 0.008f, deepHalf), at + V(half, row / 2 - Next(0.008f, 0.03f), deepHalf), turn);
+                    }
+                }
 
                 default:
                     throw new ArgumentOutOfRangeException(nameof(shape), shape, "not drawn by code");
