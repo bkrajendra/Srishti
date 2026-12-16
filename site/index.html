@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Srishti: a world that grows its own civilisation</title>
-<meta name="description" content="Srishti is a persistent world that starts with a handful of founders and nothing else. Settlements, leaders, beliefs, markets, wars and words all emerge on their own. Download for Linux, Windows and macOS.">
+<meta name="description" content="Srishti is a persistent world that starts with a handful of founders and nothing else. Settlements, leaders, beliefs, markets, wars and words all emerge on their own. Watch it live in your browser; the source is on GitHub.">
 <meta property="og:title" content="Srishti: a world that grows its own civilisation">
 <meta property="og:description" content="Ten founders, a valley and no script. Watch settlements, leaders, beliefs, trade, war and language emerge.">
 <meta property="og:image" content="img/og.jpg">
@@ -166,36 +166,6 @@ section { width: min(var(--max), calc(100% - 40px)); margin: 0 auto; }
 .icon { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: rgb(247 207 74 / 0.14); color: var(--accent); margin-bottom: 14px; }
 @media (max-width: 860px) { .grid3 { grid-template-columns: 1fr; } }
 
-/* Download */
-.download { padding: 90px 0 40px; scroll-margin-top: 70px; }
-.dl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.dl { padding: 26px; border-radius: var(--radius); display: flex; flex-direction: column; gap: 14px; transition: border-color 200ms var(--ease), transform 200ms var(--ease); }
-.dl.mine { border-color: rgb(247 207 74 / 0.6); box-shadow: 0 10px 40px rgb(0 0 0 / 0.28), 0 0 0 1px rgb(247 207 74 / 0.35), inset 0 1px 0 var(--glass-hi); }
-.dl-head { display: flex; align-items: center; gap: 12px; }
-.dl-head svg { width: 30px; height: 30px; flex: none; }
-.dl h3 { margin: 0; font-size: 20px; }
-.dl .sub { color: var(--ink-3); font-size: 13px; margin: 0; }
-.dl .pill { justify-content: center; padding: 12px 18px; font-size: 15px; }
-.tag { margin-left: auto; font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent-ink); background: var(--accent); padding: 3px 9px; border-radius: 999px; display: none; }
-.dl.mine .tag { display: inline-block; }
-pre {
-  margin: 0; padding: 14px 16px; border-radius: 14px; overflow-x: auto;
-  background: rgb(0 0 0 / 0.35); border: 1px solid rgb(255 255 255 / 0.08);
-  font: 13px/1.55 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; color: #e7e5d8;
-}
-pre .c { color: var(--ink-3); }
-.note { font-size: 13px; color: var(--ink-3); margin: 0; }
-.release-line { text-align: center; margin: 22px 0 0; color: var(--ink-3); font-size: 14px; }
-@media (max-width: 960px) { .dl-grid { grid-template-columns: 1fr; } }
-
-.after { padding: 40px 0 20px; }
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; counter-reset: s; }
-.step { padding: 22px; border-radius: var(--radius); }
-.step::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; margin-bottom: 12px; }
-.step h4 { margin: 0 0 6px; }
-.step p { margin: 0; color: var(--ink-2); font-size: 15px; }
-@media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
-
 footer { width: min(var(--max), calc(100% - 40px)); margin: 80px auto 30px; padding: 22px 26px; border-radius: var(--radius); display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; color: var(--ink-3); font-size: 14px; }
 footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 
@@ -223,7 +193,6 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <a href="https://github.com/bkrajendra/Srishti">Source</a>
   </nav>
   <div class="top-cta">
-    <a class="pill ghost" href="#download">Download</a>
     <a class="pill" href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Live view</a>
   </div>
 </header>
@@ -237,10 +206,10 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p class="lede">Srishti starts with ten founders, a river valley and nothing else. No tech tree, no quests, no script. Everything that follows, from the first stone tool to elected chiefs, rival towns and words nobody taught them, is something the people of the world worked out for themselves.</p>
       <div class="cta">
         <a class="pill" href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Watch the world live</a>
-        <a class="pill ghost" id="hero-dl" href="#download">Download for your computer</a>
+        <a class="pill ghost" href="https://github.com/bkrajendra/Srishti">View on GitHub</a>
         <a class="pill ghost" href="#story">Read the story</a>
       </div>
-      <p class="meta" id="hero-meta">Free for Linux, Windows and macOS. Runs offline.</p>
+      <p class="meta">Open source. The live world runs around the clock; anyone can watch.</p>
     </div>
   </div>
   <span class="scroll-hint" aria-hidden="true">Scroll</span>
@@ -375,107 +344,18 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
   </div>
 </section>
 
-<section class="download" id="download" aria-labelledby="dl-title">
-  <div class="section-head reveal">
-    <h2 id="dl-title">Download Srishti</h2>
-    <p>One small download: the world host and the browser observer together. No installer, no account, no internet needed.</p>
-  </div>
-  <div class="dl-grid">
-    <article class="dl glass reveal" data-os="windows">
-      <div class="dl-head">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>
-        <div><h3>Windows</h3><p class="sub">Windows 10 and 11, 64-bit</p></div>
-        <span class="tag">Your system</span>
-      </div>
-      <a class="pill" data-asset="srishti-windows-x86_64.zip" href="https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-windows-x86_64.zip">Download .zip</a>
-      <pre><span class="c">rem unzip, open the folder, then</span>
-start.cmd</pre>
-      <p class="note">SmartScreen may say the app is unrecognised. Choose <b>More info</b>, then <b>Run anyway</b>.</p>
-    </article>
-    <article class="dl glass reveal" data-os="mac">
-      <div class="dl-head">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9C6.1 7 4.5 8 3.6 9.6c-1.8 3.1-.5 7.8 1.3 10.3.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1-2.8-4.5zM14 5.4c.7-.9 1.2-2 1-3.2-1 .1-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>
-        <div><h3>macOS</h3><p class="sub">Universal: Apple silicon and Intel, macOS 11+</p></div>
-        <span class="tag">Your system</span>
-      </div>
-      <a class="pill" data-asset="srishti-macos-universal.tar.gz" href="https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-macos-universal.tar.gz">Download .tar.gz</a>
-      <pre><span class="c"># in Terminal, inside the unpacked folder</span>
-xattr -dr com.apple.quarantine .
-./start.sh</pre>
-      <p class="note">The build is not notarised yet, so clear the quarantine flag once as shown.</p>
-    </article>
-    <article class="dl glass reveal" data-os="linux">
-      <div class="dl-head">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M12 15h5"/></svg>
-        <div><h3>Linux</h3><p class="sub">x86_64, glibc 2.35+ (Ubuntu 22.04 or newer)</p></div>
-        <span class="tag">Your system</span>
-      </div>
-      <a class="pill" data-asset="srishti-linux-x86_64.tar.gz" href="https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-linux-x86_64.tar.gz">Download .tar.gz</a>
-      <pre>tar xzf srishti-linux-x86_64.tar.gz
-cd srishti-v*-linux-x86_64
-./start.sh</pre>
-      <p class="note">Needs nothing else installed. A Dockerfile is in the repository for servers.</p>
-    </article>
-  </div>
-  <p class="release-line" id="release-line">Always the latest release · <a href="https://github.com/bkrajendra/Srishti/releases/latest">release notes and checksums</a> · <a href="https://github.com/bkrajendra/Srishti/releases">all versions</a></p>
-</section>
-
-<section class="after" aria-labelledby="after-title">
-  <div class="section-head reveal"><h2 id="after-title">Your first five minutes</h2></div>
-  <div class="steps">
-    <div class="step glass reveal"><h4>Start the world</h4><p>The launcher creates a world on the first run and starts it. Later runs carry on the same world. Ctrl+C saves and stops.</p></div>
-    <div class="step glass reveal"><h4>Open the observer</h4><p>Go to <b>http://127.0.0.1:8080</b> in any modern browser. Click a person to read their mind, or a settlement to see its people and stores.</p></div>
-    <div class="step glass reveal"><h4>Speed up time</h4><p>Use 10x to 1000x to watch generations pass. History and the chronicle keep every first, every vote, every war.</p></div>
-  </div>
-</section>
 </main>
 
 <footer class="glass">
   <span>Srishti (सृष्टि) means creation.</span>
   <nav aria-label="Links">
     <a href="https://github.com/bkrajendra/Srishti">GitHub</a>
-    <a href="https://github.com/bkrajendra/Srishti#install-a-release">Install guide</a>
-    <a href="https://github.com/bkrajendra/Srishti/releases">Releases</a>
     <a href="https://github.com/bkrajendra/Srishti/blob/main/docs/spec.md">Design spec</a>
   </nav>
 </footer>
 
 <script>
 (() => {
-  // Highlight the visitor's platform and point the hero button at it.
-  const ua = navigator.userAgent;
-  const plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
-  const os = /win/i.test(plat) || /Windows/.test(ua) ? "windows"
-    : /mac/i.test(plat) || /Mac OS X/.test(ua) ? (/iPhone|iPad/.test(ua) ? null : "mac")
-    : /linux/i.test(plat) && !/Android/.test(ua) ? "linux" : null;
-  const names = { windows: "Windows", mac: "macOS", linux: "Linux" };
-  if (os) {
-    const card = document.querySelector(`.dl[data-os="${os}"]`);
-    if (card) {
-      card.classList.add("mine");
-      card.parentElement.prepend(card);
-      const hero = document.getElementById("hero-dl");
-      hero.textContent = `Download for ${names[os]}`;
-      hero.href = card.querySelector("a.pill").href;
-    }
-  }
-
-  // Show the latest version and sizes; links work without this.
-  fetch("https://api.github.com/repos/bkrajendra/Srishti/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
-    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-    .then((rel) => {
-      const mb = (b) => (b / 1048576).toFixed(1) + " MB";
-      for (const a of document.querySelectorAll("a[data-asset]")) {
-        const asset = (rel.assets || []).find((x) => x.name === a.dataset.asset);
-        if (asset) a.textContent = `${a.textContent} · ${mb(asset.size)}`;
-      }
-      const date = rel.published_at ? new Date(rel.published_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "";
-      document.getElementById("hero-meta").textContent = `${rel.tag_name}${date ? " · " + date : ""} · Linux, Windows and macOS. Runs offline.`;
-      const line = document.getElementById("release-line");
-      line.firstChild.textContent = `Latest: ${rel.tag_name}${date ? ", " + date : ""} · `;
-    })
-    .catch(() => {});
-
   // Reveal sections as they scroll in.
   const els = document.querySelectorAll(".reveal");
   if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) {
