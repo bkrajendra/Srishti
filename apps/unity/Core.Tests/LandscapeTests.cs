@@ -175,7 +175,7 @@ namespace Srishti.Core.Tests
         public void The_water_surface_covers_the_map_to_its_edges_and_faces_up()
         {
             var field = new HeightField(Grid(2, "~~~~", 10), Seed);
-            var s = WaterSurface.Build(field, -1, -1, 2, 2);
+            var s = WaterSurface.Build(field, new WaterFlow(field.Water, 2, 2), -1, -1, 2, 2);
             var x = s.Positions.Where((_, i) => i % 3 == 0).ToList();
             Assert.That(x.Min(), Is.EqualTo(0));
             Assert.That(x.Max(), Is.EqualTo(20));
@@ -185,7 +185,9 @@ namespace Srishti.Core.Tests
                 Vector3 a = P(s.Triangles[t]), b = P(s.Triangles[t + 1]), c = P(s.Triangles[t + 2]);
                 Assert.That(Vector3.Cross(b - a, c - a).Y, Is.GreaterThanOrEqualTo(0));
             }
-            Assert.That(WaterSurface.Build(new HeightField(Grid(2, "....", 10), Seed), -1, -1, 2, 2).Triangles, Is.Empty);
+            Assert.That(s.Flow.Count / 2, Is.EqualTo(s.Positions.Count / 3));
+            var dry = new HeightField(Grid(2, "....", 10), Seed);
+            Assert.That(WaterSurface.Build(dry, new WaterFlow(dry.Water, 2, 2), -1, -1, 2, 2).Triangles, Is.Empty);
         }
 
         float[] Cover(TerrainGrid grid, float x, float y, float height, float slope)
@@ -193,6 +195,59 @@ namespace Srishti.Core.Tests
             var weights = new float[GroundCover.LayerCount];
             new GroundCover(grid, new HeightField(grid, Seed), Seed).WeightsAt(x, y, height, slope, weights);
             return weights;
+        }
+
+        static float[] Falling(int width, int height, float perRow) =>
+            Enumerable.Range(0, width * height).Select(i => 20 + i / width * perRow).ToArray();
+
+        [TestCase(0.5f, -1)]
+        [TestCase(-0.5f, 1)]
+        public void A_river_runs_to_its_lower_end(float risePerRow, int north)
+        {
+            const string straight = "..~....~....~....~....~....~....~..";
+            var flow = new WaterFlow(new WaterLevels(Grid(5, straight, Falling(5, 7, risePerRow))), 5, 7);
+            for (var y = 0; y < 7; y++)
+            {
+                Assert.That(flow.At(2, y).North * north, Is.GreaterThan(0.2f), $"row {y}");
+                Assert.That(flow.At(2, y).East, Is.Zero.Within(1e-4), $"row {y}");
+                // The surface runs on under the bank.
+                Assert.That(flow.At(1, y).North * north, Is.GreaterThan(0.2f), $"bank {y}");
+            }
+        }
+
+        [Test]
+        public void A_river_follows_its_bends()
+        {
+            // Comes in at the top right, crosses to the left and leaves at the bottom.
+            const string bent = ".~......" + ".~......" + ".~~~~~~." + "......~." + "......~.";
+            var flow = new WaterFlow(new WaterLevels(Grid(8, bent, Falling(8, 5, 1))), 8, 5);
+            Assert.That(flow.At(4, 2).East, Is.LessThan(-0.2f));
+            Assert.That(Math.Abs(flow.At(4, 2).North), Is.LessThan(0.15f));
+            Assert.That(flow.At(1, 0).North, Is.LessThan(-0.2f));
+        }
+
+        [Test]
+        public void Lakes_stand_still_and_steep_rivers_run_faster()
+        {
+            const string lake = "......~~...~~.......";
+            var still = new WaterFlow(new WaterLevels(Grid(5, lake, 20)), 5, 4);
+            Assert.That(still.At(2, 1), Is.EqualTo((0f, 0f)));
+            // Long enough that its ends don't flatten its middle.
+            var straight = string.Concat(Enumerable.Repeat(".~.", 60));
+            float Speed(float fall) => -new WaterFlow(new WaterLevels(Grid(3, straight, Falling(3, 60, fall))), 3, 60).At(1, 30).North;
+            Assert.That(Speed(2), Is.GreaterThan(Speed(0.1f) * 1.2f));
+        }
+
+        [Test]
+        public void The_worlds_river_moves_everywhere_at_a_believable_speed()
+        {
+            var flow = new WaterFlow(_field.Water, _grid.Width, _grid.Height);
+            Assert.That(_field.Water.Rivers, Has.Count.EqualTo(1));
+            foreach (var i in _field.Water.Rivers[0])
+            {
+                var (east, north) = flow.At(i % _grid.Width, i / _grid.Width);
+                Assert.That(Math.Sqrt(east * east + north * north), Is.InRange(0.2, 2.7), $"{i % _grid.Width},{i / _grid.Width}");
+            }
         }
 
         [Test]

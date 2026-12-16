@@ -22,6 +22,10 @@ namespace Srishti.Core.Landscape
         readonly int _width, _height;
         readonly bool[] _water;
         readonly float[] _level;
+        readonly List<IReadOnlyList<int>> _rivers = new();
+
+        /// <summary>Tiles of each water that runs from one side of the map to the other, as y * width + x.</summary>
+        public IReadOnlyList<IReadOnlyList<int>> Rivers => _rivers;
 
         public WaterLevels(TerrainGrid grid)
         {
@@ -59,7 +63,8 @@ namespace Srishti.Core.Landscape
             return lowest;
         }
 
-        IEnumerable<int> Around(int i)
+        /// <summary>The up to eight tiles around one.</summary>
+        internal IEnumerable<int> Around(int i)
         {
             int x = i % _width, y = i / _width;
             for (var ny = Math.Max(y - 1, 0); ny <= Math.Min(y + 1, _height - 1); ny++)
@@ -94,6 +99,7 @@ namespace Srishti.Core.Landscape
             }
             // Worlds have a river from one side of the map to the other; it should keep its fall.
             var river = north && south;
+            if (river) _rivers.Add(body);
             if (!river && high - low <= FlatWithin)
             {
                 foreach (var i in body) _level[i] = low;

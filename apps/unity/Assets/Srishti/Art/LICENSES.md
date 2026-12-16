@@ -26,3 +26,7 @@ not in the repository. To fetch them again, take the 2K JPG of these maps of eac
 - `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/coast_sand_01/`: `coast_sand_01_diff_2k.jpg`, `coast_sand_01_nor_gl_2k.jpg`, `coast_sand_01_arm_2k.jpg`, `coast_sand_01_disp_2k.jpg`
 - `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ganges_river_pebbles/`: `ganges_river_pebbles_diff_2k.jpg`, `ganges_river_pebbles_nor_gl_2k.jpg`, `ganges_river_pebbles_arm_2k.jpg`, `ganges_river_pebbles_disp_2k.jpg`
 - `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/snow_02/`: `snow_02_diff_2k.jpg`, `snow_02_nor_gl_2k.jpg`, `snow_02_arm_2k.jpg`, `snow_02_disp_2k.jpg`
+
+## Our own textures
+
+`Water/Waves.png` is made by `assets/water/waves.py`.

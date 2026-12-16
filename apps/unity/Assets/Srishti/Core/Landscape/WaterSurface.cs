@@ -10,12 +10,14 @@ namespace Srishti.Core.Landscape
     {
         /// <summary>Vertices as x, height, z.</summary>
         public readonly List<float> Positions = new();
+        /// <summary>Speed of the water at each vertex, east and north, in metres per second.</summary>
+        public readonly List<float> Flow = new();
         /// <summary>Clockwise seen from above.</summary>
         public readonly List<int> Triangles = new();
 
         /// <param name="x0">First cell; cells lie between tile centres, from -1 to the map's width - 1.</param>
         /// <param name="x1">One past the last cell.</param>
-        public static WaterSurface Build(HeightField field, int x0, int y0, int x1, int y1)
+        public static WaterSurface Build(HeightField field, WaterFlow flow, int x0, int y0, int x1, int y1)
         {
             var surface = new WaterSurface();
             var water = field.Water;
@@ -39,6 +41,9 @@ namespace Srishti.Core.Landscape
                 surface.Positions.Add(TileSpace.ToMetres(Inside(x + 0.5f, field.Width)));
                 surface.Positions.Add(water.At(x, y));
                 surface.Positions.Add(TileSpace.ToMetres(Inside(y + 0.5f, field.Height)));
+                var (east, north) = flow.At(x, y);
+                surface.Flow.Add(east);
+                surface.Flow.Add(north);
                 return index;
             }
         }

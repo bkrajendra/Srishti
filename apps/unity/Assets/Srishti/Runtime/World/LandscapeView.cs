@@ -57,17 +57,27 @@ namespace Srishti.Runtime.World
 
         void OnEnable()
         {
+            QualitySettings.activeQualityLevelChanged += OnQuality;
+            OnQuality(0, QualitySettings.GetQualityLevel());
             client.Store.SnapshotApplied += OnSnapshot;
             if (client.Store.HasWorld) OnSnapshot();
         }
 
         void OnDisable()
         {
+            QualitySettings.activeQualityLevelChanged -= OnQuality;
             client.Store.SnapshotApplied -= OnSnapshot;
             _building?.Cancel();
         }
 
         void OnDestroy() => Clear();
+
+        static void OnQuality(int before, int now)
+        {
+            // Every level above Medium, the lowest, affords more waves and finer reflections.
+            if (now > 0) Shader.EnableKeyword("_FINE_WATER");
+            else Shader.DisableKeyword("_FINE_WATER");
+        }
 
         async void OnSnapshot()
         {
@@ -135,6 +145,7 @@ namespace Srishti.Runtime.World
         {
             var heights = new HeightField(grid, seed);
             var cover = new GroundCover(grid, heights, seed);
+            var flow = new WaterFlow(heights.Water, grid.Width, grid.Height);
             var range = heights.Highest - heights.Lowest;
             var tilesX = grid.Width / (float)columns;
             var tilesY = grid.Height / (float)rows;
@@ -174,7 +185,7 @@ namespace Srishti.Runtime.World
 
                 // Cells run from -1, half a tile before the first centre.
                 int Cell(int b, int count, int size) => b == 0 ? -1 : b == count ? size : b * size / count;
-                block.Water = WaterSurface.Build(heights,
+                block.Water = WaterSurface.Build(heights, flow,
                     Cell(block.X, columns, grid.Width), Cell(block.Y, rows, grid.Height),
                     Cell(block.X + 1, columns, grid.Width), Cell(block.Y + 1, rows, grid.Height));
             });
@@ -232,6 +243,8 @@ namespace Srishti.Runtime.World
             var mesh = Own(new Mesh { name = $"Water {block.X},{block.Y}" });
             mesh.SetVertices(Enumerable.Range(0, p.Count / 3).Select(i => new Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])).ToList());
             mesh.SetTriangles(block.Water.Triangles, 0);
+            var f = block.Water.Flow;
+            mesh.SetUVs(0, Enumerable.Range(0, f.Count / 2).Select(i => new Vector2(f[i * 2], f[i * 2 + 1])).ToList());
             mesh.RecalculateNormals();
             mesh.UploadMeshData(true);
             var go = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
