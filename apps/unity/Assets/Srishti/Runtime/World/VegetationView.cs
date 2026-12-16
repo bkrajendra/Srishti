@@ -8,7 +8,6 @@ using Srishti.Core.Protocol;
 using Srishti.Core.World;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 
 namespace Srishti.Runtime.World
 {
@@ -53,6 +52,7 @@ namespace Srishti.Runtime.World
         [SerializeField] LandscapeView landscape;
         [SerializeField] SkyView sky;
         [SerializeField] Camera view;
+        [SerializeField] ShadowRange shadowRange;
         [SerializeField] Material leaves;
         [SerializeField] Material far;
         /// <summary>Two shapes for each <see cref="PlantKind"/> in turn, but one for ferns.</summary>
@@ -238,7 +238,7 @@ namespace Srishti.Runtime.World
         {
             _crowd.Clear();
             _eye = view.transform.position;
-            _shadows = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline ? pipeline.shadowDistance : 0;
+            _shadows = shadowRange.ForSmallThings;
             GeometryUtility.CalculateFrustumPlanes(view, _sides);
             var reach = _shadows;
             foreach (var to in _midTo) reach = Mathf.Max(reach, to);

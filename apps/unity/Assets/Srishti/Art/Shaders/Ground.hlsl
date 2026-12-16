@@ -2,6 +2,7 @@
 #define SRISHTI_GROUND_INCLUDED
 
 #include "GroundTexture.hlsl"
+#include "Haze.hlsl"
 
 TEXTURE2D(_CoverA);
 TEXTURE2D(_CoverB);
@@ -82,8 +83,8 @@ void GroundFragment(Varyings IN, out half4 outColor : SV_Target0)
     inputData.normalWS = normalize(normal);
     InitializeBakedGIData(IN, inputData);
     URP_LIGHT_ACCUM4 color = UniversalFragmentPBR(inputData, albedo, 0, half3(0, 0, 0), smoothness, 1, half3(0, 0, 0), 1);
-    SplatmapFinalColor(color, IN.clipPos);
-    outColor = half4(ClampExposed(inputData.preExposureMultiplier * color.rgb), 1);
+    half exposure = inputData.preExposureMultiplier;
+    outColor = half4(ClampExposed(Hazed(color.rgb * exposure, p, exposure)), 1);
 }
 
 #endif

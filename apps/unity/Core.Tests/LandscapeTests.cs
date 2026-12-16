@@ -349,8 +349,6 @@ namespace Srishti.Core.Tests
             Assert.That(SunPath.SunDirection(420, 0).X, Is.GreaterThan(0.9f));
             Assert.That(SunPath.SunDirection(1020, 0).X, Is.LessThan(-0.9f));
             Assert.That(SunPath.SunDirection(720, 91).Y, Is.GreaterThan(SunPath.SunDirection(720, 274).Y + 0.2f));
-            Assert.That(SunPath.Daylight(SunPath.SunDirection(720, 274)), Is.EqualTo(1));
-            Assert.That(SunPath.Daylight(SunPath.SunDirection(0, 0)), Is.Zero);
         }
 
         [Test]

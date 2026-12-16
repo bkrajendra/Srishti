@@ -30,8 +30,5 @@ namespace Srishti.Core.Landscape
                 (float)(Math.Sin(along) * Math.Cos(tilt)),
                 (float)(-Math.Sin(along) * Math.Sin(tilt)));
         }
-
-        /// <summary>How light the sky is: 0 at night, 1 in full day, in between at dawn and dusk.</summary>
-        public static float Daylight(Vector3 sun) => HeightField.Smooth((sun.Y + 0.12f) / 0.4f);
     }
 }

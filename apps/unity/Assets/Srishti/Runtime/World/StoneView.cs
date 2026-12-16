@@ -8,7 +8,6 @@ using Srishti.Core.Protocol;
 using Srishti.Core.World;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 
 namespace Srishti.Runtime.World
 {
@@ -43,6 +42,7 @@ namespace Srishti.Runtime.World
         [SerializeField] WorldClient client;
         [SerializeField] LandscapeView landscape;
         [SerializeField] Camera view;
+        [SerializeField] ShadowRange shadowRange;
         /// <summary>The shapes of each <see cref="StoneKind"/> in turn.</summary>
         [SerializeField] Model[] models;
 
@@ -207,7 +207,7 @@ namespace Srishti.Runtime.World
         {
             _crowd.Clear();
             _eye = view.transform.position;
-            _shadows = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline ? pipeline.shadowDistance : 0;
+            _shadows = shadowRange.ForSmallThings;
             GeometryUtility.CalculateFrustumPlanes(view, _sides);
             const float cell = ScatterMap<Stone>.CellTiles * TileSpace.MetresPerTile;
             int x0 = Cell(_eye.x - _farthest, _map.Columns), x1 = Cell(_eye.x + _farthest, _map.Columns);

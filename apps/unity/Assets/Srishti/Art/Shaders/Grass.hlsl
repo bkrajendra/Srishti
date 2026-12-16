@@ -112,7 +112,7 @@ half4 GrassDepth(GrassOut o) : SV_Target
 
 half4 GrassColour(GrassOut o) : SV_Target
 {
-    return half4(LitPlant(o.colour, normalize(o.normal), o.open.x, o.open.y, 0.015, o.world, GetNormalizedScreenSpaceUV(o.clip), o.clip), 1);
+    return half4(LitPlant(o.colour, normalize(o.normal), o.open.x, o.open.y, 0.015, o.world, GetNormalizedScreenSpaceUV(o.clip)), 1);
 }
 
 #endif

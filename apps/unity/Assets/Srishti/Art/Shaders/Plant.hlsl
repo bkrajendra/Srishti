@@ -4,9 +4,10 @@
 // What all plants share: where they stand, wind, fading between versions, and light on leaves.
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareExposureTexture.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
 #include "Meadow.hlsl"
+#include "Haze.hlsl"
 
 struct PlantPlace
 {
@@ -69,12 +70,12 @@ half3 LeafColour(half3 albedo, half leaf, half tint, half3 autumn)
     return lerp(own, other, turned * leaf * step(0.001, autumn.r));
 }
 
-half3 LitPlant(half3 albedo, half3 normal, half open, half through, half gloss, float3 p, float2 screen, float4 clip)
+half3 LitPlant(half3 albedo, half3 normal, half open, half through, half gloss, float3 p, float2 screen)
 {
     half3 view = normalize(_WorldSpaceCameraPos - p);
     Light light = GetMainLight(TransformWorldToShadowCoord(p));
     half shadow = light.shadowAttenuation;
-    half indirect = lerp(0.65, 1, open);
+    half indirect = lerp(0.75, 1, open);
 #ifdef _SCREEN_SPACE_OCCLUSION
     AmbientOcclusionFactor hidden = GetScreenSpaceAmbientOcclusion(screen, false);
     // Leaves are thin and hide less than the solid things this is meant for.
@@ -90,8 +91,8 @@ half3 LitPlant(half3 albedo, half3 normal, half open, half through, half gloss, 
     lit += albedo * half3(1.5, 1.35, 0.45) * sun * behind;
     half3 halfway = normalize(light.direction + view);
     lit += sun * gloss * pow(saturate(dot(normal, halfway)), 24) * front;
-    lit *= GetPreExposureMultiplier();
-    return ClampExposed(BlendDistanceFog(lit, clip));
+    half exposure = GetPreExposureMultiplier();
+    return ClampExposed(Hazed(lit * exposure, p, exposure));
 }
 
 #endif
