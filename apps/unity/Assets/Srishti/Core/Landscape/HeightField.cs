@@ -92,8 +92,8 @@ namespace Srishti.Core.Landscape
         const float RidgeDetail = 2.5f;
         /// <summary>Height from one ledge of a mountain to the next.</summary>
         const float LedgeMetres = 6f;
-        /// <summary>Most that ledges move the ground.</summary>
-        const float LedgeDetail = LedgeMetres / (2 * MathF.PI);
+        /// <summary>Most that ledges move the ground. More would show as steps on the land's gentle slopes.</summary>
+        const float LedgeDetail = 0.4f;
 
         static float DetailOf(TerrainKind kind) => kind switch
         {
@@ -226,8 +226,8 @@ namespace Srishti.Core.Landscape
             ground += (1 - 2 * Math.Abs(_ridgeNoise.Fractal(x * perTile * 1.4f, y * perTile * 1.4f, 5))) * ridge;
             // Beds of hard and soft rock: steep faces with ledges between them, at heights that wander.
             var bed = ground / LedgeMetres + _ledgeNoise.Fractal(x * 0.2f, y * 0.2f, 3) * 3.5f;
-            // They run out here and there.
-            var clear = Smooth(0.2f + _ledgeNoise.At(x * 0.23f + 40, y * 0.23f) * 1.6f);
+            // They show only here and there.
+            var clear = Smooth(-0.2f + _ledgeNoise.At(x * 0.23f + 40, y * 0.23f) * 1.6f);
             return ground - MathF.Sin(bed * 2 * MathF.PI) * LedgeDetail * clear * LedgeShare(ridge);
         }
 
