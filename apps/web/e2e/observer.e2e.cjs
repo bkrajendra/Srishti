@@ -43,6 +43,16 @@ const world = await api("GET", "/v1/world");
 if (counts.human !== world.humans) fail(`rendered ${counts.human} humans, host has ${world.humans}`);
 console.log("rendered instances:", JSON.stringify(counts));
 
+// Live viewer count: this tab is one; a second stream client shows up and leaves again.
+const watching = (n) => page.locator(`[data-testid="watching"][data-count="${n}"]`);
+await watching(1).waitFor({ timeout: 5000 });
+const extra = new WebSocket(base.replace(/^http/, "ws") + "/v1/world/stream");
+await new Promise((ok, no) => ((extra.onopen = ok), (extra.onerror = no)));
+await watching(2).waitFor({ timeout: 5000 });
+extra.close();
+await watching(1).waitFor({ timeout: 5000 });
+console.log("viewer count follows connections");
+
 // Background music: served by the host, starts after a gesture, volume persists per browser.
 const mp3 = await fetch(base + "/audio/music/playlist.json").then((r) => r.json());
 const firstTrack = await fetch(`${base}/audio/music/${mp3.tracks[0].file}`, { headers: { range: "bytes=0-1023" } });
