@@ -30,6 +30,20 @@ export function WorldPill() {
         <span aria-hidden>{conn.short}</span>
         <span className="sr-only">{conn.text}</span>
       </span>
+      {status && connection.kind === "connected" && (
+        <span
+          className="glass-chip flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium tabular-nums"
+          data-testid="watching"
+          data-count={status.observers}
+          title="Open live viewers on this world, counting each browser tab or client once"
+        >
+          <Icon name="eye" size={14} />
+          <span aria-hidden>{status.observers.toLocaleString("en-IN")}</span>
+          <span className="sr-only">
+            {status.observers} {status.observers === 1 ? "viewer" : "viewers"} watching live
+          </span>
+        </span>
+      )}
       {status && (
         <>
           <span className="max-w-[14rem] truncate px-3 font-medium" title={`World ${status.name}, seed ${status.seed}`}>
