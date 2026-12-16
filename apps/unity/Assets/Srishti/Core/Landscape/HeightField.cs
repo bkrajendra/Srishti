@@ -5,7 +5,8 @@ namespace Srishti.Core.Landscape
 {
     /// <summary>
     /// The drawn ground, in metres, at any place in tile units. At the centre of a land tile it is the
-    /// simulation's elevation give or take that terrain's small detail (<see cref="MaxDetail"/>); only
+    /// simulation's elevation give or take that terrain's detail (<see cref="MaxDetail"/>), which is small
+    /// except on steep rock, where ridges and gullies need metres; only
     /// ground that would lie under neighbouring water is raised. Between centres it is smooth. The
     /// shoreline is a natural-looking line between the centres of water and land tiles: around a centre
     /// the ground always agrees with the tile, but near a tile's edge it can fall on either side.
@@ -25,7 +26,7 @@ namespace Srishti.Core.Landscape
         readonly float[] _detail;
         readonly float[] _ridge;
         readonly float[] _depth;
-        readonly SeededNoise _detailNoise, _ridgeNoise, _shoreNoise;
+        readonly SeededNoise _detailNoise, _ridgeNoise, _shoreNoise, _ledgeNoise;
 
         public WaterLevels Water { get; }
         public int Width => _width;
@@ -43,6 +44,7 @@ namespace Srishti.Core.Landscape
             _detailNoise = new SeededNoise(seed, 1);
             _ridgeNoise = new SeededNoise(seed, 2);
             _shoreNoise = new SeededNoise(seed, 3);
+            _ledgeNoise = new SeededNoise(seed, 11);
 
             var n = _width * _height;
             _ground = new float[n];
@@ -57,7 +59,7 @@ namespace Srishti.Core.Landscape
                     var kind = grid.Tiles[i];
                     _ground[i] = grid.Elevation[i];
                     _detail[i] = DetailOf(kind);
-                    _ridge[i] = kind == TerrainKind.Mountain ? RidgeDetail : 0;
+                    _ridge[i] = RidgeDetail * Ruggedness(kind, Steepness(grid, x, y));
                     _depth[i] = 1;
                     if (kind == TerrainKind.Water)
                     {
@@ -71,7 +73,7 @@ namespace Srishti.Core.Landscape
                         _ridge[i] = 0;
                         _ground[i] = Math.Max(_ground[i], Water.At(x, y) + MinBank);
                     }
-                    var most = _detail[i] + _ridge[i];
+                    var most = _detail[i] + _ridge[i] + LedgeDetail * LedgeShare(_ridge[i]);
                     lowest = Math.Min(lowest, _ground[i] - most);
                     highest = Math.Max(highest, _ground[i] + most);
                 }
@@ -80,7 +82,11 @@ namespace Srishti.Core.Landscape
             Highest = highest + 1;
         }
 
-        const float RidgeDetail = 4f;
+        const float RidgeDetail = 6f;
+        /// <summary>Height from one ledge of a mountain to the next.</summary>
+        const float LedgeMetres = 17f;
+        /// <summary>Most that ledges move the ground.</summary>
+        const float LedgeDetail = LedgeMetres / (2 * MathF.PI);
 
         static float DetailOf(TerrainKind kind) => kind switch
         {
@@ -94,7 +100,29 @@ namespace Srishti.Core.Landscape
 
         /// <summary>Most that the ground at a land tile's centre differs from the simulation's elevation, away from water.</summary>
         public static float MaxDetail(TerrainKind kind) =>
-            DetailOf(kind) + (kind == TerrainKind.Mountain ? RidgeDetail : 0);
+            DetailOf(kind) + RidgeDetail * Ruggedness(kind, float.MaxValue) + LedgeDetail * LedgeShare(RidgeDetail * Ruggedness(kind, float.MaxValue));
+
+        static float LedgeShare(float ridge) => Math.Min(ridge / RidgeDetail, 1);
+
+        /// <summary>How strong a tile's ridges and gullies are. A steep side needs high ones to stand out at all.</summary>
+        static float Ruggedness(TerrainKind kind, float steepness) => kind switch
+        {
+            TerrainKind.Mountain => 1 + 1.2f * Smooth((steepness - 1.2f) / 1.6f),
+            TerrainKind.Rock or TerrainKind.Hill => 2 * Smooth((steepness - 1.2f) / 1.6f),
+            _ => 0,
+        };
+
+        /// <summary>The steepest way from a tile to its neighbours, as rise over run.</summary>
+        static float Steepness(TerrainGrid grid, int x, int y)
+        {
+            float most = 0;
+            for (var ny = Math.Max(y - 1, 0); ny <= Math.Min(y + 1, grid.Height - 1); ny++)
+                for (var nx = Math.Max(x - 1, 0); nx <= Math.Min(x + 1, grid.Width - 1); nx++)
+                    if (nx != x || ny != y)
+                        most = Math.Max(most, Math.Abs(grid.Elevation[ny * grid.Width + nx] - grid.Elevation[y * grid.Width + x])
+                            / (TileSpace.MetresPerTile * (nx != x && ny != y ? 1.4142135f : 1)));
+            return most;
+        }
 
         /// <summary>Height of the ground, or of the bed under water.</summary>
         public float At(float x, float y)
@@ -178,8 +206,13 @@ namespace Srishti.Core.Landscape
             ground += _detailNoise.Fractal(x * perTile, y * perTile, 4) * c.Mix(_detail);
             var ridge = c.Mix(_ridge);
             // Sharp crests with rounded gullies between them.
-            if (ridge > 0) ground += (1 - 2 * Math.Abs(_ridgeNoise.Fractal(x * perTile, y * perTile, 3))) * ridge;
-            return ground;
+            if (ridge <= 0) return ground;
+            ground += (1 - 2 * Math.Abs(_ridgeNoise.Fractal(x * perTile * 1.4f, y * perTile * 1.4f, 5))) * ridge;
+            // Beds of hard and soft rock: steep faces with ledges between them, at heights that wander.
+            var bed = ground / LedgeMetres + _ledgeNoise.Fractal(x * 0.2f, y * 0.2f, 3) * 3.5f;
+            // They run out here and there.
+            var clear = Smooth(0.5f + _ledgeNoise.At(x * 0.23f + 40, y * 0.23f) * 1.6f);
+            return ground - MathF.Sin(bed * 2 * MathF.PI) * LedgeDetail * clear * LedgeShare(ridge);
         }
 
         float Row(in Cell c, int dy)

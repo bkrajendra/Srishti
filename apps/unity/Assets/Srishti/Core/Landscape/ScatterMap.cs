@@ -5,60 +5,71 @@ using System.Threading.Tasks;
 
 namespace Srishti.Core.Landscape
 {
-    /// <summary>All plants of a world, sorted by square cells so that the ones around a place are found fast.</summary>
-    public sealed class PlantMap
+    public interface IScattered
+    {
+        /// <summary>Place in tiles.</summary>
+        float X { get; }
+        float Y { get; }
+        /// <summary>Seen only from close by.</summary>
+        bool IsSmall { get; }
+    }
+
+    /// <summary>Everything of one sort that is strewn over a world, sorted by square cells so that what lies around a
+    /// place is found fast.</summary>
+    public sealed class ScatterMap<T> where T : struct, IScattered
     {
         /// <summary>Tiles along a cell's side.</summary>
         public const int CellTiles = 4;
 
         readonly int[] _starts;
 
-        /// <summary>Trees and bushes cell by cell, then from <see cref="FernsFrom"/> on the ferns cell by cell.</summary>
-        public readonly Plant[] Plants;
-        /// <summary>The ground under each plant, in metres.</summary>
+        /// <summary>The large ones cell by cell, then from <see cref="SmallFrom"/> on the small ones cell by cell.</summary>
+        public readonly T[] All;
+        /// <summary>The ground under each, in metres.</summary>
         public readonly float[] Ground;
-        public readonly int FernsFrom;
+        public readonly int SmallFrom;
         public readonly int Columns, Rows;
 
-        public PlantMap(PlantScatter scatter, HeightField heights, CancellationToken stop)
+        /// <param name="fill">Adds what lies on one tile. Called from several threads.</param>
+        public ScatterMap(Action<int, int, ICollection<T>> fill, HeightField heights, CancellationToken stop)
         {
             Columns = (heights.Width + CellTiles - 1) / CellTiles;
             Rows = (heights.Height + CellTiles - 1) / CellTiles;
-            var cells = new List<Plant>[Columns * Rows];
+            var cells = new List<T>[Columns * Rows];
             var options = new ParallelOptions { CancellationToken = stop, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) };
             Parallel.For(0, cells.Length, options, i =>
             {
-                var cell = cells[i] = new List<Plant>();
+                var cell = cells[i] = new List<T>();
                 int x0 = i % Columns * CellTiles, y0 = i / Columns * CellTiles;
                 for (var y = y0; y < Math.Min(y0 + CellTiles, heights.Height); y++)
                     for (var x = x0; x < Math.Min(x0 + CellTiles, heights.Width); x++)
-                        scatter.Fill(x, y, cell);
+                        fill(x, y, cell);
             });
 
-            var all = new List<Plant>();
+            var all = new List<T>();
             _starts = new int[cells.Length * 2 + 1];
             for (var part = 0; part < 2; part++)
                 for (var i = 0; i < cells.Length; i++)
                 {
                     _starts[part * cells.Length + i] = all.Count;
-                    foreach (var plant in cells[i])
-                        if (plant.Kind == PlantKind.Fern == (part == 1)) all.Add(plant);
+                    foreach (var one in cells[i])
+                        if (one.IsSmall == (part == 1)) all.Add(one);
                 }
             _starts[cells.Length * 2] = all.Count;
-            FernsFrom = _starts[cells.Length];
-            Plants = all.ToArray();
-            Ground = new float[Plants.Length];
-            Parallel.For(0, Plants.Length, options, i => Ground[i] = heights.At(Plants[i].X, Plants[i].Y));
+            SmallFrom = _starts[cells.Length];
+            All = all.ToArray();
+            Ground = new float[All.Length];
+            Parallel.For(0, All.Length, options, i => Ground[i] = heights.At(All[i].X, All[i].Y));
         }
 
-        /// <summary>The plants of a cell: those from Start up to, but not including, End.</summary>
-        public (int Start, int End) In(int column, int row, bool ferns)
+        /// <summary>The large or the small ones of a cell: those from Start up to, but not including, End.</summary>
+        public (int Start, int End) In(int column, int row, bool small)
         {
-            var i = row * Columns + column + (ferns ? Columns * Rows : 0);
+            var i = row * Columns + column + (small ? Columns * Rows : 0);
             return (_starts[i], _starts[i + 1]);
         }
 
-        /// <summary>Adds the plants less than <paramref name="reach"/> tiles away from a place.</summary>
+        /// <summary>Adds the numbers of those less than <paramref name="reach"/> tiles away from a place.</summary>
         public void Around(float x, float y, float reach, ICollection<int> into)
         {
             int Cell(float v, int count) => Math.Min(Math.Max((int)Math.Floor(v / CellTiles), 0), count - 1);
@@ -69,7 +80,7 @@ namespace Srishti.Core.Landscape
                         var (start, end) = In(column, row, part == 1);
                         for (var i = start; i < end; i++)
                         {
-                            float dx = Plants[i].X - x, dy = Plants[i].Y - y;
+                            float dx = All[i].X - x, dy = All[i].Y - y;
                             if (dx * dx + dy * dy < reach * reach) into.Add(i);
                         }
                     }

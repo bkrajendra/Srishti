@@ -35,3 +35,8 @@ not in the repository. To fetch them again, take the 2K JPG of these maps of eac
 
 Everything in `Vegetation/` and `Models/Vegetation/` (trees, bushes, ferns, their leaves, bark and far
 pictures) is made from nothing by `assets/blender/vegetation/build.py`. No outside files are used.
+
+## Our own rocks
+
+`Models/Rocks/Rocks.fbx` is made from nothing by `assets/blender/rocks/build.py`. The rocks wear the
+ground's cliff texture listed above.

@@ -781,6 +781,7 @@ GameObject:
   - component: {fileID: 2010577816}
   - component: {fileID: 2010577821}
   - component: {fileID: 2010577820}
+  - component: {fileID: 2010577822}
   m_Layer: 0
   m_Name: World
   m_TagString: Untagged
@@ -961,6 +962,97 @@ MonoBehaviour:
     autumn: {r: 0.55, g: 0.36, b: 0.15, a: 0.5}
     middle: 0.3
     width: 0
+--- !u!114 &2010577822
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2010577815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0d52225305c0ce4ab2be5f07b94095a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.World.StoneView
+  client: {fileID: 2010577818}
+  landscape: {fileID: 2010577817}
+  view: {fileID: 531497156}
+  models:
+  - versions:
+    - {fileID: -230993848595971284, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 6818643148866294967, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -6527830930256365985, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: d72a7b5d3692ff642b2160d8f56cccd0, type: 2}
+  - versions:
+    - {fileID: 5335557876772948409, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 5641172183553270822, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 936840623691449655, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: d72a7b5d3692ff642b2160d8f56cccd0, type: 2}
+  - versions:
+    - {fileID: -3175495125555250177, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -2398175373308753998, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -6702104662016453368, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: d72a7b5d3692ff642b2160d8f56cccd0, type: 2}
+  - versions:
+    - {fileID: 1022443647176352770, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -8055375926388228634, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 7871231662757159155, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: 1339387736477a44e85422d4f45c7140, type: 2}
+  - versions:
+    - {fileID: 2527712223717292959, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -5442209139417975841, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 5900530925230659501, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: 1339387736477a44e85422d4f45c7140, type: 2}
+  - versions:
+    - {fileID: 4652752057936150247, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 6598439551710540765, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 9130339321649404793, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: 1339387736477a44e85422d4f45c7140, type: 2}
+  - versions:
+    - {fileID: -747544479031175207, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -7319031639913153989, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -4342488517941573853, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: 056024e9467f80a48b32284fcf08af7d, type: 2}
+  - versions:
+    - {fileID: -6263367266065154581, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 6693106593366766050, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 1453404166771681460, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: 056024e9467f80a48b32284fcf08af7d, type: 2}
+  - versions:
+    - {fileID: 7890843263630326781, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -8264513648111842104, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 4192512822789846495, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: 056024e9467f80a48b32284fcf08af7d, type: 2}
+  - versions:
+    - {fileID: -2883008085499047808, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -3255189064954942629, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -1223538217593804607, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: d9eab3e6bc44f3e42a2084c1a38babcd, type: 2}
+  - versions:
+    - {fileID: 4383367547800159985, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -5020857395870580487, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 3590564809948121407, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: d9eab3e6bc44f3e42a2084c1a38babcd, type: 2}
+  - versions:
+    - {fileID: -1504718741879768736, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -5582667525224935572, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -3550631631745779683, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: d9eab3e6bc44f3e42a2084c1a38babcd, type: 2}
+  - versions:
+    - {fileID: -6365733095553846478, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 4712012734345841499, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 705097865316407042, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: d9eab3e6bc44f3e42a2084c1a38babcd, type: 2}
+  - versions:
+    - {fileID: -525632886863394766, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 6503178797189873315, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 7918007299075158840, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: d9eab3e6bc44f3e42a2084c1a38babcd, type: 2}
+  - versions:
+    - {fileID: 1127141938766185525, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: 1491793336592663031, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    - {fileID: -7400381624130351699, guid: 44f97a3cf18fbeb4392f2237819261b1, type: 3}
+    material: {fileID: 2100000, guid: d9eab3e6bc44f3e42a2084c1a38babcd, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -32,8 +32,6 @@ namespace Srishti.Runtime.World
         const float ShadowReach = 30;
 
         static readonly int PlantsId = Shader.PropertyToID("_Plants");
-        static readonly int Picked = Shader.PropertyToID("_Picked");
-        static readonly int PickedFrom = Shader.PropertyToID("_PickedFrom");
         static readonly int Between = Shader.PropertyToID("_Between");
         static readonly int Autumn = Shader.PropertyToID("_Autumn");
         static readonly int Season = Shader.PropertyToID("_SeasonLook");
@@ -69,24 +67,14 @@ namespace Srishti.Runtime.World
             public float Tint, Model;
         }
 
-        sealed class Draw
-        {
-            public Mesh Mesh;
-            public Material Bark;
-            public bool Shadow;
-            public readonly List<uint> Plants = new();
-            public readonly MaterialPropertyBlock Look = new();
-        }
-
-        /// <summary>For each model its versions, each first as seen and then as shadow.</summary>
-        Draw[] _draws;
+        MeshCrowd _crowd;
+        /// <summary>For each model its versions, each first as seen and then as shadow: the number in the crowd.</summary>
+        int[] _meshes;
         float[] _nearTo, _midTo;
-        PlantMap _map;
+        ScatterMap<Plant> _map;
         Place[] _places;
-        GraphicsBuffer _plants, _picked;
+        GraphicsBuffer _plants;
         Material _far;
-        uint[] _picks;
-        int _count;
         float _shadows;
         Vector3 _eye;
         readonly Plane[] _sides = new Plane[6];
@@ -95,24 +83,27 @@ namespace Srishti.Runtime.World
         CancellationTokenSource _growing;
 
         /// <summary>Plants in this world.</summary>
-        public int Count => _map?.Plants.Length ?? 0;
+        public int Count => _map?.All.Length ?? 0;
         /// <summary>Plants drawn as meshes now, counting shadows on their own.</summary>
-        public int Near => _count;
+        public int Near => _crowd.Count;
 
         void OnEnable()
         {
             _far = new Material(far);
-            _picked = new GraphicsBuffer(GraphicsBuffer.Target.Structured, MostPicked, sizeof(uint));
-            _picks = new uint[MostPicked];
-            _draws = new Draw[models.Length * Versions * 2];
-            for (var i = 0; i < _draws.Length; i++)
+            _crowd = new MeshCrowd(MostPicked);
+            _meshes = new int[models.Length * Versions * 2];
+            for (var i = 0; i < _meshes.Length; i++)
             {
                 var model = models[i / 2 / Versions];
                 var version = i / 2 % Versions;
                 if (version >= model.versions.Length) continue;
-                var draw = _draws[i] = new Draw { Mesh = model.versions[version], Bark = model.bark, Shadow = i % 2 == 1 };
-                draw.Look.SetBuffer(Picked, _picked);
-                draw.Look.SetVector(Autumn, model.autumn.linear);
+                var mesh = model.versions[version];
+                // Bark first, then leaves; small plants are all leaves in some versions.
+                var parts = new Material[mesh.subMeshCount];
+                Array.Fill(parts, model.bark);
+                parts[^1] = leaves;
+                _meshes[i] = _crowd.Add(mesh, parts, i % 2 == 1);
+                _crowd.Look(_meshes[i]).SetVector(Autumn, model.autumn.linear);
             }
             QualitySettings.activeQualityLevelChanged += OnQuality;
             OnQuality(0, QualitySettings.GetQualityLevel());
@@ -134,7 +125,7 @@ namespace Srishti.Runtime.World
             _map = null;
             _plants?.Dispose();
             _plants = null;
-            _picked.Dispose();
+            _crowd.Dispose();
             Destroy(_far);
         }
 
@@ -155,8 +146,8 @@ namespace Srishti.Runtime.World
                 var size = Mathf.Sqrt(Mathf.Max(model.width, 2.5f) / 14);
                 _nearTo[m] = near * size;
                 _midTo[m] = mid * size;
-                At(m, 0, false).Look.SetVector(Between, new Vector4(-1, 0, _nearTo[m] * (1 - Fading), _nearTo[m]));
-                At(m, 1, false).Look.SetVector(Between, new Vector4(_nearTo[m] * (1 - Fading), _nearTo[m], _midTo[m] * (1 - Fading), _midTo[m]));
+                _crowd.Look(MeshOf(m, 0, false)).SetVector(Between, new Vector4(-1, 0, _nearTo[m] * (1 - Fading), _nearTo[m]));
+                _crowd.Look(MeshOf(m, 1, false)).SetVector(Between, new Vector4(_nearTo[m] * (1 - Fading), _nearTo[m], _midTo[m] * (1 - Fading), _midTo[m]));
                 if (model.width <= 0) continue;
                 pictures[m] = new Vector4(model.middle, model.width, _midTo[m] * (1 - Fading), _midTo[m]);
                 autumns[m] = model.autumn.linear;
@@ -165,7 +156,7 @@ namespace Srishti.Runtime.World
             _far.SetVectorArray("_FarAutumn", autumns);
         }
 
-        Draw At(int model, int version, bool shadow) => _draws[(model * Versions + version) * 2 + (shadow ? 1 : 0)];
+        int MeshOf(int model, int version, bool shadow) => _meshes[(model * Versions + version) * 2 + (shadow ? 1 : 0)];
 
         async void OnBuilt()
         {
@@ -192,20 +183,20 @@ namespace Srishti.Runtime.World
             _plants = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(places.Length, 1), Marshal.SizeOf<Place>());
             _plants.SetData(places);
             _far.SetBuffer(PlantsId, _plants);
-            foreach (var draw in _draws) draw?.Look.SetBuffer(PlantsId, _plants);
+            _crowd.SetBuffer(PlantsId, _plants);
             _hidden.Clear();
             _places = places;
             _map = map;
             _buildingsChanged = true;
         }
 
-        static (PlantMap, Place[]) Arrange(TerrainGrid grid, HeightField heights, ulong seed, CancellationToken stop)
+        static (ScatterMap<Plant>, Place[]) Arrange(TerrainGrid grid, HeightField heights, ulong seed, CancellationToken stop)
         {
-            var map = new PlantMap(new PlantScatter(grid, heights, seed), heights, stop);
-            var places = new Place[map.Plants.Length];
+            var map = new ScatterMap<Plant>(new PlantScatter(grid, heights, seed).Fill, heights, stop);
+            var places = new Place[map.All.Length];
             for (var i = 0; i < places.Length; i++)
             {
-                var plant = map.Plants[i];
+                var plant = map.All[i];
                 places[i] = new Place
                 {
                     Position = new Vector3(TileSpace.ToMetres(plant.X), map.Ground[i], TileSpace.ToMetres(plant.Y)),
@@ -235,7 +226,7 @@ namespace Srishti.Runtime.World
             _cleared.Clear();
             foreach (var entity in client.Store.Entities.Values)
                 if (entity.Record.Body is StructureBody) _map.Around(entity.X, entity.Y, Cleared, _cleared);
-            foreach (var i in _hidden) _places[i].Size = _map.Plants[i].Size;
+            foreach (var i in _hidden) _places[i].Size = _map.All[i].Size;
             foreach (var i in _cleared) _places[i].Size = 0;
             foreach (var i in _hidden) _plants.SetData(_places, i, i, 1);
             foreach (var i in _cleared) _plants.SetData(_places, i, i, 1);
@@ -245,14 +236,13 @@ namespace Srishti.Runtime.World
 
         void Pick()
         {
-            foreach (var draw in _draws) draw?.Plants.Clear();
-            _count = 0;
+            _crowd.Clear();
             _eye = view.transform.position;
             _shadows = GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline ? pipeline.shadowDistance : 0;
             GeometryUtility.CalculateFrustumPlanes(view, _sides);
             var reach = _shadows;
             foreach (var to in _midTo) reach = Mathf.Max(reach, to);
-            const float cell = PlantMap.CellTiles * TileSpace.MetresPerTile;
+            const float cell = ScatterMap<Plant>.CellTiles * TileSpace.MetresPerTile;
             int x0 = Cell(_eye.x - reach, _map.Columns), x1 = Cell(_eye.x + reach, _map.Columns);
             int y0 = Cell(_eye.z - reach, _map.Rows), y1 = Cell(_eye.z + reach, _map.Rows);
             for (var y = y0; y <= y1; y++)
@@ -284,17 +274,10 @@ namespace Srishti.Runtime.World
             var outside = Outside(place.Position + new Vector3(0, model.middle * place.Size, 0));
             if (outside < radius)
             {
-                if (away < _nearTo[m]) Take(m, 0, false, i);
-                if (away >= _nearTo[m] * (1 - Fading) && away < _midTo[m]) Take(m, 1, false, i);
+                if (away < _nearTo[m]) _crowd.Pick(MeshOf(m, 0, false), i);
+                if (away >= _nearTo[m] * (1 - Fading) && away < _midTo[m]) _crowd.Pick(MeshOf(m, 1, false), i);
             }
-            if (casts && outside < radius + ShadowReach) Take(m, away < _nearTo[m] ? 1 : model.versions.Length - 1, true, i);
-        }
-
-        void Take(int model, int version, bool shadow, int i)
-        {
-            if (_count >= MostPicked) return;
-            At(model, version, shadow).Plants.Add((uint)i);
-            _count++;
+            if (casts && outside < radius + ShadowReach) _crowd.Pick(MeshOf(m, away < _nearTo[m] ? 1 : model.versions.Length - 1, true), i);
         }
 
         /// <summary>How far a point lies outside the camera's view, or less than 0 inside it.</summary>
@@ -308,32 +291,10 @@ namespace Srishti.Runtime.World
 
         void Show()
         {
-            var bounds = new Bounds(Vector3.zero, Vector3.one * 100_000);
-            var from = 0;
-            foreach (var draw in _draws)
-            {
-                if (draw == null || draw.Plants.Count == 0) continue;
-                draw.Plants.CopyTo(_picks, from);
-                draw.Look.SetInteger(PickedFrom, from);
-                from += draw.Plants.Count;
-                // Bark first, then leaves; small plants are all leaves in some versions.
-                var last = draw.Mesh.subMeshCount - 1;
-                for (var part = 0; part <= last; part++)
-                {
-                    var how = new RenderParams(part == last ? leaves : draw.Bark)
-                    {
-                        worldBounds = bounds,
-                        matProps = draw.Look,
-                        shadowCastingMode = draw.Shadow ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off,
-                        receiveShadows = true,
-                    };
-                    if (draw.Mesh.GetIndexCount(part) > 0) Graphics.RenderMeshPrimitives(how, draw.Mesh, part, draw.Plants.Count);
-                }
-            }
-            if (from > 0) _picked.SetData(_picks, 0, 0, from);
-            if (_map.FernsFrom == 0) return;
-            var whole = new RenderParams(_far) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true };
-            Graphics.RenderPrimitives(whole, MeshTopology.Triangles, _map.FernsFrom * 6);
+            _crowd.Show();
+            if (_map.SmallFrom == 0) return;
+            var whole = new RenderParams(_far) { worldBounds = new Bounds(Vector3.zero, Vector3.one * 100_000), shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true };
+            Graphics.RenderPrimitives(whole, MeshTopology.Triangles, _map.SmallFrom * 6);
         }
     }
 }

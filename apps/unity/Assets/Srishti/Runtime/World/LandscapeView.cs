@@ -233,7 +233,7 @@ namespace Srishti.Runtime.World
             // for terrain made at run time, and the land gets no sunlight.
             terrain.drawInstanced = false;
             terrain.allowAutoConnect = false;
-            terrain.heightmapPixelError = 2;
+            terrain.heightmapPixelError = 4;
             // Always the full material; there is no baked far version.
             terrain.basemapDistance = 20000;
             terrain.shadowCastingMode = ShadowCastingMode.On;

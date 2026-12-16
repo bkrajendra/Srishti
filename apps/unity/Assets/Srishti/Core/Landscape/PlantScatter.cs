@@ -7,13 +7,14 @@ namespace Srishti.Core.Landscape
     public enum PlantKind { Broadleaf, Conifer, Riverside, Bush, Fern }
 
     /// <summary>One plant that is scenery, not an entity of the simulation.</summary>
-    public readonly struct Plant
+    public readonly struct Plant : IScattered
     {
         public readonly PlantKind Kind;
         /// <summary>Which of its kind's two shapes it has.</summary>
         public readonly int Shape;
         /// <summary>Place in tiles.</summary>
-        public readonly float X, Y;
+        public float X { get; }
+        public float Y { get; }
         /// <summary>Its height as a share of the model's.</summary>
         public readonly float Size;
         /// <summary>Which way it is turned, in radians.</summary>
@@ -32,6 +33,7 @@ namespace Srishti.Core.Landscape
             Tint = tint;
         }
 
+        public bool IsSmall => Kind == PlantKind.Fern;
         public bool IsTree => Kind <= PlantKind.Riverside;
     }
 
@@ -72,7 +74,7 @@ namespace Srishti.Core.Landscape
             var kind = _grid.TileAt(tileX, tileY);
             var (trees, bushes, ferns) = Abundance(kind, _groves.Fractal(tileX * 0.17f, tileY * 0.17f, 3));
             if (trees + bushes + ferns <= 0) return;
-            var dice = new Dice(_seed, tileX, tileY);
+            var dice = new TileDice(_seed, tileX, tileY);
             var nearWater = NearWater(tileX, tileY);
             if (nearWater && kind != TerrainKind.Clay)
             {
@@ -86,7 +88,7 @@ namespace Srishti.Core.Landscape
             for (var i = 0; i < 8; i++)
             {
                 var grows = dice.Next() < trees / 8;
-                var (x, y) = InWedge((first + i) % 8, ref dice);
+                var (x, y) = dice.InWedge((first + i) % 8, PathMargin);
                 float size = dice.Next(), turn = dice.Next(), tint = dice.Next(), pick = dice.Next();
                 if (!grows) continue;
                 x += tileX;
@@ -103,7 +105,7 @@ namespace Srishti.Core.Landscape
                 var n = (int)(count + dice.Next());
                 for (var i = 0; i < n; i++)
                 {
-                    var (x, y) = InWedge((int)(dice.Next() * 8), ref dice);
+                    var (x, y) = dice.InWedge((int)(dice.Next() * 8), PathMargin);
                     float size = dice.Next(), turn = dice.Next(), tint = dice.Next();
                     x += tileX;
                     y += tileY;
@@ -150,45 +152,6 @@ namespace Srishti.Core.Landscape
             return false;
         }
 
-        /// <summary>A place in one of the tile's wedges, clear of the lines that bound it.</summary>
-        static (float X, float Y) InWedge(int wedge, ref Dice dice)
-        {
-            // In the wedge between east and north-east: 0.5 > a > b > 0 from the tile's centre.
-            const float diagonal = PathMargin * 1.4142135f;
-            const float least = PathMargin + diagonal;
-            var a = least + (0.5f - least) * MathF.Sqrt(dice.Next());
-            var b = PathMargin + (a - least) * dice.Next();
-            if ((wedge & 1) != 0) (a, b) = (b, a);
-            if ((wedge & 2) != 0) a = -a;
-            if ((wedge & 4) != 0) b = -b;
-            return (0.5f + a, 0.5f + b);
-        }
-
         static float Fraction(float v) => v - MathF.Floor(v);
-
-        /// <summary>Random numbers that belong to one tile of one world.</summary>
-        struct Dice
-        {
-            ulong _state;
-
-            public Dice(ulong seed, int x, int y)
-            {
-                _state = unchecked(seed * 0x9E3779B97F4A7C15ul ^ ((ulong)(uint)x << 32 | (uint)y));
-                Next();
-            }
-
-            /// <summary>From 0 up to, but not including, 1.</summary>
-            public float Next()
-            {
-                unchecked
-                {
-                    _state += 0x9E3779B97F4A7C15ul;
-                    var z = _state;
-                    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ul;
-                    z = (z ^ (z >> 27)) * 0x94D049BB133111EBul;
-                    return (uint)((z ^ (z >> 31)) >> 40) / 16777216f;
-                }
-            }
-        }
     }
 }

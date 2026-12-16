@@ -110,16 +110,16 @@ namespace Srishti.Core.Tests
         [Test]
         public void The_map_holds_every_plant_and_finds_those_around_a_place()
         {
-            var map = new PlantMap(new PlantScatter(_grid, _field, Seed), _field, CancellationToken.None);
-            Assert.That(map.Plants.Length, Is.EqualTo(_plants.Sum(p => p.Count)));
-            Assert.That(map.Plants.ToHashSet().SetEquals(_plants.SelectMany(p => p)));
-            for (var i = 0; i < map.Plants.Length; i++)
-                Assert.That(map.Plants[i].Kind == PlantKind.Fern, Is.EqualTo(i >= map.FernsFrom));
+            var map = new ScatterMap<Plant>(new PlantScatter(_grid, _field, Seed).Fill, _field, CancellationToken.None);
+            Assert.That(map.All.Length, Is.EqualTo(_plants.Sum(p => p.Count)));
+            Assert.That(map.All.ToHashSet().SetEquals(_plants.SelectMany(p => p)));
+            for (var i = 0; i < map.All.Length; i++)
+                Assert.That(map.All[i].Kind == PlantKind.Fern, Is.EqualTo(i >= map.SmallFrom));
             foreach (var (x, y) in new[] { (0f, 0f), (33.3f, 47.9f), (_grid.Width - 0.1f, _grid.Height - 0.1f) })
             {
                 var found = new List<int>();
                 map.Around(x, y, 5.5f, found);
-                var near = Enumerable.Range(0, map.Plants.Length).Where(i => Math.Pow(map.Plants[i].X - x, 2) + Math.Pow(map.Plants[i].Y - y, 2) < 5.5 * 5.5);
+                var near = Enumerable.Range(0, map.All.Length).Where(i => Math.Pow(map.All[i].X - x, 2) + Math.Pow(map.All[i].Y - y, 2) < 5.5 * 5.5);
                 Assert.That(found, Is.EquivalentTo(near));
             }
         }
