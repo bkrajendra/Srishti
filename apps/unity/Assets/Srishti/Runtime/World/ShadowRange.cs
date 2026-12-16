@@ -30,6 +30,9 @@ namespace Srishti.Runtime.World
             }
         }
 
+        /// <summary>How far shadows reach now.</summary>
+        public float Now => _pipeline != null ? _pipeline.shadowDistance : 0;
+
         void OnDisable() => Restore();
 
         void FollowQuality()

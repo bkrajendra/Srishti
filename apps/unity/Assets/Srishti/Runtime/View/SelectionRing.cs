@@ -103,7 +103,7 @@ namespace Srishti.Runtime.View
             _halo.gameObject.SetActive(placed && selection.IsMover);
             _ground.enabled = placed && !selection.IsMover;
             if (!_ground.enabled) return;
-            var radius = selection.Settlement is { } s ? Mathf.Max(TileSpace.ToMetres(s.Radius), 10) : height + 1.5f;
+            var radius = selection.Settlement is { } s ? Mathf.Max(TileSpace.ToMetres(s.Radius), 10) : Figure.RadiusOf(selection.Entity.Record.Body);
             var points = Mathf.Clamp(Mathf.CeilToInt(radius * 2), 48, 512);
             _ground.positionCount = points;
             for (var i = 0; i < points; i++)

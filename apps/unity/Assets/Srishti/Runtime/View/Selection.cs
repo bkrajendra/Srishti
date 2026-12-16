@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Srishti.Core.Landscape;
+using Srishti.Core.Props;
 using Srishti.Core.Protocol;
 using Srishti.Core.View;
 using Srishti.Core.World;
@@ -199,7 +200,7 @@ namespace Srishti.Runtime.View
         {
             HumanBody or AnimalBody => $"{(entity.Record.Body is HumanBody ? "person" : "animal")}, {entity.Activity.ToString().ToLowerInvariant()}",
             ResourceBody => $"{entity.Quantity:0} left",
-            StructureBody s => s.Complete ? "building" : "building site",
+            StructureBody s => StructureLayout.IsRuin(s) ? "ruin" : s.Complete ? "building" : "building site",
             _ => "unknown",
         };
     }

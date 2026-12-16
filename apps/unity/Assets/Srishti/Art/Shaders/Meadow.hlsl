@@ -22,6 +22,24 @@ float ValueNoise(float2 p)
     return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1), f.x), f.y);
 }
 
+/// Where people have worn the ground bare: set by TroddenView.
+TEXTURE2D(_Trodden);
+SAMPLER(sampler_Trodden);
+float4 _TroddenScale;
+
+/// Where in the map to look for a place in metres. People don't walk in circles.
+float2 TroddenUV(float2 p)
+{
+    p += (float2(ValueNoise(p / 3.7), ValueNoise(p / 3.7 + 31)) - 0.5) * 4.5;
+    return p * _TroddenScale.xy;
+}
+
+half BareAt(float2 p, half share)
+{
+    // With a ragged edge.
+    return smoothstep(0.3, 0.7, share + (ValueNoise(p * 0.9) * 0.6 + ValueNoise(p * 3.7) * 0.4 - 0.5) * 0.7 * step(0.004, share) * (1 - share));
+}
+
 // Meadows and slopes are never one even colour.
 half3 GroundTone(float2 p, half plants, half macro)
 {

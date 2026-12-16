@@ -68,6 +68,14 @@ namespace Srishti.Runtime.World
         bool _buildingsChanged;
         CancellationTokenSource _strewing;
 
+        public Model ModelOf(StoneKind kind, int shape) => models[(int)kind * Stone.Shapes + shape];
+
+        /// <summary>Distance to which a version of a stone of size 1 is drawn at the present quality.</summary>
+        public float ReachOf(StoneKind kind, int version) => VersionsReach(kind, QualitySettings.GetQualityLevel())[version];
+
+        // Small stones are looked at from closer by.
+        static Vector3 VersionsReach(StoneKind kind, int quality) => (quality > 0 ? HighTo : MediumTo) * Mathf.Max(Stone.RadiusOf(kind), 0.55f);
+
         /// <summary>Stones in this world.</summary>
         public int Count => _map?.All.Length ?? 0;
         /// <summary>Stones drawn now, counting shadows on their own.</summary>
@@ -113,8 +121,7 @@ namespace Srishti.Runtime.World
             _farthest = _farthestSmall = 0;
             for (var kind = 0; kind < _to.Length; kind++)
             {
-                // Small stones are looked at from closer by.
-                var to = _to[kind] = (now > 0 ? HighTo : MediumTo) * Mathf.Max(Stone.RadiusOf((StoneKind)kind), 0.55f);
+                var to = _to[kind] = VersionsReach((StoneKind)kind, now);
                 if (kind <= (int)StoneKind.Stone) _farthestSmall = Mathf.Max(_farthestSmall, to.z);
                 else _farthest = Mathf.Max(_farthest, to.z);
                 for (var shape = 0; shape < Stone.Shapes; shape++)

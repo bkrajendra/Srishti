@@ -20,6 +20,7 @@ float4 _Between;
 half4 _Tone;
 half _Gloss;
 half _Moss;
+half _Ore;
 float _Scale;
 
 #ifdef SHADOW_PASS
@@ -44,6 +45,8 @@ struct StoneOut
     // Open sky, edge, what has appeared, what has gone.
     half4 look : TEXCOORD2;
     half tint : TEXCOORD3;
+    /// The place on the stone itself, in metres.
+    float3 rock : TEXCOORD4;
 #endif
 };
 
@@ -66,6 +69,7 @@ StoneOut StoneVertex(StoneIn v)
     float away = distance(_WorldSpaceCameraPos, stone.position) / max(stone.size, 1e-3);
     o.look = half4(v.colour.rg, saturate((away - _Between.x) / (_Between.y - _Between.x)), saturate((away - _Between.z) / (_Between.w - _Between.z)));
     o.tint = Hash(stone.position.xz);
+    o.rock = v.position * stone.size + o.tint * 9;
 #endif
     return o;
 }
@@ -134,6 +138,17 @@ half4 StoneColour(StoneOut o) : SV_Target
     albedo = lerp(albedo, half3(0.075, 0.1, 0.03) * (0.6 + 0.8 * patch), moss);
 
     half gloss = _Gloss;
+    [branch] if (_Ore > 0)
+    {
+        // Copper shows as green crusts along cracks, with a little bare metal.
+        float3 r = o.rock;
+        half vein = abs(ValueNoise(r.xz * 3.1 + r.y * 2.3) - 0.5) + 0.25 * abs(ValueNoise(r.zy * 9.7 + r.x * 4.1) - 0.5);
+        half crust = _Ore * smoothstep(0.17, 0.07, vein);
+        albedo = lerp(albedo, lerp(half3(0.04, 0.22, 0.16), half3(0.11, 0.4, 0.3), patch), crust);
+        half bare = _Ore * smoothstep(0.68, 0.76, ValueNoise(r.xy * 6.3 + r.z * 5));
+        albedo = lerp(albedo, half3(0.5, 0.2, 0.09), bare * (1 - crust));
+        gloss = lerp(gloss, 0.55, bare);
+    }
     half snow = SnowAt(p) * smoothstep(0.42, 0.62, normal.y + (patch - 0.5) * 0.25);
     albedo = lerp(albedo, half3(0.8, 0.83, 0.88), snow);
     gloss = lerp(gloss, 0.3, snow);

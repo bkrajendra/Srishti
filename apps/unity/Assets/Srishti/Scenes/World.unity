@@ -392,6 +392,7 @@ GameObject:
   - component: {fileID: 560678475}
   - component: {fileID: 560678474}
   - component: {fileID: 560678473}
+  - component: {fileID: 560678478}
   m_Layer: 0
   m_Name: Viewer
   m_TagString: Untagged
@@ -415,7 +416,6 @@ MonoBehaviour:
   landscape: {fileID: 2010577817}
   view: {fileID: 531497156}
   capsule: {fileID: 10208, guid: 0000000000000000e000000000000000, type: 0}
-  block: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
   material: {fileID: 2100000, guid: bc7389076e64d694ba304c254faf7576, type: 2}
 --- !u!114 &560678474
 MonoBehaviour:
@@ -483,6 +483,22 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &560678478
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 560678472}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 75bec6d2105c72447a4ad401a0a0212a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.View.SettlementView
+  client: {fileID: 2010577818}
+  landscape: {fileID: 2010577817}
+  view: {fileID: 531497156}
+  material: {fileID: 2100000, guid: ef3c4331c02c58a4c91d347bf0926285, type: 2}
 --- !u!1 &939842018
 GameObject:
   m_ObjectHideFlags: 0
@@ -829,6 +845,9 @@ GameObject:
   - component: {fileID: 2010577822}
   - component: {fileID: 2010577824}
   - component: {fileID: 2010577823}
+  - component: {fileID: 2010577827}
+  - component: {fileID: 2010577826}
+  - component: {fileID: 2010577825}
   m_Layer: 0
   m_Name: World
   m_TagString: Untagged
@@ -1130,6 +1149,54 @@ MonoBehaviour:
   m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.World.HorizonView
   landscape: {fileID: 2010577817}
   material: {fileID: 2100000, guid: 649a35f14934ad648a8887e0910223cf, type: 2}
+--- !u!114 &2010577825
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2010577815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23fd1cb098de0c441b44350cf43bbdb9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.World.StructureWatch
+  client: {fileID: 2010577818}
+  view: {fileID: 531497156}
+--- !u!114 &2010577826
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2010577815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d473fd92249e914449a563616b1450fb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.World.TroddenView
+  client: {fileID: 2010577818}
+  landscape: {fileID: 2010577817}
+--- !u!114 &2010577827
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2010577815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 19764bb204724d14aaee5621c198c4c2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.World.PropView
+  client: {fileID: 2010577818}
+  landscape: {fileID: 2010577817}
+  vegetation: {fileID: 2010577821}
+  stones: {fileID: 2010577822}
+  shadowRange: {fileID: 2010577823}
+  view: {fileID: 531497156}
+  material: {fileID: 2100000, guid: c5851017d591eb64e8be34ca44a7b5f1, type: 2}
+  ore: {fileID: 2100000, guid: a8f1c44a95bd7794c950505b8debd984, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

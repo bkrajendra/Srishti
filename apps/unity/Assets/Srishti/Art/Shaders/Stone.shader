@@ -8,6 +8,7 @@ Shader "Srishti/Stone"
         _Tone ("Tone", Color) = (1, 1, 1, 1)
         _Gloss ("Smoothness", Range(0, 1)) = 0.14
         _Moss ("Moss", Range(0, 1)) = 0.5
+        _Ore ("Green streaks of ore", Range(0, 1)) = 0
         _Scale ("Texture repeats, against the land's", Float) = 1
     }
 

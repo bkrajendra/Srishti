@@ -40,3 +40,8 @@ pictures) is made from nothing by `assets/blender/vegetation/build.py`. No outsi
 
 `Models/Rocks/Rocks.fbx` is made from nothing by `assets/blender/rocks/build.py`. The rocks wear the
 ground's cliff texture listed above.
+
+## Our own buildings and resources
+
+Huts, fields, fences, kilns, ruins, stumps, piles and berries are drawn by code when the program starts
+(`Core/Props/PropShapes.cs`). No outside files are used.

@@ -131,6 +131,18 @@ namespace Srishti.Core.World
             EventReceived?.Invoke(e);
         }
 
+        /// <summary>
+        /// Takes in what the host answered when asked about a building. The answer can have crossed with
+        /// frames: a building that is gone or finished by now stays so.
+        /// </summary>
+        public void Refresh(EntityRecord record)
+        {
+            if (!_entities.TryGetValue(record.Id, out var entity) || entity.Record.Body is not StructureBody held) return;
+            if (record.Body is not StructureBody now || now.Kind != held.Kind || held.Complete && !now.Complete) return;
+            Put(record);
+            Reshaped?.Invoke(entity);
+        }
+
         WorldEntity Put(EntityRecord record)
         {
             if (!_entities.TryGetValue(record.Id, out var entity)) _entities[record.Id] = entity = new WorldEntity();

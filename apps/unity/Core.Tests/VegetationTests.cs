@@ -108,6 +108,19 @@ namespace Srishti.Core.Tests
         }
 
         [Test]
+        public void The_map_finds_a_tiles_trees_in_the_order_they_were_grown()
+        {
+            var map = new ScatterMap<Plant>(new PlantScatter(_grid, _field, Seed).Fill, _field, CancellationToken.None);
+            var found = new List<int>();
+            for (var i = 0; i < _plants.Length; i++)
+            {
+                found.Clear();
+                map.OnTile(i % _grid.Width, i / _grid.Width, found);
+                Assert.That(found.Select(n => map.All[n]), Is.EqualTo(_plants[i].Where(p => !p.IsSmall)));
+            }
+        }
+
+        [Test]
         public void The_map_holds_every_plant_and_finds_those_around_a_place()
         {
             var map = new ScatterMap<Plant>(new PlantScatter(_grid, _field, Seed).Fill, _field, CancellationToken.None);

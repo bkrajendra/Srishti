@@ -71,6 +71,7 @@ GrassOut GrassVertex(GrassIn v)
     half wet = SAMPLE_TEXTURE2D_LOD(_CoverB, sampler_linear_clamp, coverUV, 0).g;
     // Thick on grass, thin in woods, sparse on clay and at the edges of sand.
     float grows = saturate(cover.r * 1.15 - cover.b - wet) + cover.g * 0.22;
+    if (_TroddenScale.x > 0) grows *= 1 - BareAt(place, SAMPLE_TEXTURE2D_LOD(_Trodden, sampler_linear_clamp, TroddenUV(place), 0).r);
     float clump = ValueNoise(place * 0.35) * 0.6 + ValueNoise(place * 1.3 + 9) * 0.4;
     if (v.blade.w > grows * (0.55 + 0.75 * clump)) return o;
 

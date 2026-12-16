@@ -19,6 +19,11 @@ void GroundFragment(Varyings IN, out half4 outColor : SV_Target0)
     half4 coverB = SAMPLE_TEXTURE2D(_CoverB, sampler_CoverA, coverUV);
     half cover[LAYERS] = { coverA.r, coverA.g, coverA.b, coverA.a, coverB.r, coverB.g, coverB.b, coverB.a };
 
+    half bare = _TroddenScale.x > 0 ? BareAt(p.xz, SAMPLE_TEXTURE2D(_Trodden, sampler_Trodden, TroddenUV(p.xz)).r) : 0;
+    cover[EARTH] += bare * (cover[GRASS] + cover[FOREST]);
+    cover[GRASS] *= 1 - bare;
+    cover[FOREST] *= 1 - bare;
+
     float3 px = ddx(p), py = ddy(p);
     half farShare = smoothstep(FAR_FROM, FAR_FULL, distance(p, _WorldSpaceCameraPos));
     // Cliffs are seen from the side.
@@ -55,6 +60,8 @@ void GroundFragment(Varyings IN, out half4 outColor : SV_Target0)
                 normals[i] = up + half3(g.bump.x, 0, g.bump.y) * Bumpiness[i];
             }
             colours[i] = g.colour * Tint[i];
+            // Trodden soil is darker and duller than a clay bed.
+            if (i == EARTH) colours[i] *= lerp(half3(1, 1, 1), half3(0.74, 0.98, 0.95), bare);
             if (i == CLIFF) colours[i] *= StoneTone(p);
             // Stones stick out of the sand that covers them, rather than fading into it.
             strength[i] = cover[i] * (0.35 + g.height);

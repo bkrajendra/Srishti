@@ -69,6 +69,14 @@ namespace Srishti.Core.Landscape
             return (_starts[i], _starts[i + 1]);
         }
 
+        /// <summary>Adds the numbers of the large ones on one tile, in the order in which they were strewn.</summary>
+        public void OnTile(int x, int y, ICollection<int> into)
+        {
+            var (start, end) = In(x / CellTiles, y / CellTiles, false);
+            for (var i = start; i < end; i++)
+                if ((int)All[i].X == x && (int)All[i].Y == y) into.Add(i);
+        }
+
         /// <summary>Adds the numbers of those less than <paramref name="reach"/> tiles away from a place.</summary>
         public void Around(float x, float y, float reach, ICollection<int> into)
         {

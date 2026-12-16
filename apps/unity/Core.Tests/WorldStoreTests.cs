@@ -129,6 +129,30 @@ namespace Srishti.Core.Tests
         }
 
         [Test]
+        public void AnAnswerAboutABuildingIsTakenInUnlessItIsOld()
+        {
+            var store = Small();
+            var reshaped = 0;
+            store.Reshaped += _ => reshaped++;
+            StructureBody Held() => (StructureBody)store.Entities[2].Record.Body;
+            store.Refresh(Hut(2, 0.3f));
+            Assert.That(store.Entities.ContainsKey(2), Is.False, "gone by now");
+            var frame = Frame(11);
+            ((FrameMessage)frame.Message).Spawned.Add(Hut(2, 0));
+            store.Apply(frame);
+            store.Refresh(Hut(2, 0.5f));
+            Assert.That((Held().Progress, reshaped), Is.EqualTo((0.5f, 1)));
+
+            var done = Hut(2, 1);
+            ((StructureBody)done.Body).Complete = true;
+            store.Refresh(done);
+            store.Refresh(Hut(2, 0.9f));
+            Assert.That((Held().Complete, reshaped), Is.EqualTo((true, 2)), "it was finished before the answer came");
+            store.Refresh(new EntityRecord { Id = 1, Body = new HumanBody() });
+            Assert.That(reshaped, Is.EqualTo(2));
+        }
+
+        [Test]
         public void EventsAreKeptUpToALimitAndClearedForAnotherWorld()
         {
             var store = Small();
