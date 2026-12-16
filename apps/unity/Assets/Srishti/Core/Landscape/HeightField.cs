@@ -26,6 +26,7 @@ namespace Srishti.Core.Landscape
         readonly float[] _detail;
         readonly float[] _ridge;
         readonly float[] _depth;
+        readonly bool[] _rocky;
         readonly SeededNoise _detailNoise, _ridgeNoise, _shoreNoise, _ledgeNoise;
 
         public WaterLevels Water { get; }
@@ -51,6 +52,7 @@ namespace Srishti.Core.Landscape
             _detail = new float[n];
             _ridge = new float[n];
             _depth = new float[n];
+            _rocky = new bool[n];
             float lowest = float.MaxValue, highest = float.MinValue;
             for (var y = 0; y < _height; y++)
                 for (var x = 0; x < _width; x++)
@@ -58,6 +60,7 @@ namespace Srishti.Core.Landscape
                     var i = y * _width + x;
                     var kind = grid.Tiles[i];
                     _ground[i] = grid.Elevation[i];
+                    _rocky[i] = kind is TerrainKind.Mountain or TerrainKind.Rock;
                     _detail[i] = DetailOf(kind);
                     _ridge[i] = RidgeDetail * Ruggedness(kind, Steepness(grid, x, y));
                     _depth[i] = 1;
@@ -106,7 +109,11 @@ namespace Srishti.Core.Landscape
         public static float MaxDetail(TerrainKind kind) =>
             DetailOf(kind) + RidgeDetail * Ruggedness(kind, float.MaxValue) + LedgeDetail * LedgeShare(RidgeDetail * Ruggedness(kind, float.MaxValue));
 
-        static float LedgeShare(float ridge) => Math.Min(ridge / RidgeDetail, 1);
+        /// <summary>
+        /// How strong ledges are for a given ridge height: none on ordinary slopes, which would show as even
+        /// bands, and only on the steepest rock faces.
+        /// </summary>
+        static float LedgeShare(float ridge) => Smooth((ridge / RidgeDetail - 0.6f) / 0.4f);
 
         /// <summary>How strong a tile's ridges and gullies are. A steep side needs high ones to stand out at all.</summary>
         static float Ruggedness(TerrainKind kind, float steepness) => kind switch
@@ -128,6 +135,10 @@ namespace Srishti.Core.Landscape
                             / (TileSpace.MetresPerTile * (nx != x && ny != y ? 1.4142135f : 1)));
             return most;
         }
+
+        /// <summary>Whether the tile holding a place, clamped to the map, is bare rock or mountain.</summary>
+        public bool IsRocky(float x, float y) =>
+            _rocky[Math.Clamp((int)Math.Floor(y), 0, _height - 1) * _width + Math.Clamp((int)Math.Floor(x), 0, _width - 1)];
 
         /// <summary>Height of the ground, or of the bed under water.</summary>
         public float At(float x, float y)
@@ -216,7 +227,7 @@ namespace Srishti.Core.Landscape
             // Beds of hard and soft rock: steep faces with ledges between them, at heights that wander.
             var bed = ground / LedgeMetres + _ledgeNoise.Fractal(x * 0.2f, y * 0.2f, 3) * 3.5f;
             // They run out here and there.
-            var clear = Smooth(0.5f + _ledgeNoise.At(x * 0.23f + 40, y * 0.23f) * 1.6f);
+            var clear = Smooth(0.2f + _ledgeNoise.At(x * 0.23f + 40, y * 0.23f) * 1.6f);
             return ground - MathF.Sin(bed * 2 * MathF.PI) * LedgeDetail * clear * LedgeShare(ridge);
         }
 
