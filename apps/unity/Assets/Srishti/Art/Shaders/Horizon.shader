@@ -56,13 +56,23 @@ Shader "Srishti/Horizon"
             woods *= 1 - saturate(o.rock * 1.5);
             half crowns = ValueNoise(p.xz / 7) * 0.6 + ValueNoise(p.xz / 3) * 0.4;
             albedo = lerp(albedo, half3(0.028, 0.05, 0.014) * (0.5 + crowns), woods);
-            half bare = max(smoothstep(0.82, 0.68, normal.y + (patch - 0.5) * 0.3), saturate(o.rock * 1.2 - (patch - 0.5) * 0.4));
+            half bare = smoothstep(0.82, 0.68, normal.y + (patch - 0.5) * 0.3) * (1 - saturate(o.rock * 1.5));
             uv = p.xz / TileMetres[CLIFF];
             albedo = lerp(albedo, SampleScaled(uv, ddx(uv), ddy(uv), CLIFF, farShare).colour * Tint[CLIFF] * StoneTone(p), bare);
+            // The map's mountains are covered in loose stones, so the rock carried on from them is too.
+            half stony = saturate(o.rock * 1.2 - (patch - 0.5) * 0.4 * (1 - o.rock));
+            half3 snow = half3(0.62, 0.66, 0.72);
+            [branch] if (o.rock > 0.01)
+            {
+                uv = p.xz / TileMetres[SCREE];
+                albedo = lerp(albedo, SampleScaled(uv, ddx(uv), ddy(uv), SCREE, farShare).colour * Tint[SCREE] * GroundTone(p.xz, 0, _Macro), stony);
+                uv = p.xz / TileMetres[SNOW];
+                snow = lerp(snow, SampleScaled(uv, ddx(uv), ddy(uv), SNOW, farShare).colour * Tint[SNOW], saturate(o.rock * 2));
+            }
             // On rock carried on from the map the snow starts where it does on the map's mountains (240 m).
             float snowFrom = lerp(250, 228, o.rock), snowFull = lerp(420, 254, o.rock);
             half wander = (patch - 0.5) * lerp(190, 24, o.rock);
-            albedo = lerp(albedo, half3(0.62, 0.66, 0.72), smoothstep(snowFrom, snowFull, p.y + wander) * smoothstep(0.5, 0.8, normal.y));
+            albedo = lerp(albedo, snow, smoothstep(snowFrom, snowFull, p.y + wander) * smoothstep(0.5, 0.8, normal.y));
 
             Light light = GetMainLight();
             half3 lit = albedo * (light.color * saturate(dot(normal, light.direction)) + AmbientFrom(normal));

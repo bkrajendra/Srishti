@@ -11,6 +11,8 @@ SAMPLER(sampler_GroundColour);
 // In the order of GroundLayer: grass, forest floor, cliff, scree, clay, wet sand, water bed, snow.
 #define LAYERS 8
 #define CLIFF 2
+#define SCREE 3
+#define SNOW 7
 static const float TileMetres[LAYERS] = { 4, 5.5, 17, 6, 4, 15, 4, 7 };
 static const half Smoothness[LAYERS] = { 0.12, 0.1, 0.14, 0.1, 0.12, 0.26, 0.4, 0.3 };
 static const half Bumpiness[LAYERS] = { 0.8, 0.9, 1.2, 1, 0.8, 0.8, 1, 0.6 };
