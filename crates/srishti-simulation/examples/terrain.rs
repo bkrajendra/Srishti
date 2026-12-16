@@ -1,4 +1,5 @@
 //! Print a generated map and its terrain mix: `cargo run -p srishti-simulation --example terrain -- [seed] [size]`.
+//! `TERRAIN_DUMP=file` also writes width, height (u32 LE), elevations (f32 LE) and tile codes (u8).
 //! Legend: `~` water, `^` mountain, `n` hill, `#` rock, `T` forest, `c` clay, `.` grass, `@` founders.
 
 use srishti_domain::{Body, Terrain, WorldConfig};
@@ -16,6 +17,16 @@ fn main() {
     };
     let g = worldgen::generate(&config);
     let t = &g.terrain;
+    if let Some(path) = std::env::var_os("TERRAIN_DUMP") {
+        let mut out = Vec::new();
+        out.extend(t.width.to_le_bytes());
+        out.extend(t.height.to_le_bytes());
+        for e in &t.elevation {
+            out.extend(e.to_le_bytes());
+        }
+        out.extend(t.tiles.iter().map(|k| k.code()));
+        std::fs::write(path, out).expect("write dump");
+    }
     let founders: Vec<(i64, i64)> = g
         .entities
         .iter()

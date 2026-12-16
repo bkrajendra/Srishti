@@ -571,6 +571,8 @@ Answered 2026-12-10, see section 2b. Still open:
 1. **Assets** (M6b): decided 2026-12-11, custom Blender models made when needed.
 2. **Scale target and budget amount** (M6a, M6d): 500 or 1,000 entities after benchmarks, the monthly cap value, and whether CI may hold a provider key.
 
+**Realistic land: done 2026-12-16 (sim 0.25.0).** The owner found the mountain peaks too sharp; world generation now follows rules R1 to R9 in [terrain-generation.md](terrain-generation.md) (`crates/srishti-simulation/src/landform.rs`): relief scaled to map size, broad massifs with ridged crests, thermal and hydraulic erosion, floodplains, priority-flood lakes, rivers by flow accumulation, kinds by height band and slope. Mountain flanks went from 70° to 75° median to 27° to 39°, and no land is steeper than 45°. New worlds only. 30-year soaks (`soak 30 <seed> 48 365`, 10 founders, 96-tile map), people at year 30, new land against old: seed 42: 43 against 34; seed 7: 45 against 36 (seeds 11, 3 and 99 running).
+
 ## 4. Testing strategy
 
 - Unit tests per system with tiny hand-built worlds.

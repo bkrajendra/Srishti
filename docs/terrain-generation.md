@@ -1,10 +1,10 @@
 # Terrain generation: how it works and rules for realistic landscapes
 
-Status: proposal, 2026-12-16. Applies to new worlds only: a world's terrain is stored in its snapshot (`crates/srishti-domain/src/snapshot.rs`), so existing worlds keep theirs.
+Status: option B implemented 2026-12-16 (sim 0.25.0), see [section 5](#5-implementation-sim-0250). Applies to new worlds only: a world's terrain is stored in its snapshot (`crates/srishti-domain/src/snapshot.rs`), so existing worlds keep theirs.
 
-## 1. How a world's land is made today
+## 1. How a world's land was made up to sim 0.24
 
-### 1.1 Simulation (Rust, `crates/srishti-simulation/src/worldgen.rs`, `generate_terrain`)
+### 1.1 Simulation (Rust, `crates/srishti-simulation/src/worldgen.rs`, `generate_terrain`, replaced in 0.25.0)
 
 The world is a grid of 10 m tiles (default 96 × 96, so 960 m across). Each tile gets one elevation and one terrain kind.
 
@@ -61,4 +61,61 @@ Each rule is measurable, so a test can check every seed.
 | Effort | 1 to 1.5 days | 4 to 5 days including tests and 30-year soaks |
 | Sim version | unchanged | minor bump (new worlds differ per seed) |
 
-Recommendation: **B**. The shape problems start in generation; patching only the drawing leaves the simulation, the browser and the water network unrealistic. It touches only world generation, existing worlds keep their land, and the soak tests already in CI guard behaviour.
+Decision (2026-12-16): **B**, built. The shape problems start in generation; patching only the drawing leaves the simulation, the browser and the water network unrealistic. It touches only world generation, existing worlds keep their land, and the soak tests already in CI guard behaviour.
+
+## 5. Implementation (sim 0.25.0)
+
+Code: `crates/srishti-simulation/src/landform.rs` (`generate`), called from `worldgen::generate_terrain`. Deterministic per seed; erosion draws from its own seeded stream.
+
+### 5.1 Pipeline
+
+1. **Base relief** (`base_relief`). Domain-warped rolling ground (40-tile cells); *massifs*, a smooth envelope whose cells are `0.3 × relief` tiles wide (72 tiles on a 96-tile map) so a mountain's base comes out several times its height; a ridged multifractal (Musgrave, 40-tile cells, 4 octaves) laid over the massifs at a fifth of their height for crests, spurs and saddles; land rising to the east and west edges, one side higher than the other per seed; a gentle north-to-south tilt; a meandering valley axis that lowers the land within 30 % of the map width and a shallow trough on it. Box-blurred twice (radius 2) to round crests. Raised to the power 1.15, then 1.45, so lowlands stay broad and one summit stands clear of the rest.
+2. **Settle** (`settle`, `thermal_erosion`). Scaled to the relief target (R1), then up to 60 sliding passes move material downhill wherever a tile stands above its talus limit, and a two-way chamfer sweep cuts back anything still too steep. Talus rises with height from 30° (5.8 m per tile) on the lowlands to 39° (8.2 m) above 60 % of the relief, under rock's 45°. Repeated until the relief holds within 4 %.
+3. **Hydraulic erosion** (`hydraulic_erosion`). Two droplets per tile, 40 steps each: they pick up sediment while they speed downhill and drop it where they slow, cutting gullies and leaving fans. At most 0.5 m is cut per step and never below where the water goes next, so no pits; the deepest gully on seed 1 is 38 m.
+4. **Floodplains** (`carve_floodplains`). Where at least twice the river threshold drains through, the land within `1.6 × log2(flow / threshold)` tiles (up to 7) is lowered to a plain rising 0.3 m per tile from the channel. Small streams keep V-shaped valleys. Then settle again (step 2).
+5. **Water** (`hydrology`). Priority flood (Barnes 2014) to the south, east and west edges gives each depression its spill level. Basins at least 2 m deep and 4 tiles wide, off the map edge, become lakes with a level surface (up to 5 % of the map); shallower ones silt up into flats. D8 flow and accumulation on the filled surface; tiles draining at least `tiles / 25` (150 to 350) upstream tiles are river, so only main streams become water: water can't be crossed on foot and every channel splits the land. Channels draining 6 × that take in their lower bank; each lake's outflow runs down to the next water; a channel that steps diagonally takes in its lower corner tile, so no one slips between two water corners. The trunk river starts at the lowest north-edge tile whose water reaches the south edge and follows the flow to it. If none does, it cuts a gorge south over the lowest saddles, never climbing.
+6. **Kinds** (`classify`). Water; Mountain above 80 % of the relief or on rare slopes over 45° above 40 % of it; Rock above the tree line (75 %), on slopes over 35°, or high and dry; Hill on slopes over 30° or above 35 % of the relief (forest on damp, gentle low hills); Forest on damp land; Grass otherwise; Clay on a third of damp banks.
+
+Snow and sparse conifers (R8) are drawn by the renderers from height and slope; no new tile kinds were added, so the protocol and clients are unchanged.
+
+### 5.2 Rule tests
+
+`cargo test -p srishti-simulation landform` runs each rule on 18 worlds (seeds 42, 7, 11, 3, 99, 2026 at 64, 96 and 160 tiles). `cargo test -p srishti-simulation --release landform::tests::report -- --ignored --nocapture` prints every rule per world; `TERRAIN_SEEDS=40` sweeps seeds 0 to 39 (120 worlds; on 2026-12-16 two missed one rule each: seed 33 at 96 tiles has water near 68 % of its land, seed 17 at 160 tiles has valley sides as steep by its big river as by its mountain streams).
+
+| Rule | Test | Check |
+|---|---|---|
+| R1 | `r1_relief_scales_with_map_size` | relief within ±10 % of `min(0.25 × width m, 320)` |
+| R2 | `r2_mountains_are_broad` | from the highest summit to its foot (lowlands + 10 % of its height), mean distance ≥ 1.25 × height and minimum ≥ 1 × height. Bases measure 2.5 to 4 × the height: the 4 × of the rule holds on open sides, the main valley and the map edge cut the others short |
+| R3 | `r3_slopes_stay_under_talus_limits` | under 3 % of land over its kind's limit (soil 30°, hill 35°, rock 45°), under 3 % steeper than 45°, Mountain median ≤ 40.5° |
+| R4 | `r4_few_high_summits` | distinct summits above 90 % of the relief with prominence ≥ 10 % of it: at most 1 per 5,000 tiles (maps of 96 tiles and more) |
+| R5 | `r5_erosion_is_deterministic_and_bounded` | same seed, same land; erosion changes the land but moves no tile more than a quarter of the relief |
+| R6 | `r6_water_flows_downhill_and_lakes_are_level` | every water tile reaches the map edge without climbing; one body of water touches two opposite edges; lakes level and never above their banks |
+| R7 | `r7_valleys_widen_downstream` | land within 3 tiles of big rivers is gentler on average than beside streams high in the mountains |
+| R8 | `r8_bands_by_height_and_slope` | no forest above the tree line, only Mountain above 80 %, grass and forest under 30° except on banks |
+| R9 | `r9_land_stays_livable` | walkable land ≥ 55 % of the map; water within 25 tiles of ≥ 70 % of it (the proposal said 90 %; with only main streams as water, 73 % to 97 % measured, against 38 % to 86 % before); at most 15 % of it in pockets smaller than a tenth of the map. Camps joined to each other: `worldgen` band tests |
+
+### 5.3 Before and after
+
+Same seeds (42, 7, 11, 3, 99) at 96 and 304 tiles; slope is the steepest step to a 4-neighbour.
+
+| | Before (0.24) | After (0.25.0) |
+|---|---|---|
+| Mountain tiles, median slope | 70° to 75° | 27° to 39° |
+| Hill and Rock tiles, median slope | 50° to 58° | 32° to 36° |
+| Land steeper than 45° | 16 % to 34 % | 0 % |
+| Largest step between neighbouring land tiles | 51 to 82 m | 8 to 11 m (18 m once, beside a gorge) |
+| Relief, 96 / 304 tiles | 316 / 316 m | 231 to 245 / 314 to 326 m |
+| Water | 1 % to 3 % | 3 % to 7.5 % (rivers, tributaries, lakes) |
+| Impassable mountain | 1.2 % to 5.2 % | 0.7 % to 5 % |
+| Water within 25 tiles of walkable land | 38 % to 86 % | 73 % to 97 % |
+| Walkable land in pockets under a tenth of the map | 0 % to 1 % | 0 % to 10 % |
+
+Generation takes about 0.1 s for a 96-tile map, 3.2 s for 537 tiles (release build); about 0.7 s for 96 tiles in a debug build.
+
+### 5.5 Test changes that came with the new land
+
+Three scenario tests in `crates/srishti-simulation/src/tests.rs` placed a field, a boar, buildings or people on the first walkable spot in one direction, which on the new land could be across a river; they now pick spots reachable on foot (`on_foot`). The raid test takes the first of seeds 3, 7, 11, 42 whose place has a store. The school test gives its teacher no empathy so the lesson chance stays under its 90 % cap with or without a school (with the new seeds' settlements it hit the cap both ways), and counts only seeds that settle within 400 days.
+
+### 5.4 Renderers
+
+The Unity client's ridge detail in `HeightField.cs` (up to 18 m of creases on steep rock) was tuned for the old spikes and should drop to texture-scale relief on the new land. The browser observer draws the heights as they are.

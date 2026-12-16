@@ -22,6 +22,11 @@ fn valley(seed: u64, ticks_per_day: u32) -> WorldConfig {
     }
 }
 
+/// Walkable and reachable on foot from `from` (not across a river or range).
+fn on_foot(t: &srishti_domain::TerrainGrid, from: Position, p: Position) -> bool {
+    t.walkable(p.x, p.y) && crate::nav::Regions::build(t).reachable(from, p)
+}
+
 fn day(sim: &Simulation) -> u64 {
     u64::from(sim.config().ticks_per_day)
 }
@@ -1000,9 +1005,12 @@ fn people_pick_a_ripe_field_nearby() {
         .find(|e| e.human.is_some())
         .unwrap()
         .position;
-    let spot = (0..12)
-        .map(|i| Position::new(near.x + 2.0 + i as f32 * 0.5, near.y))
-        .find(|p| snap.terrain.walkable(p.x, p.y))
+    let spot = (0..60)
+        .map(|i| {
+            let (a, d) = (i as f32 * 0.7, 2.0 + (i % 12) as f32 * 0.5);
+            Position::new(near.x + a.cos() * d, near.y + a.sin() * d)
+        })
+        .find(|p| on_foot(&snap.terrain, near, *p))
         .unwrap();
     let id = EntityId(snap.next_entity_id);
     snap.next_entity_id += 1;
@@ -1182,9 +1190,12 @@ fn someone_who_knows_about_pens_hand_feeds_a_young_animal() {
     snap.next_entity_id += 1;
     let mut rng = <rand_chacha::ChaCha8Rng as rand::SeedableRng>::seed_from_u64(5);
     let state = crate::genetics::new_animal_state(&mut rng, Species::Boar, 1, None);
-    let at = (1..20)
-        .map(|i| Position::new(keeper.1.x + i as f32 * 0.5, keeper.1.y))
-        .find(|p| snap.terrain.walkable(p.x, p.y) && p.distance(keeper.1) >= 3.0)
+    let at = (0..120)
+        .map(|i| {
+            let (a, d) = (i as f32 * 0.7, 3.0 + (i % 12) as f32 * 0.5);
+            Position::new(keeper.1.x + a.cos() * d, keeper.1.y + a.sin() * d)
+        })
+        .find(|p| on_foot(&snap.terrain, keeper.1, *p) && p.distance(keeper.1) >= 3.0)
         .unwrap();
     snap.entities.push(EntityRecord {
         id: boar,
@@ -1283,7 +1294,7 @@ fn a_potter_fires_pots_at_the_kiln_and_takes_them_to_the_store() {
                 let a = i as f32 * 0.7;
                 Position::new(potter.1.x + a.cos() * d, potter.1.y + a.sin() * d)
             })
-            .find(|p| snap.terrain.walkable(p.x, p.y))
+            .find(|p| on_foot(&snap.terrain, potter.1, *p))
             .unwrap()
     };
     let (kiln, store) = (
@@ -1356,7 +1367,7 @@ fn alone_with(
                 let a = i as f32 * 0.7;
                 Position::new(me.1.x + a.cos() * d, me.1.y + a.sin() * d)
             })
-            .find(|p| snap.terrain.walkable(p.x, p.y))
+            .find(|p| on_foot(&snap.terrain, me.1, *p))
             .unwrap();
         let id = EntityId(snap.next_entity_id);
         snap.next_entity_id += 1;
@@ -1420,7 +1431,7 @@ fn a_neglected_building_falls_to_ruin_and_is_salvaged() {
                 pos.y + (i as f32 * 0.7).sin() * 3.0,
             )
         })
-        .find(|p| snap.terrain.walkable(p.x, p.y))
+        .find(|p| on_foot(&snap.terrain, pos, *p))
         .unwrap();
     let mut b = built(site, at, "lean_to");
     if let srishti_domain::Body::Structure(st) = &mut b.body {
@@ -1493,7 +1504,7 @@ fn robbery(
             let a = i as f32 * 0.7;
             Position::new(people[0].1.x + a.cos() * 3.0, people[0].1.y + a.sin() * 3.0)
         })
-        .find(|p| snap.terrain.walkable(p.x, p.y))
+        .find(|p| on_foot(&snap.terrain, people[0].1, *p))
         .unwrap();
     let mut hut = built(home, at, "brick_hut");
     if let srishti_domain::Body::Structure(st) = &mut hut.body {
@@ -1649,7 +1660,7 @@ fn wolf_ring(seed: u64, speech: bool) -> Option<u32> {
             let a = (d as f32).to_radians();
             Position::new(at.x + a.cos() * 18.0, at.y + a.sin() * 18.0)
         })
-        .filter(|p| snap.terrain.walkable(p.x, p.y))
+        .filter(|p| on_foot(&snap.terrain, at, *p))
         .collect();
     let mut placed: Vec<Position> = Vec::new();
     for p in spots {
@@ -2675,7 +2686,22 @@ fn bad_blood_comes_to_blows_and_leaves_both_trusting_less() {
 
 #[test]
 fn a_hungry_place_raids_a_hostile_neighbour_whose_people_stand_against_it() {
-    let (mut sim, place, adults) = settled(3).expect("a settlement within 400 days");
+    // A seed whose first place has built a store by the time it is settled.
+    let (mut sim, place, adults) = [3, 7, 11, 42]
+        .into_iter()
+        .filter_map(settled)
+        .find_map(|(mut sim, place, adults)| {
+            let snap = sim.snapshot().unwrap();
+            let s = snap.settlements.iter().find(|s| s.id == place).unwrap();
+            let store = s.structures.iter().any(|id| {
+                snap.entities.iter().any(|e| {
+                    e.id == *id
+                        && matches!(&e.body, srishti_domain::Body::Structure(st) if st.store_capacity > 0 && st.capacity == 0)
+                })
+            });
+            store.then_some((sim, place, adults))
+        })
+        .expect("a settlement with a store within 400 days");
     let mut snap = sim.snapshot().unwrap();
     let old = snap
         .settlements
@@ -2919,7 +2945,11 @@ fn when_a_leader_dies_the_heir_they_named_takes_over() {
 
 /// A settlement with an office held by its first adult, ready for law (M5g).
 fn governed(seed: u64) -> (WorldSnapshot, u32, Vec<EntityId>) {
-    let (mut sim, place, adults) = settled(seed).expect("a settlement within 400 days");
+    try_governed(seed).expect("a settlement within 400 days")
+}
+
+fn try_governed(seed: u64) -> Option<(WorldSnapshot, u32, Vec<EntityId>)> {
+    let (mut sim, place, adults) = settled(seed)?;
     let mut snap = sim.snapshot().unwrap();
     let tick = snap.tick;
     let s = snap.settlements.iter_mut().find(|s| s.id == place).unwrap();
@@ -2937,7 +2967,7 @@ fn governed(seed: u64) -> (WorldSnapshot, u32, Vec<EntityId>) {
         hereditary: false,
     });
     set_trust(&mut snap, &adults, &[adults[0]], 0.8, 0.8);
-    (snap, place, adults)
+    Some((snap, place, adults))
 }
 
 #[test]
@@ -3024,13 +3054,16 @@ fn an_office_declares_a_rule_its_people_hold_and_hears_breaches_of_it() {
 }
 
 /// Lessons a teacher gives in `days`, with or without a school recorded for them.
-fn lessons_given(seed: u64, school: bool, days: u64) -> usize {
-    let (mut snap, place, adults) = governed(seed);
+fn lessons_given(seed: u64, school: bool, days: u64) -> Option<usize> {
+    let (mut snap, place, adults) = try_governed(seed)?;
     let teacher = adults[1];
     let tick = snap.tick;
     for e in &mut snap.entities {
         if e.id == teacher {
             let h = e.human.as_mut().unwrap();
+            // A teacher with little empathy, so the chance of a lesson stays under its cap
+            // with or without a school.
+            h.personality.empathy = 0.0;
             for r in ["stone_tool", "brick", "lean_to", "cord", "store_pit"] {
                 h.knowledge.insert(
                     r.into(),
@@ -3063,16 +3096,24 @@ fn lessons_given(seed: u64, school: bool, days: u64) -> usize {
             .filter(|e| matches!(e.kind, EventKind::Taught { teacher: t, .. } if t == teacher))
             .count();
     }
-    n
+    Some(n)
 }
 
 #[test]
 fn a_school_teaches_more_than_the_same_teacher_without_one() {
-    let (mut with, mut without) = (0, 0);
-    for seed in [3, 7, 11, 42] {
-        with += lessons_given(seed, true, 60);
-        without += lessons_given(seed, false, 60);
+    // Seeds whose band settles within 400 days.
+    let (mut with, mut without, mut runs) = (0, 0, 0);
+    for seed in [3, 7, 11, 42, 5, 99] {
+        if let (Some(a), Some(b)) = (
+            lessons_given(seed, true, 60),
+            lessons_given(seed, false, 60),
+        ) {
+            with += a;
+            without += b;
+            runs += 1;
+        }
     }
+    assert!(runs >= 4, "only {runs} seeds settled");
     assert!(
         with as f32 > without as f32 * 1.1,
         "lessons with a school {with}, without {without}"

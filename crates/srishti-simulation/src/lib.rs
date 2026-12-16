@@ -12,6 +12,7 @@ mod components;
 pub mod deity;
 pub mod economy;
 mod genetics;
+pub mod landform;
 pub mod language;
 pub mod nav;
 pub mod recipes;
