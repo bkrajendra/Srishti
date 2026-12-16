@@ -23,6 +23,8 @@ namespace Srishti.Runtime.World
 
         /// <summary>Minute of the world's day that is drawn now.</summary>
         public double MinuteOfDay => _clock.MinuteOfDay;
+        /// <summary>Day of the world's year that is drawn now; 0 is the first day of spring.</summary>
+        public double DayOfYear => _clock.DayOfYear;
 
         void Awake()
         {
@@ -73,9 +75,9 @@ namespace Srishti.Runtime.World
             RenderSettings.sun = sun.enabled ? sun : moon;
 
             _sky.SetFloat(Exposure, Mathf.Lerp(0.04f, 1.2f, daylight));
-            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.16f, 0.2f, 0.3f), new Color(0.34f, 0.42f, 0.54f), daylight);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.12f, 0.14f, 0.2f), new Color(0.26f, 0.28f, 0.3f), daylight);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.05f, 0.055f, 0.07f), new Color(0.12f, 0.11f, 0.09f), daylight);
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.16f, 0.2f, 0.3f), new Color(0.46f, 0.55f, 0.66f), daylight);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.12f, 0.14f, 0.2f), new Color(0.38f, 0.41f, 0.42f), daylight);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.05f, 0.055f, 0.07f), new Color(0.2f, 0.19f, 0.15f), daylight);
             RenderSettings.reflectionIntensity = Mathf.Lerp(0.09f, 1, daylight);
         }
 

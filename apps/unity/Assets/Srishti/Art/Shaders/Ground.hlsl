@@ -1,6 +1,8 @@
 #ifndef SRISHTI_GROUND_INCLUDED
 #define SRISHTI_GROUND_INCLUDED
 
+#include "Meadow.hlsl"
+
 TEXTURE2D_ARRAY(_GroundColour);
 TEXTURE2D_ARRAY(_GroundSurface);
 SAMPLER(sampler_GroundColour);
@@ -19,27 +21,13 @@ static const half Bumpiness[LAYERS] = { 0.8, 0.9, 1.2, 1, 0.8, 0.8, 1, 0.6 };
 // Corrects each scan to what it should look like in this world, such as greener grass and white snow.
 static const half3 Tint[LAYERS] =
 {
-    half3(0.46, 0.66, 0.4), half3(0.46, 0.6, 0.5), half3(0.82, 0.98, 1.2), half3(1.5, 1.45, 1.35),
+    GRASS_TINT, half3(0.46, 0.6, 0.5), half3(0.82, 0.98, 1.2), half3(1.5, 1.45, 1.35),
     half3(1.5, 1.6, 1.6), half3(0.95, 0.92, 0.85), half3(0.7, 0.7, 0.7), half3(2.6, 2.65, 2.75)
 };
 // How many times larger the texture is drawn far away, where the small one would blur to one colour.
 #define FAR_SCALE 7.3
 #define FAR_FROM 25.0
 #define FAR_FULL 150.0
-
-float Hash(float2 p)
-{
-    float3 q = frac(p.xyx * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return frac((q.x + q.y) * q.z);
-}
-
-float ValueNoise(float2 p)
-{
-    float2 i = floor(p), f = p - i;
-    f = f * f * (3 - 2 * f);
-    return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1), f.x), f.y);
-}
 
 struct Ground
 {
@@ -155,12 +143,7 @@ void GroundFragment(Varyings IN, out half4 outColor : SV_Target0)
     albedo /= total;
     smoothness /= total;
 
-    // Meadows and slopes are never one even colour.
-    half broad = ValueNoise(p.xz / 190) * 0.6 + ValueNoise(p.xz / 61 + 7) * 0.4 - 0.5;
-    half fine = ValueNoise(p.xz / 17 + 3) - 0.5;
-    albedo *= 1 + _Macro * (broad * 0.7 + fine * 0.25);
-    half plants = cover[0] + cover[1] * 0.5;
-    albedo *= lerp(half3(1, 1, 1), half3(1.3, 1.08, 0.8), saturate(broad * 2.4 + fine * 0.5) * plants * _Macro * 2);
+    albedo *= GroundTone(p.xz, cover[0] + cover[1] * 0.5, _Macro);
 
     InputData inputData;
     InitializeInputData(IN, half3(0, 0, 1), inputData);

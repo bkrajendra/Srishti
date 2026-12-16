@@ -153,7 +153,7 @@ MonoBehaviour:
     m_Value: 0
   OutputChannel: 1
   StandbyUpdate: 2
-  m_StreamingVersion: 0
+  m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 0}
@@ -253,11 +253,11 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.3
+  near clip plane: 0.5
   far clip plane: 8000
   field of view: 55
   orthographic: 0
-  orthographic size: 5
+  orthographic size: 10
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -282,7 +282,7 @@ Transform:
   m_GameObject: {fileID: 531497154}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1, z: -10}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -599,7 +599,7 @@ MonoBehaviour:
     m_Value: 10
   OutputChannel: 1
   StandbyUpdate: 2
-  m_StreamingVersion: 0
+  m_StreamingVersion: 20241001
   m_LegacyPriority: 0
   Target:
     TrackingTarget: {fileID: 0}
@@ -779,6 +779,8 @@ GameObject:
   - component: {fileID: 2010577818}
   - component: {fileID: 2010577817}
   - component: {fileID: 2010577816}
+  - component: {fileID: 2010577821}
+  - component: {fileID: 2010577820}
   m_Layer: 0
   m_Name: World
   m_TagString: Untagged
@@ -847,6 +849,118 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2010577820
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2010577815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab70b3af64a3f8048adb1a18ae13c1b8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.World.GrassView
+  landscape: {fileID: 2010577817}
+  view: {fileID: 531497156}
+  material: {fileID: 2100000, guid: a2591338605512e4da0c5e1d589e503d, type: 2}
+--- !u!114 &2010577821
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2010577815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed3145679af3c4d4ea93a67f02eafa8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.World.VegetationView
+  client: {fileID: 2010577818}
+  landscape: {fileID: 2010577817}
+  sky: {fileID: 2010577816}
+  view: {fileID: 531497156}
+  leaves: {fileID: 2100000, guid: 02dcf7103ee08da42b596eb4c8d1959e, type: 2}
+  far: {fileID: 2100000, guid: c3d732b6cef623e45ba4eb59b2d32b27, type: 2}
+  models:
+  - name: Broadleaf_A
+    versions:
+    - {fileID: -1110625479103775353, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: -1249328421518839072, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: -1868284323279077683, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    bark: {fileID: 2100000, guid: 655873061f119cc4c9cf85b28c490fb5, type: 2}
+    autumn: {r: 0.74, g: 0.55, b: 0.24, a: 0.94}
+    middle: 7.3498
+    width: 16.3871
+  - name: Broadleaf_B
+    versions:
+    - {fileID: 7096710134898862933, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: -5779725500401840397, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: 6731257673630815054, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    bark: {fileID: 2100000, guid: 655873061f119cc4c9cf85b28c490fb5, type: 2}
+    autumn: {r: 0.74, g: 0.55, b: 0.24, a: 0.94}
+    middle: 5.8857
+    width: 12.8092
+  - name: Conifer_A
+    versions:
+    - {fileID: -6246758628926243347, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: 2078601735023275694, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: -760003707790841570, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    bark: {fileID: 2100000, guid: 6f821babc7ec143478536ca0fadbc2ed, type: 2}
+    autumn: {r: 0, g: 0, b: 0, a: 0}
+    middle: 8.0843
+    width: 17.8726
+  - name: Conifer_B
+    versions:
+    - {fileID: -6140439439036705350, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: 5097484721599084147, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: -1985281264454754933, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    bark: {fileID: 2100000, guid: 6f821babc7ec143478536ca0fadbc2ed, type: 2}
+    autumn: {r: 0, g: 0, b: 0, a: 0}
+    middle: 6.3337
+    width: 13.5294
+  - name: Riverside_A
+    versions:
+    - {fileID: -5779905508177520095, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: 7043120481308530719, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: -5022701775386485601, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    bark: {fileID: 2100000, guid: 655873061f119cc4c9cf85b28c490fb5, type: 2}
+    autumn: {r: 0.74, g: 0.66, b: 0.3, a: 0.95}
+    middle: 4.4378
+    width: 12.8607
+  - name: Riverside_B
+    versions:
+    - {fileID: 3304739124086121998, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: -5055571782240634519, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: 3281019595030869252, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    bark: {fileID: 2100000, guid: 655873061f119cc4c9cf85b28c490fb5, type: 2}
+    autumn: {r: 0.74, g: 0.66, b: 0.3, a: 0.95}
+    middle: 3.4921
+    width: 11.0171
+  - name: Bush_A
+    versions:
+    - {fileID: -1190372923942679341, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: -4888570041489335701, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    bark: {fileID: 2100000, guid: 655873061f119cc4c9cf85b28c490fb5, type: 2}
+    autumn: {r: 0.6, g: 0.42, b: 0.24, a: 0.7}
+    middle: 0.7522
+    width: 3.8023
+  - name: Bush_B
+    versions:
+    - {fileID: -7691431469275330771, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: 1477840136648730655, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    bark: {fileID: 2100000, guid: 655873061f119cc4c9cf85b28c490fb5, type: 2}
+    autumn: {r: 0.6, g: 0.42, b: 0.24, a: 0.7}
+    middle: 0.535
+    width: 2.3884
+  - name: Fern
+    versions:
+    - {fileID: 7562870123727569541, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    - {fileID: 8504771385201009825, guid: 0e9a169669afc9c4aa1a1187eb158bfa, type: 3}
+    bark: {fileID: 2100000, guid: 655873061f119cc4c9cf85b28c490fb5, type: 2}
+    autumn: {r: 0.55, g: 0.36, b: 0.15, a: 0.5}
+    middle: 0.3
+    width: 0
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

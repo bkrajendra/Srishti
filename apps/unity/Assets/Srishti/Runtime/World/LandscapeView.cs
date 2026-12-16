@@ -37,8 +37,23 @@ namespace Srishti.Runtime.World
         /// <summary>Heights of the land that is shown, or null before the first world.</summary>
         public HeightField Heights { get; private set; }
         public bool Ready { get; private set; }
+        /// <summary>The map and the seed of the land that is shown.</summary>
+        public TerrainGrid Grid { get; private set; }
+        public ulong Seed { get; private set; }
+        /// <summary>The blocks of land, for what grows on them.</summary>
+        public IReadOnlyList<Piece> Pieces => _pieces;
         /// <summary>A new land is complete.</summary>
         public event Action Built;
+
+        readonly List<Piece> _pieces = new();
+
+        public sealed class Piece
+        {
+            public Vector3 Corner, Size;
+            /// <summary>Heights above the corner, as shares of the size.</summary>
+            public Texture2D Heights;
+            public Texture2D CoverA, CoverB;
+        }
 
         sealed class Block
         {
@@ -117,6 +132,8 @@ namespace Srishti.Runtime.World
             Clear();
             Ready = false;
             Heights = heights;
+            Grid = grid;
+            Seed = seed;
             _root = new GameObject("Landscape");
             _root.transform.SetParent(transform, false);
             var size = new Vector3(
@@ -222,10 +239,30 @@ namespace Srishti.Runtime.World
             terrain.shadowCastingMode = ShadowCastingMode.On;
             terrain.reflectionProbeUsage = ReflectionProbeUsage.Off;
             var look = new MaterialPropertyBlock();
-            look.SetTexture(CoverA, CoverMap(block.CoverA));
-            look.SetTexture(CoverB, CoverMap(block.CoverB));
+            var piece = new Piece
+            {
+                Corner = go.transform.localPosition,
+                Size = size,
+                Heights = HeightMap(block.Heights),
+                CoverA = CoverMap(block.CoverA),
+                CoverB = CoverMap(block.CoverB),
+            };
+            _pieces.Add(piece);
+            look.SetTexture(CoverA, piece.CoverA);
+            look.SetTexture(CoverB, piece.CoverB);
             terrain.SetSplatMaterialPropertyBlock(look);
             return terrain;
+        }
+
+        Texture2D HeightMap(float[,] heights)
+        {
+            var map = Own(new Texture2D(HeightSamples, HeightSamples, TextureFormat.R16, false, true) { name = "Heights", wrapMode = TextureWrapMode.Clamp });
+            var data = map.GetPixelData<ushort>(0);
+            for (var y = 0; y < HeightSamples; y++)
+                for (var x = 0; x < HeightSamples; x++)
+                    data[y * HeightSamples + x] = (ushort)(Mathf.Clamp01(heights[y, x]) * 65535 + 0.5f);
+            map.Apply(false, true);
+            return map;
         }
 
         Texture2D CoverMap(Color32[] shares)
@@ -266,6 +303,7 @@ namespace Srishti.Runtime.World
             if (_root != null) Destroy(_root);
             foreach (var made in _owned) Destroy(made);
             _owned.Clear();
+            _pieces.Clear();
         }
     }
 }
