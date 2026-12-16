@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using Srishti.Core.Figures;
+using Srishti.Core.Landscape;
+using Srishti.Core.Protocol;
+using Srishti.Core.World;
+using Srishti.Runtime.World;
+using UnityEngine;
+
+namespace Srishti.Runtime.View
+{
+    /// <summary>
+    /// Shows the people and animals near the camera as moving models, each with its own size and colours.
+    /// Those too far away to make out are left to <see cref="EntityMarkers"/>.
+    /// </summary>
+    [DefaultExecutionOrder(50)]
+    public sealed class FigureView : MonoBehaviour
+    {
+        /// <summary>Most figures at once; the nearest ones are shown.</summary>
+        const int MostMedium = 160, MostHigh = 260;
+        /// <summary>Figures outside the picture are kept this near, for their shadows, in metres.</summary>
+        const float Beside = 25;
+        const float FadeSeconds = 0.25f;
+        /// <summary>Between two frames from the host someone who walks on may wait a moment; legs keep going.</summary>
+        const float WaitSeconds = 0.2f;
+        const float DegreesPerSecond = 540, ClimbPerSecond = 6;
+        /// <summary>Share of its height that a swimmer is under water.</summary>
+        const float Swims = 0.62f;
+        const double DaysPerYear = 365;
+
+        static readonly int PartsId = Shader.PropertyToID("_Parts");
+
+        [SerializeField] WorldClient client;
+        [SerializeField] LandscapeView landscape;
+        [SerializeField] PropView props;
+        [SerializeField] Camera view;
+        [SerializeField] GameObject human, deer, boar, wolf, rabbit;
+
+        sealed class Shown
+        {
+            public GameObject Prefab;
+            public Transform Place;
+            public Animator Animator;
+            public SkinnedMeshRenderer[] Skins;
+            public long Id;
+            /// <summary>Counts up with every frame in which it is wanted.</summary>
+            public int Seen;
+            public string Clip;
+            public float Size, Height, Yaw, Feet, Speed, Waited;
+        }
+
+        readonly Dictionary<long, Shown> _shown = new();
+        readonly Dictionary<GameObject, Stack<Shown>> _spare = new();
+        readonly List<(float Away, long Id)> _wanted = new();
+        readonly List<long> _gone = new();
+        readonly Dictionary<string, int> _states = new();
+        readonly Plane[] _sides = new Plane[6];
+        readonly Vector4[] _parts = new Vector4[FigureLook.Parts];
+        MaterialPropertyBlock _look;
+        int _frame;
+
+        /// <summary>Whether this person or animal is shown as a model now.</summary>
+        public bool Shows(long id) => _shown.ContainsKey(id);
+
+        public int Count => _shown.Count;
+
+        void Awake()
+        {
+            _look = new MaterialPropertyBlock();
+            foreach (var clip in HumanClips.All) _states[clip] = Animator.StringToHash(clip);
+            foreach (var clip in AnimalClips.All) _states[clip] = Animator.StringToHash(clip);
+        }
+
+        void Update()
+        {
+            if (!landscape.Ready || !client.Store.HasWorld) return;
+            _frame++;
+            Choose();
+            foreach (var (away, id) in _wanted)
+            {
+                var entity = client.Store.Entities[id];
+                if (!_shown.TryGetValue(id, out var figure) || figure.Prefab != ModelOf(entity.Record.Body))
+                {
+                    if (figure != null) Hide(figure);
+                    figure = Show(entity);
+                }
+                figure.Seen = _frame;
+                Move(figure, entity);
+            }
+            _gone.Clear();
+            foreach (var figure in _shown.Values)
+                if (figure.Seen != _frame) _gone.Add(figure.Id);
+            foreach (var id in _gone) Hide(_shown[id]);
+        }
+
+        /// <summary>Finds who is near enough to be made out, nearest first when there are too many.</summary>
+        void Choose()
+        {
+            _wanted.Clear();
+            var eye = view.transform.position;
+            GeometryUtility.CalculateFrustumPlanes(view, _sides);
+            foreach (var id in client.Tracks.Ids)
+            {
+                client.Tracks.TryPosition(id, out var p);
+                var height = Figure.HeightOf(client.Store.Entities[id].Record.Body);
+                // Without looking up the ground this is off by a hill's height at most, for those far off.
+                float east = TileSpace.ToMetres(p.X) - eye.x, north = TileSpace.ToMetres(p.Y) - eye.z;
+                var reach = EntityMarkers.TrueUpTo(height, view);
+                if (east * east + north * north > reach * reach) continue;
+                var feet = landscape.OnSurface(p.X, p.Y);
+                var away = Vector3.Distance(eye, feet);
+                if (away > reach || away > Beside && Outside(feet + Vector3.up * (height / 2), height + 1)) continue;
+                _wanted.Add((away, id));
+            }
+            var most = QualitySettings.GetQualityLevel() > 0 ? MostHigh : MostMedium;
+            if (_wanted.Count <= most) return;
+            _wanted.Sort((a, b) => a.Away.CompareTo(b.Away));
+            _wanted.RemoveRange(most, _wanted.Count - most);
+        }
+
+        bool Outside(Vector3 middle, float radius)
+        {
+            foreach (var side in _sides)
+                if (side.GetDistanceToPoint(middle) < -radius) return true;
+            return false;
+        }
+
+        GameObject ModelOf(Body body) => body is AnimalBody animal
+            ? animal.Species switch { Species.Boar => boar, Species.Wolf => wolf, Species.Rabbit => rabbit, _ => deer }
+            : human;
+
+        Shown Show(WorldEntity entity)
+        {
+            var body = entity.Record.Body;
+            var prefab = ModelOf(body);
+            if (!_spare.TryGetValue(prefab, out var spare)) _spare[prefab] = spare = new Stack<Shown>();
+            if (!spare.TryPop(out var figure))
+            {
+                var made = Instantiate(prefab, transform);
+                figure = new Shown { Prefab = prefab, Place = made.transform, Animator = made.GetComponentInChildren<Animator>(), Skins = made.GetComponentsInChildren<SkinnedMeshRenderer>() };
+            }
+
+            var born = body switch { HumanBody h => h.BirthTick, AnimalBody a => a.BirthTick, _ => 0 };
+            var years = (float)((client.Store.Tick - born) / (Math.Max(client.Store.Status.TicksPerDay, 1) * DaysPerYear));
+            var look = body is AnimalBody beast ? FigureLook.OfAnimal(entity.Id, beast.Species, beast.Sex, years) : FigureLook.OfHuman(entity.Id, (body as HumanBody)?.Sex ?? Sex.Unknown, years);
+            for (var i = 0; i < _parts.Length; i++) _parts[i] = new Vector4(look.Tints[i].X, look.Tints[i].Y, look.Tints[i].Z, 1);
+            _look.SetVectorArray(PartsId, _parts);
+
+            figure.Id = entity.Id;
+            figure.Size = look.Size;
+            figure.Height = Figure.HeightOf(body) * look.Size;
+            figure.Place.localScale = Vector3.one * look.Size;
+            figure.Clip = null;
+            figure.Speed = 0;
+            figure.Waited = WaitSeconds;
+            // Until it walks somewhere it looks a way of its own.
+            figure.Yaw = entity.Id * 137.5f % 360;
+            figure.Feet = float.NaN;
+            figure.Animator.enabled = true;
+            foreach (var skin in figure.Skins)
+            {
+                skin.SetPropertyBlock(_look);
+                skin.enabled = true;
+            }
+            return _shown[entity.Id] = figure;
+        }
+
+        void Hide(Shown figure)
+        {
+            _shown.Remove(figure.Id);
+            // Switched off rather than inactive: waking an animator up again is slow.
+            figure.Animator.enabled = false;
+            foreach (var skin in figure.Skins) skin.enabled = false;
+            _spare[figure.Prefab].Push(figure);
+        }
+
+        void Move(Shown figure, WorldEntity entity)
+        {
+            client.Tracks.TryPosition(entity.Id, out var p);
+            var at = landscape.OnSurface(p.X, p.Y);
+            // Wades in shallow water, swims in deep.
+            at.y = Mathf.Max(landscape.Heights.At(p.X, p.Y), at.y - figure.Height * Swims);
+            if (props.FloorAt(at) is { } floor) at.y = Mathf.Max(at.y, floor);
+            var isNew = float.IsNaN(figure.Feet);
+            // Steps up onto a floor and down from it; on open ground it keeps to the ground.
+            var climb = ClimbPerSecond * Time.deltaTime + (isNew ? float.MaxValue : new Vector2(at.x - figure.Place.position.x, at.z - figure.Place.position.z).magnitude * 1.5f);
+            figure.Feet = isNew ? at.y : Mathf.MoveTowards(figure.Feet, at.y, climb);
+            at.y = figure.Feet;
+
+            var (east, north) = client.Tracks.Velocity(entity.Id);
+            var speed = TileSpace.ToMetres(Mathf.Sqrt(east * east + north * north)) / figure.Size;
+            if (speed > HumanClips.Moving)
+            {
+                var yaw = Mathf.Atan2(east, north) * Mathf.Rad2Deg;
+                figure.Yaw = isNew ? yaw : Mathf.MoveTowardsAngle(figure.Yaw, yaw, DegreesPerSecond * Time.deltaTime);
+                figure.Speed = speed;
+                figure.Waited = 0;
+            }
+            else if ((figure.Waited += Time.deltaTime) >= WaitSeconds) figure.Speed = 0;
+            figure.Place.SetPositionAndRotation(at, Quaternion.Euler(0, figure.Yaw, 0));
+
+            var state = entity.Record.Human;
+            var choice = entity.Record.Body is AnimalBody animal
+                ? AnimalClips.Of(animal.Species).Choose(entity.Activity, figure.Speed, figure.Clip)
+                : HumanClips.Choose(entity.Activity, figure.Speed, state?.Vitals?.Health < 0.4f, state?.Needs?.Fatigue > 0.8f, entity.Id, figure.Clip);
+            figure.Animator.speed = choice.Rate;
+            if (choice.Clip == figure.Clip) return;
+            // Nobody moves in step with another.
+            if (figure.Clip == null) figure.Animator.Play(_states[choice.Clip], 0, entity.Id * 0.618f % 1);
+            else figure.Animator.CrossFadeInFixedTime(_states[choice.Clip], FadeSeconds * choice.Rate, 0);
+            figure.Clip = choice.Clip;
+        }
+    }
+}

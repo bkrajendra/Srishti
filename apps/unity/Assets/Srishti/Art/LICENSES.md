@@ -45,3 +45,9 @@ ground's cliff texture listed above.
 
 Huts, fields, fences, kilns, ruins, stumps, piles and berries are drawn by code when the program starts
 (`Core/Props/PropShapes.cs`). No outside files are used.
+
+## Our own people and animals
+
+`Models/Figures/Human.fbx` is exported from the project owner's own Blender file by
+`assets/blender/human/export_fbx.py`. The animals beside it are made from nothing by
+`assets/blender/animals/build.py`.

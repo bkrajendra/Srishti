@@ -51,6 +51,14 @@ namespace Srishti.Core.View
             return true;
         }
 
+        /// <summary>Tiles per second, east and north, that it is drawn moving at; 0 once it has come to where the host says it is.</summary>
+        public (float East, float North) Velocity(long id)
+        {
+            if (!_slides.TryGetValue(id, out var s) || _clock.Progress(_now) >= 1) return default;
+            var perSecond = (float)(1000 / _clock.Interval);
+            return ((s.ToX - s.FromX) * perSecond, (s.ToY - s.FromY) * perSecond);
+        }
+
         static Position At(in Slide s, float t) => new Position { X = s.FromX + (s.ToX - s.FromX) * t, Y = s.FromY + (s.ToY - s.FromY) * t };
 
         void Restart()

@@ -96,6 +96,10 @@ namespace Srishti.Runtime.World
         bool _busy, _bushesChanged, _hidingChanged;
         /// <summary>Resources by tile; there is at most one on each.</summary>
         readonly Dictionary<(int, int), Site> _onTile = new();
+        /// <summary>Floors of buildings that stand on a footing, by tile.</summary>
+        readonly Dictionary<(int, int), List<Place>> _floors = new();
+        /// <summary>Metres around the middle of a building that its floor surely covers.</summary>
+        const float FloorReach = 2;
         float _replantAt;
         CancellationTokenSource _laying;
         Vector3 _eye;
@@ -424,8 +428,10 @@ namespace Srishti.Runtime.World
         {
             _hidingChanged = false;
             _onTile.Clear();
+            _floors.Clear();
             foreach (var site in _sites.Values)
             {
+                AddFloors(site);
                 if (client.Store.Entities.TryGetValue(site.Id, out var entity) && entity.Record.Body is ResourceBody) _onTile[TileOf(site)] = site;
                 Array.Clear(site.Hidden, 0, site.Hidden.Length);
             }
@@ -447,6 +453,36 @@ namespace Srishti.Runtime.World
             _bushesChanged = true;
 
             static (int, int) TileOf(Site site) => ((int)TileSpace.ToTiles(site.Centre.x), (int)TileSpace.ToTiles(site.Centre.z));
+        }
+
+        void AddFloors(Site site)
+        {
+            for (var i = 0; i < site.Props.Length; i++)
+            {
+                if (Footing.Of(site.Props[i].Shape) == null) continue;
+                var at = site.Places[i];
+                var tile = ((int)TileSpace.ToTiles(at.Position.x), (int)TileSpace.ToTiles(at.Position.z));
+                if (!_floors.TryGetValue(tile, out var here)) _floors[tile] = here = new List<Place>();
+                here.Add(at);
+            }
+        }
+
+        /// <summary>Height of the floor someone at this place stands on, or null outside buildings.</summary>
+        public float? FloorAt(Vector3 place)
+        {
+            int x = (int)TileSpace.ToTiles(place.x - FloorReach), y = (int)TileSpace.ToTiles(place.z - FloorReach);
+            int toX = (int)TileSpace.ToTiles(place.x + FloorReach), toY = (int)TileSpace.ToTiles(place.z + FloorReach);
+            for (var j = y; j <= toY; j++)
+                for (var i = x; i <= toX; i++)
+                {
+                    if (!_floors.TryGetValue((i, j), out var here)) continue;
+                    foreach (var floor in here)
+                    {
+                        float east = floor.Position.x - place.x, north = floor.Position.z - place.z;
+                        if (east * east + north * north < FloorReach * FloorReach) return floor.Position.y;
+                    }
+                }
+            return null;
         }
 
         void Replant()

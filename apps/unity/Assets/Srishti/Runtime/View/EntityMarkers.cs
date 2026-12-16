@@ -7,8 +7,8 @@ using UnityEngine.Rendering;
 namespace Srishti.Runtime.View
 {
     /// <summary>
-    /// Capsules standing in for people and animals until phase 6 brings models, in the web observer's
-    /// colours and at true size. Far from the camera they are drawn larger so that they can be found.
+    /// Marks people and animals that are too far away to make out, in the web observer's colours and drawn
+    /// larger than they are so that they can be found. <see cref="FigureView"/> shows the nearer ones.
     /// </summary>
     [DefaultExecutionOrder(100)]
     public sealed class EntityMarkers : MonoBehaviour
@@ -22,6 +22,7 @@ namespace Srishti.Runtime.View
 
         [SerializeField] WorldClient client;
         [SerializeField] LandscapeView landscape;
+        [SerializeField] FigureView figures;
         [SerializeField] Camera view;
         [SerializeField] Mesh capsule;
         [SerializeField] Material material;
@@ -39,12 +40,17 @@ namespace Srishti.Runtime.View
             foreach (var batch in _movers.Values) Destroy(batch.Material);
         }
 
+        /// <summary>Metres up to which something of this height is drawn at its true size.</summary>
+        public static float TrueUpTo(float height, Camera view) => height / DrawnHeight(0, 1, view, height);
+
         /// <summary>How tall a figure is drawn at this distance.</summary>
-        public static float DrawnHeight(float height, float away, Camera view)
+        public static float DrawnHeight(float height, float away, Camera view) => DrawnHeight(height, away, view, height);
+
+        static float DrawnHeight(float least, float away, Camera view, float height)
         {
             var screen = 2 * away * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad / 2);
             // Small animals stay smaller than people.
-            return Mathf.Max(height, screen * LeastPixels / 1080 * Mathf.Sqrt(height / 1.7f));
+            return Mathf.Max(least, screen * LeastPixels / 1080 * Mathf.Sqrt(height / 1.7f));
         }
 
         void LateUpdate()
@@ -60,6 +66,7 @@ namespace Srishti.Runtime.View
             var eye = view.transform.position;
             foreach (var id in client.Tracks.Ids)
             {
+                if (figures.Shows(id)) continue;
                 client.Tracks.TryPosition(id, out var p);
                 var body = client.Store.Entities[id].Record.Body;
                 var feet = landscape.OnSurface(p.X, p.Y);

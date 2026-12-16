@@ -2,7 +2,8 @@
 
 Run inside Blender (5.3+) or with the `bpy` module:
     python build.py <out_dir>
-Writes srishti-animals.blend and one <species>.glb per animal into out_dir.
+Writes srishti-animals.blend and one <species>.glb (web client) and <Species>.fbx (Unity client) per
+animal into out_dir.
 
 Each animal: one skinned mesh (skin-modifier hull, subdivided once), one material driven by a
 vertex colour attribute, a deform-only armature with every bone's local X = world X so pitch is
@@ -530,6 +531,73 @@ def pose_fn(clip, s):
 
 
 CLIPS = ["idle", "walk", "run", "graze", "sleep"]
+LEGS = {
+    "Thigh.L": ("Thigh.L", "Shin.L", "HindFoot.L"),
+    "Thigh.R": ("Thigh.R", "Shin.R", "HindFoot.R"),
+    "UpperArm.L": ("UpperArm.L", "Forearm.L", "FrontFoot.L"),
+    "UpperArm.R": ("UpperArm.R", "Forearm.R", "FrontFoot.R"),
+}
+# Metres per second over the ground at the clip's own pace; the clients' clip choice uses the same numbers.
+PACE = {"deer": (0.98, 3.6), "boar": (0.85, 3.2), "wolf": (0.99, 3.3), "rabbit": (0.47, 1.5)}
+
+
+def steps(clip, s):
+    """When each foot lands (share of the cycle), how long it stays down, and how high it is lifted."""
+    if s.get("hopper"):
+        return {"Thigh.L": 0.0, "Thigh.R": 0.03, "UpperArm.L": 0.45, "UpperArm.R": 0.53}, *((0.24, 0.2) if clip == "run" else (0.4, 0.12))
+    if clip == "walk":
+        return {"Thigh.L": 0.0, "UpperArm.L": 0.25, "Thigh.R": 0.5, "UpperArm.R": 0.75}, 0.62, 0.1
+    return {"Thigh.L": 0.0, "Thigh.R": 0.1, "UpperArm.L": 0.42, "UpperArm.R": 0.54}, 0.28, 0.22
+
+
+def plant(rig, clip, s, t, speed, T, drop):
+    """
+    Bends the legs so that a foot on the ground goes back exactly as fast as the body goes forward (-Y).
+    The body must be posed already; it is lowered by `drop`. Returns how far the worst leg falls short.
+    """
+    lands, down, lift = steps(clip, s)
+    H = s["H"]
+    stride = speed * T * down
+    bones = rig.pose.bones
+    bones["Root"].location.y -= drop
+    bpy.context.view_layer.update()
+    short = 0.0
+    for leg, at in lands.items():
+        upper, lower, foot = (bones[b] for b in LEGS[leg])
+        u = (t - at) % 1.0
+        if u < down:
+            y, up = stride * (u / down - 0.5), 0.0
+        else:
+            # Forward through the air, leaving and meeting the ground at its speed.
+            w = (u - down) / (1 - down)
+            m = stride / down * (1 - down)
+            a, b = stride / 2, -stride / 2
+            y = (2 * w**3 - 3 * w**2 + 1) * a + (w**3 - 2 * w**2 + w) * m + (3 * w**2 - 2 * w**3) * b + (w**3 - w**2) * m
+            up = math.sin(math.pi * w) ** 2
+        tip = foot.bone.tail_local + Vector((0, y, lift * H * up))
+        tilt = math.atan2(y, upper.bone.head_local.z) + up * (0.9 if leg.startswith("Upper") else 0.6)
+        ankle = tip - Matrix.Rotation(tilt, 3, "X") @ (foot.bone.tail_local - foot.bone.head_local)
+        hip = upper.head.copy()
+        l1, l2 = upper.bone.length, lower.bone.length
+        way = ankle - hip
+        way.x = 0
+        far = way.length
+        short = max(short, far - 0.998 * (l1 + l2))
+        d = min(max(far, abs(l1 - l2) * 1.02), 0.998 * (l1 + l2))
+        # The joint bends to the side it has at rest.
+        rest = lower.bone.head_local - upper.bone.head_local
+        line = foot.bone.head_local - upper.bone.head_local
+        side = 1 if line.y * rest.z - line.z * rest.y > 0 else -1
+        bend = math.acos(max(-1, min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))))
+        one = Matrix.Rotation(side * bend, 3, "X") @ way.normalized()
+        knee = hip + one * l1
+        end = hip + way.normalized() * d
+        for bone, head, to in ((upper, hip, knee), (lower, knee, end), (foot, end, end + (tip - ankle))):
+            was = bone.bone.tail_local - bone.bone.head_local
+            turn = math.atan2(to.z - head.z, to.y - head.y) - math.atan2(was.z, was.y)
+            bone.matrix = Matrix.Translation(head) @ (Matrix.Rotation(turn, 3, "X") @ bone.bone.matrix_local.to_3x3()).to_4x4()
+            bpy.context.view_layer.update()
+    return short
 
 
 def animate(rig, obj, s):
@@ -537,23 +605,44 @@ def animate(rig, obj, s):
     ad = rig.animation_data
     info = {}
     names = [b.name for b in rig.pose.bones]
+
+    def stand(f, t):
+        pose = {}
+        f(t, pose)
+        for bn in names:
+            pb = rig.pose.bones[bn]
+            q, loc = pose.get(bn, (Quaternion(), None))
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = q
+            pb.location = loc if loc is not None else Vector((0, 0, 0))
+
     for clip in CLIPS:
         T, f = pose_fn(clip, s)
         frames = max(2, round(T * FPS))
+        speed = dict(zip(("walk", "run"), PACE[rig.name.split("_")[0].lower()])).get(clip)
+        drop = 0.0
+        if speed:
+            # As low as the longest step needs.
+            for _ in range(40):
+                worst = 0.0
+                for k in range(frames):
+                    stand(f, k / frames)
+                    worst = max(worst, plant(rig, clip, s, k / frames, speed, frames / FPS, drop))
+                if worst < 1e-4:
+                    break
+                drop += max(worst * 0.5, 0.002 * s["H"])
+                assert drop < 0.3 * s["H"], f"{rig.name}: the steps of {clip} are too long for the legs"
         act = bpy.data.actions.new(f"{rig.name.split('_')[0]}_{clip}")
         ad.action = act
         for k in range(frames + 1):  # last frame repeats the first: seamless loops
-            pose = {}
-            f((k % frames) / frames, pose)
+            stand(f, (k % frames) / frames)
+            if speed:
+                plant(rig, clip, s, (k % frames) / frames, speed, frames / FPS, drop)
             for bn in names:
                 pb = rig.pose.bones[bn]
-                q, loc = pose.get(bn, (Quaternion(), None))
-                pb.rotation_mode = "QUATERNION"
-                pb.rotation_quaternion = q
-                pb.location = loc if loc is not None else Vector((0, 0, 0))
                 pb.keyframe_insert("rotation_quaternion", frame=k + 1)
                 pb.keyframe_insert("location", frame=k + 1)
-        info[clip] = {"frames": frames + 1, "seconds": frames / FPS}
+        info[clip] = {"frames": frames + 1, "seconds": frames / FPS, "lowered": round(drop / s["H"], 3)}
         ad.action = None
         tr = ad.nla_tracks.new()
         tr.name = clip
@@ -613,8 +702,49 @@ def export(name, rig, obj, path):
         export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_texcoords=False, export_normals=True,
         export_image_format="NONE",
     )
+    export_fbx(name, rig, obj, os.path.join(os.path.dirname(path), f"{name.capitalize()}.fbx"))
     for tr in ad.nla_tracks:
         tr.mute = True
+
+
+def export_fbx(name, rig, obj, path):
+    """The same model for Unity. The alpha of its colours tells the part, in eighths: 0 coat, 1 underside, 2 the rest."""
+    cols = SPECIES[name]["colours"]
+    colour = obj.data.color_attributes["Col"]
+    before = [tuple(d.color) for d in colour.data]
+    parts = {"coat": 0, "legs": 0, "ears": 0, "belly": 1, "tail": 1}
+
+    def part_of(c):
+        near = min(cols, key=lambda k: sum((a - b) ** 2 for a, b in zip(c, cols[k])))
+        return parts.get(near, 2) if sum((a - b) ** 2 for a, b in zip(c, cols[near])) < 1e-3 else 2
+
+    for d, c in zip(colour.data, before):
+        d.color = (*c[:3], part_of(c) / 8)
+    # A thinned version for animals farther away.
+    far = obj.copy()
+    far.data = obj.data.copy()
+    bpy.context.scene.collection.objects.link(far)
+    thin = far.modifiers.new("thin", "DECIMATE")
+    thin.ratio = 0.3
+    bpy.context.view_layer.objects.active = far
+    bpy.ops.object.modifier_move_to_index(modifier="thin", index=0)
+    bpy.ops.object.modifier_apply(modifier="thin")
+    own = obj.name
+    obj.name, far.name = f"{own}_LOD0", f"{own}_LOD1"
+    far.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.export_scene.fbx(
+        filepath=path, use_selection=True, object_types={"ARMATURE", "MESH"},
+        apply_scale_options="FBX_SCALE_ALL", axis_forward="-Z", axis_up="Y", colors_type="LINEAR",
+        use_armature_deform_only=True, add_leaf_bones=False, mesh_smooth_type="FACE", path_mode="STRIP",
+        bake_anim=True, bake_anim_use_nla_strips=True, bake_anim_use_all_actions=False, bake_anim_simplify_factor=0.1,
+    )
+    mesh = far.data
+    bpy.data.objects.remove(far)
+    bpy.data.meshes.remove(mesh)
+    obj.name = own
+    for d, c in zip(colour.data, before):
+        d.color = c
 
 
 def main():
