@@ -1,0 +1,42 @@
+[
+ {
+  "name": "Broadleaf_A",
+  "middle": 7.3498,
+  "size": 16.3871
+ },
+ {
+  "name": "Broadleaf_B",
+  "middle": 5.8857,
+  "size": 12.8092
+ },
+ {
+  "name": "Conifer_A",
+  "middle": 8.0843,
+  "size": 17.8726
+ },
+ {
+  "name": "Conifer_B",
+  "middle": 6.3337,
+  "size": 13.5294
+ },
+ {
+  "name": "Riverside_A",
+  "middle": 4.4378,
+  "size": 12.8607
+ },
+ {
+  "name": "Riverside_B",
+  "middle": 3.4921,
+  "size": 11.0171
+ },
+ {
+  "name": "Bush_A",
+  "middle": 0.7522,
+  "size": 3.8023
+ },
+ {
+  "name": "Bush_B",
+  "middle": 0.535,
+  "size": 2.3884
+ }
+]

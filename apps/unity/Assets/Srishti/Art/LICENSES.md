@@ -30,3 +30,8 @@ not in the repository. To fetch them again, take the 2K JPG of these maps of eac
 ## Our own textures
 
 `Water/Waves.png` is made by `assets/water/waves.py`.
+
+## Our own plants
+
+Everything in `Vegetation/` and `Models/Vegetation/` (trees, bushes, ferns, their leaves, bark and far
+pictures) is made from nothing by `assets/blender/vegetation/build.py`. No outside files are used.
