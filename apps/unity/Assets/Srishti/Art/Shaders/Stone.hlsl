@@ -149,7 +149,7 @@ half4 StoneColour(StoneOut o) : SV_Target
     input.shadowMask = 1;
     input.preExposureMultiplier = GetPreExposureMultiplier();
     half4 lit = UniversalFragmentPBR(input, albedo, 0, half3(0, 0, 0), gloss, lerp(0.45, 1, o.look.x), half3(0, 0, 0), 1);
-    return half4(ClampExposed(BlendDistanceFog(lit.rgb * input.preExposureMultiplier, o.clip)), 1);
+    return half4(ClampExposed(Hazed(lit.rgb * input.preExposureMultiplier, p, input.preExposureMultiplier)), 1);
 }
 #endif
 

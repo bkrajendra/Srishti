@@ -155,7 +155,7 @@ half4 PlantColour(PlantOut o) : SV_Target
     albedo *= 0.8 + 0.4 * tint;
     half through = 0, gloss = 0.01;
 #endif
-    return half4(LitPlant(albedo, normal, o.look.x, through, gloss, o.world, GetNormalizedScreenSpaceUV(o.clip), o.clip), 1);
+    return half4(LitPlant(albedo, normal, o.look.x, through, gloss, o.world, GetNormalizedScreenSpaceUV(o.clip)), 1);
 }
 #endif
 

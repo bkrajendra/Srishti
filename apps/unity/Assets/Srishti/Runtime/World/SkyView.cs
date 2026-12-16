@@ -2,24 +2,49 @@ using Srishti.Core.Landscape;
 using Srishti.Core.Protocol;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Srishti.Runtime.World
 {
-    /// <summary>Sun, moon and sky from the host's clock, never from this computer's.</summary>
+    /// <summary>
+    /// Sun, moon, sky, haze and how far the eye opens, from the host's clock, never from this computer's.
+    /// The colours come from <see cref="SkyLook"/>; the shaders in Haze.hlsl and Sky.shader draw them.
+    /// </summary>
     public sealed class SkyView : MonoBehaviour
     {
+        /// <summary>Heights over which the haze and the morning mist thin out, in metres.</summary>
+        const float HazeHeight = 900, MistHeight = 28;
+        /// <summary>How far eyes open in a deep wood, in stops, and how long they take.</summary>
+        const float ShadeStops = 1.7f, AdaptSeconds = 0.8f;
+        /// <summary>The reflected sky is drawn again when the sun has moved this far, or after this many seconds.</summary>
+        const float ReflectDegrees = 0.4f, ReflectSeconds = 15;
+
+        static readonly int Zenith = Shader.PropertyToID("_SkyZenith");
+        static readonly int Horizon = Shader.PropertyToID("_SkyHorizon");
+        static readonly int Glow = Shader.PropertyToID("_SkyGlow");
+        static readonly int ToSun = Shader.PropertyToID("_SkySun");
+        static readonly int ToMoon = Shader.PropertyToID("_SkyMoon");
+        static readonly int SunLight = Shader.PropertyToID("_SkySunLight");
+        static readonly int MoonLight = Shader.PropertyToID("_SkyMoonLight");
+        static readonly int Stars = Shader.PropertyToID("_SkyStars");
+        static readonly int Air = Shader.PropertyToID("_Air");
+        static readonly int AirFloor = Shader.PropertyToID("_AirFloor");
+
         [SerializeField] WorldClient client;
+        [SerializeField] LandscapeView landscape;
+        [SerializeField] Camera view;
         [SerializeField] Light sun;
         [SerializeField] Light moon;
         [SerializeField] Material skybox;
 
-        [SerializeField] float sunIntensity = 1.6f;
-        [SerializeField] float moonIntensity = 0.3f;
-
-        static readonly int Exposure = Shader.PropertyToID("_Exposure");
-
         readonly SkyClock _clock = new();
-        Material _sky;
+        VolumeProfile _eyeSettings;
+        ColorAdjustments _eye;
+        ReflectionProbe _probe;
+        Vector3 _reflected;
+        float _reflectAt;
+        int _rendering = -1;
+        float _shade;
 
         /// <summary>Minute of the world's day that is drawn now.</summary>
         public double MinuteOfDay => _clock.MinuteOfDay;
@@ -28,9 +53,31 @@ namespace Srishti.Runtime.World
 
         void Awake()
         {
-            _sky = new Material(skybox);
-            RenderSettings.skybox = _sky;
+            RenderSettings.skybox = skybox;
             RenderSettings.ambientMode = AmbientMode.Trilight;
+            // Over the project's own settings, which stay as they are.
+            _eyeSettings = ScriptableObject.CreateInstance<VolumeProfile>();
+            _eye = _eyeSettings.Add<ColorAdjustments>();
+            _eye.postExposure.overrideState = _eye.saturation.overrideState = _eye.colorFilter.overrideState = true;
+            var volume = gameObject.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 1;
+            volume.sharedProfile = _eyeSettings;
+
+            // Sees only the sky. Its picture is the reflection for the whole scene, not for a place in it.
+            _probe = new GameObject("Reflected Sky").AddComponent<ReflectionProbe>();
+            _probe.transform.SetParent(transform, false);
+            _probe.mode = ReflectionProbeMode.Realtime;
+            _probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            _probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
+            _probe.clearFlags = ReflectionProbeClearFlags.Skybox;
+            _probe.cullingMask = 0;
+            _probe.resolution = 128;
+            _probe.hdr = true;
+            _probe.size = Vector3.one * 0.01f;
+            _probe.transform.position = new Vector3(0, -5000, 0);
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.reflectionIntensity = 1;
         }
 
         void OnEnable()
@@ -45,13 +92,18 @@ namespace Srishti.Runtime.World
             client.Store.FrameApplied -= OnFrame;
         }
 
-        void OnDestroy() => Destroy(_sky);
+        void OnDestroy()
+        {
+            Destroy(_eye);
+            Destroy(_eyeSettings);
+        }
 
         void OnFrame(FrameMessage frame, bool ticked) => Follow();
 
         void Follow() => _clock.Follow(client.Store.Tick, client.Store.Status.TicksPerDay);
 
-        void Update()
+        // After the camera has moved.
+        void LateUpdate()
         {
             // Morning light until a world arrives.
             if (!client.Store.HasWorld) Draw(540, 0);
@@ -66,26 +118,71 @@ namespace Srishti.Runtime.World
         {
             var toSun = SunPath.SunDirection(minute, day);
             var toMoon = SunPath.MoonDirection(minute, day);
-            var daylight = SunPath.Daylight(toSun);
+            var look = new SkyLook(toSun, toMoon, minute);
 
             // Only the one that is up shines, so the pipeline's main light and its shadows follow it.
-            Shine(sun, toSun, sunIntensity);
-            Shine(moon, toMoon, moonIntensity);
-            sun.color = Color.Lerp(new Color(1, 0.55f, 0.3f), new Color(1, 0.96f, 0.9f), Mathf.Clamp01(toSun.Y / 0.4f));
+            Shine(sun, toSun, look.Sun);
+            Shine(moon, toMoon, look.Moon);
             RenderSettings.sun = sun.enabled ? sun : moon;
 
-            _sky.SetFloat(Exposure, Mathf.Lerp(0.04f, 1.2f, daylight));
-            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.16f, 0.2f, 0.3f), new Color(0.46f, 0.55f, 0.66f), daylight);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.12f, 0.14f, 0.2f), new Color(0.38f, 0.41f, 0.42f), daylight);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.05f, 0.055f, 0.07f), new Color(0.2f, 0.19f, 0.15f), daylight);
-            RenderSettings.reflectionIntensity = Mathf.Lerp(0.09f, 1, daylight);
+            RenderSettings.ambientSkyColor = Shown(look.FromSky);
+            RenderSettings.ambientEquatorColor = Shown(look.FromSide);
+            RenderSettings.ambientGroundColor = Shown(look.FromGround);
+            // For what uses the pipeline's own shaders.
+            RenderSettings.fogColor = Shown(look.Horizon);
+            RenderSettings.fogDensity = look.Haze * 0.8f;
+
+            Shader.SetGlobalVector(Zenith, Linear(look.Zenith));
+            Shader.SetGlobalVector(Horizon, Linear(look.Horizon));
+            Shader.SetGlobalVector(Glow, Linear(look.Glow));
+            Shader.SetGlobalVector(ToSun, Linear(toSun));
+            Shader.SetGlobalVector(ToMoon, Linear(toMoon));
+            Shader.SetGlobalVector(SunLight, Linear(look.Sun));
+            Shader.SetGlobalVector(MoonLight, Linear(look.Moon));
+            var turned = (float)(minute / 1440 * 2 * Mathf.PI);
+            Shader.SetGlobalVector(Stars, new Vector4(Mathf.Cos(turned), Mathf.Sin(turned), look.Stars, 0));
+            Shader.SetGlobalVector(Air, new Vector4(look.Haze, 1 / HazeHeight, look.Mist, 1 / MistHeight));
+            var heights = landscape.Heights;
+            Shader.SetGlobalFloat(AirFloor, heights?.Lowest ?? 0);
+
+            var shade = 0f;
+            if (heights != null)
+            {
+                var at = view.transform.position;
+                shade = Canopy.ShadeAt(landscape.Grid, TileSpace.ToTiles(at.x), TileSpace.ToTiles(at.z), at.y - landscape.SurfaceAt(at.x, at.z));
+            }
+            _shade += (shade - _shade) * (1 - Mathf.Exp(-Time.unscaledDeltaTime / AdaptSeconds));
+            _eye.postExposure.value = look.Exposure + ShadeStops * _shade;
+
+            _eye.saturation.value = Mathf.Lerp(0, -45, look.Dimness);
+            _eye.colorFilter.value = Color.Lerp(Color.white, new Color(0.86f, 0.94f, 1.1f), look.Dimness);
+
+            Reflect(Linear(toSun));
         }
 
-        static void Shine(Light light, System.Numerics.Vector3 towards, float intensity)
+        void Reflect(Vector3 toSun)
         {
-            light.enabled = towards.Y > 0;
-            light.intensity = intensity * Mathf.Clamp01(towards.Y / 0.15f);
+            // One picture takes several frames.
+            if (_rendering >= 0 && !_probe.IsFinishedRendering(_rendering)) return;
+            if (_rendering >= 0) RenderSettings.customReflectionTexture = _probe.texture;
+            if (_rendering >= 0 && Time.unscaledTime < _reflectAt && Vector3.Angle(toSun, _reflected) < ReflectDegrees) return;
+            _reflected = toSun;
+            _reflectAt = Time.unscaledTime + ReflectSeconds;
+            _rendering = _probe.RenderProbe();
+        }
+
+        static void Shine(Light light, System.Numerics.Vector3 towards, System.Numerics.Vector3 colour)
+        {
+            var strength = Mathf.Max(colour.X, colour.Y, colour.Z);
+            light.enabled = towards.Y > 0 && strength > 0;
+            if (!light.enabled) return;
+            light.intensity = strength;
+            light.color = Shown(colour / strength);
             light.transform.rotation = Quaternion.LookRotation(new Vector3(-towards.X, -towards.Y, -towards.Z));
         }
+
+        static Vector4 Linear(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z, 0);
+        /// <summary>Unity's own colour settings expect the values of a screen, not of light.</summary>
+        static Color Shown(System.Numerics.Vector3 v) => new Color(v.X, v.Y, v.Z).gamma;
     }
 }

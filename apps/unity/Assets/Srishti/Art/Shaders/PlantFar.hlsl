@@ -91,7 +91,7 @@ half4 FarColour(FarOut o) : SV_Target
     half4 surface;
     half3 albedo = FarPicture(o, surface).rgb;
     albedo = LeafColour(albedo, surface.a, o.plant.z, o.autumn.rgb);
-    return half4(LitPlant(albedo, surface.xyz, 0.85, 0.6 * surface.a, 0.02, o.world, GetNormalizedScreenSpaceUV(o.clip), o.clip), 1);
+    return half4(LitPlant(albedo, surface.xyz, 0.85, 0.6 * surface.a, 0.02, o.world, GetNormalizedScreenSpaceUV(o.clip)), 1);
 }
 
 #endif

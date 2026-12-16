@@ -150,7 +150,7 @@ half4 WaterFragment(WaterVaryings IN) : SV_Target
 
     // Light is lost on the way down and again on the way up.
     half3 clear = exp(-_Absorb.rgb * (through + below * 0.5));
-    half3 murk = _Murk.rgb * (sun * saturate(light.direction.y) + ambient) * 2;
+    half3 murk = _Murk.rgb * (sun * saturate(light.direction.y) + ambient * 2) * 2.6;
     half3 colour = lerp(murk, SampleSceneColor(screen), clear);
 
     half facing = saturate(dot(normal, view));
@@ -181,7 +181,7 @@ half4 WaterFragment(WaterVaryings IN) : SV_Target
 
     // No hard line where the water ends.
     colour = lerp(SampleSceneColor(GetNormalizedScreenSpaceUV(IN.positionCS)), colour, saturate(depth * 14));
-    colour = BlendDistanceFog(colour, IN.positionCS);
+    colour = Hazed(colour, p, exposure);
     return half4(ClampExposed(colour), 1);
 }
 
