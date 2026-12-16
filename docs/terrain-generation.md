@@ -31,6 +31,8 @@ Smooth interpolation between tile centres, plus seeded detail: up to 1.5 m on wa
 | River laid down before the land and not downhill | Valleys don't drain; ponds sit on slopes |
 | Unity ridge detail (`1 - 2|n|` creases) on already steep tiles | Sharpens crests further |
 
+Measured baseline (seeds 42, 7, 11, 3, 99 at 96 and 304 tiles, 2026-12-16): Mountain tiles median slope 62° to 71° (steepest 10 % above 74° to 79°, maximum 78° to 83°); Hill and Rock tiles median 47° to 56°; 15 % to 31 % of all land steeper than 45°; largest step between neighbouring tiles 51 to 82 m; 70 to 138 separate peaks above 190 m on a 304 world, with only 29 to 38 tiles near each top within 50 m of its height.
+
 Real mountains: average flank slopes of 25° to 40°, cliffs only in short bands, summits rounded or connected by ridges with saddles and spurs, dendritic valleys, scree slopes at about 35°, and a few high summits among many lower ones.
 
 ## 3. Rules for realistic generation
