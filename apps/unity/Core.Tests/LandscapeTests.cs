@@ -188,36 +188,89 @@ namespace Srishti.Core.Tests
             Assert.That(WaterSurface.Build(new HeightField(Grid(2, "....", 10), Seed), -1, -1, 2, 2).Triangles, Is.Empty);
         }
 
+        float[] Cover(TerrainGrid grid, float x, float y, float height, float slope)
+        {
+            var weights = new float[GroundCover.LayerCount];
+            new GroundCover(grid, new HeightField(grid, Seed), Seed).WeightsAt(x, y, height, slope, weights);
+            return weights;
+        }
+
         [Test]
-        public void Each_tiles_own_ground_leads_at_its_centre()
+        public void Each_tiles_own_ground_leads_at_its_centre_where_it_is_level()
         {
             var cover = new GroundCover(_grid, _field, Seed);
             var weights = new float[GroundCover.LayerCount];
             for (var y = 0; y < _grid.Height; y++)
                 for (var x = 0; x < _grid.Width; x++)
                 {
-                    cover.WeightsAt(x + 0.5f, y + 0.5f, weights);
-                    Assert.That(weights.Sum(), Is.EqualTo(1).Within(1e-4));
+                    cover.WeightsAt(x + 0.5f, y + 0.5f, 0, 0, weights);
                     var kind = _grid.TileAt(x, y);
                     var own = weights[(int)GroundCover.LayerOf(kind)];
-                    if (kind == TerrainKind.Mountain) own += weights[(int)GroundLayer.Snow];
+                    if (kind == TerrainKind.Hill) own += weights[(int)GroundLayer.Scree];
                     Assert.That(own, Is.GreaterThan(0.5f), $"{kind} {x},{y}");
                 }
         }
 
         [Test]
-        public void Only_high_mountains_have_snow()
+        public void Ground_shares_always_add_up_to_one()
         {
+            var cover = new GroundCover(_grid, _field, Seed);
             var weights = new float[GroundCover.LayerCount];
-            float Snow(string tiles, float elevation)
+            for (var i = 0; i < 20000; i++)
             {
-                var grid = Grid(3, tiles, elevation);
-                new GroundCover(grid, new HeightField(grid, Seed), Seed).WeightsAt(1.5f, 1.5f, weights);
-                return weights[(int)GroundLayer.Snow];
+                float x = i * 0.737f % _grid.Width, y = i * 0.391f % _grid.Height;
+                cover.WeightsAt(x, y, _field.At(x, y), i % 60 / 10f, weights);
+                Assert.That(weights.Sum(), Is.EqualTo(1).Within(1e-4));
+                Assert.That(weights.Min(), Is.GreaterThanOrEqualTo(0));
             }
-            Assert.That(Snow("^^^^^^^^^", 300), Is.EqualTo(1).Within(1e-4));
-            Assert.That(Snow("^^^^^^^^^", 200), Is.Zero);
-            Assert.That(Snow(".........", 300), Is.Zero);
+        }
+
+        [Test]
+        public void Steep_ground_is_bare_rock_and_level_ground_is_not()
+        {
+            var meadow = Grid(3, ".........", 50);
+            Assert.That(Cover(meadow, 1.5f, 1.5f, 50, 3)[(int)GroundLayer.Cliff], Is.GreaterThan(0.95f));
+            Assert.That(Cover(meadow, 1.5f, 1.5f, 50, 0.4f)[(int)GroundLayer.Cliff], Is.Zero);
+        }
+
+        [Test]
+        public void Only_high_mountains_have_snow_and_it_slides_off_cliffs()
+        {
+            float Snow(string tiles, float height, float slope) =>
+                Cover(Grid(3, tiles, height), 1.5f, 1.5f, height, slope)[(int)GroundLayer.Snow];
+            Assert.That(Snow("^^^^^^^^^", 300, 0), Is.EqualTo(1).Within(1e-4));
+            Assert.That(Snow("^^^^^^^^^", 200, 0), Is.Zero);
+            Assert.That(Snow(".........", 300, 0), Is.Zero);
+            Assert.That(Snow("^^^^^^^^^", 300, 6), Is.Zero);
+        }
+
+        [Test]
+        public void Loose_stones_gather_at_the_foot_of_mountains()
+        {
+            float MostScree(string tiles)
+            {
+                var grid = Grid(5, tiles, 50);
+                return Enumerable.Range(0, 50).Max(i => Cover(grid, i / 10f, 3.5f, 50, 0)[(int)GroundLayer.Scree]);
+            }
+            Assert.That(MostScree("..........^^^^^.........."), Is.GreaterThan(0.2f));
+            Assert.That(MostScree("........................."), Is.Zero);
+        }
+
+        [Test]
+        public void Wet_sand_lines_the_water()
+        {
+            var pond = Grid(5, "............~............", 10);
+            var field = new HeightField(pond, Seed);
+            var most = 0f;
+            for (var x = 2.5f; x < 4.5f; x += 0.02f)
+            {
+                var weights = Cover(pond, x, 2.5f, 10, 0);
+                var shore = field.ShoreAt(x, 2.5f);
+                if (shore > 0.05f) Assert.That(weights[(int)GroundLayer.WaterBed], Is.EqualTo(1).Within(1e-3), $"{x}");
+                if (shore <= -0.5f) Assert.That(weights[(int)GroundLayer.WetSand], Is.Zero, $"{x}");
+                most = Math.Max(most, weights[(int)GroundLayer.WetSand]);
+            }
+            Assert.That(most, Is.GreaterThan(0.8f));
         }
 
         [TestCase(0)]

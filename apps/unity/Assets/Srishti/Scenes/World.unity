@@ -802,7 +802,7 @@ MonoBehaviour:
   sun: {fileID: 1934241839}
   moon: {fileID: 939842019}
   skybox: {fileID: 2100000, guid: dd4a8bdb45500f14d93635e3d79de6a0, type: 2}
-  sunIntensity: 1.6
+  sunIntensity: 1.9
   moonIntensity: 0.3
 --- !u!114 &2010577817
 MonoBehaviour:

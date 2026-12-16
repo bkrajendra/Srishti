@@ -21,12 +21,14 @@ namespace Srishti.Runtime.World
         const int HeightSamples = 257;
         const int CoverSamples = 256;
 
+        static readonly int CoverA = Shader.PropertyToID("_CoverA");
+        static readonly int CoverB = Shader.PropertyToID("_CoverB");
+
         [SerializeField] WorldClient client;
         [SerializeField] Material terrainMaterial;
         [SerializeField] Material waterMaterial;
 
         readonly List<UnityEngine.Object> _owned = new();
-        TerrainLayer[] _layers;
         GameObject _root;
         TerrainGrid _grid;
         ulong _seed;
@@ -42,7 +44,8 @@ namespace Srishti.Runtime.World
         {
             public int X, Y;
             public float[,] Heights;
-            public float[,,] Cover;
+            /// <summary>Shares of ground layers 0 to 3, and 4 to 7.</summary>
+            public Color32[] CoverA, CoverB;
             public WaterSurface Water;
         }
 
@@ -64,11 +67,7 @@ namespace Srishti.Runtime.World
             _building?.Cancel();
         }
 
-        void OnDestroy()
-        {
-            Clear();
-            if (_layers != null) GroundTextures.Destroy(_layers);
-        }
+        void OnDestroy() => Clear();
 
         async void OnSnapshot()
         {
@@ -108,7 +107,6 @@ namespace Srishti.Runtime.World
             Clear();
             Ready = false;
             Heights = heights;
-            _layers ??= GroundTextures.CreateLayers();
             _root = new GameObject("Landscape");
             _root.transform.SetParent(transform, false);
             var size = new Vector3(
@@ -147,19 +145,31 @@ namespace Srishti.Runtime.World
             {
                 var block = blocks[i] = new Block { X = i % columns, Y = i / columns };
                 const int steps = HeightSamples - 1;
+                float stepX = tilesX / steps, stepY = tilesY / steps;
+                // One sample more on every side, so neighbours find the same slope on their shared edge.
+                var around = new float[HeightSamples + 2, HeightSamples + 2];
+                heights.Fill(around, block.X * steps - 1, block.Y * steps - 1, stepX, stepY, heights.Lowest, range);
                 block.Heights = new float[HeightSamples, HeightSamples];
-                heights.Fill(block.Heights, block.X * steps, block.Y * steps, tilesX / steps, tilesY / steps, heights.Lowest, range);
+                for (var y = 0; y < HeightSamples; y++)
+                    for (var x = 0; x < HeightSamples; x++)
+                        block.Heights[y, x] = around[y + 1, x + 1];
 
-                block.Cover = new float[CoverSamples, CoverSamples, GroundCover.LayerCount];
+                block.CoverA = new Color32[CoverSamples * CoverSamples];
+                block.CoverB = new Color32[CoverSamples * CoverSamples];
                 var weights = new float[GroundCover.LayerCount];
                 for (var y = 0; y < CoverSamples; y++)
                     for (var x = 0; x < CoverSamples; x++)
                     {
                         // The outer samples lie on the block's edges, so neighbours agree there.
-                        cover.WeightsAt(
-                            (block.X + x / (CoverSamples - 1f)) * tilesX,
-                            (block.Y + y / (CoverSamples - 1f)) * tilesY, weights);
-                        for (var l = 0; l < weights.Length; l++) block.Cover[y, x, l] = weights[l];
+                        float u = x / (CoverSamples - 1f), v = y / (CoverSamples - 1f);
+                        int hx = 1 + Mathf.RoundToInt(u * steps), hy = 1 + Mathf.RoundToInt(v * steps);
+                        var east = (around[hy, hx + 1] - around[hy, hx - 1]) * range / TileSpace.ToMetres(2 * stepX);
+                        var north = (around[hy + 1, hx] - around[hy - 1, hx]) * range / TileSpace.ToMetres(2 * stepY);
+                        cover.WeightsAt((block.X + u) * tilesX, (block.Y + v) * tilesY,
+                            heights.Lowest + around[hy, hx] * range, Mathf.Sqrt(east * east + north * north), weights);
+                        var i0 = y * CoverSamples + x;
+                        block.CoverA[i0] = new Color(weights[0], weights[1], weights[2], weights[3]);
+                        block.CoverB[i0] = new Color(weights[4], weights[5], weights[6], weights[7]);
                     }
 
                 // Cells run from -1, half a tile before the first centre.
@@ -177,14 +187,13 @@ namespace Srishti.Runtime.World
             {
                 name = $"Land {block.X},{block.Y}",
                 heightmapResolution = HeightSamples,
-                alphamapResolution = CoverSamples,
-                baseMapResolution = 512,
+                // The ground shader has its own cover maps.
+                alphamapResolution = 16,
+                baseMapResolution = 16,
             });
             // Setting the resolution resets the size.
             data.size = size;
-            data.terrainLayers = _layers;
             data.SetHeights(0, 0, block.Heights);
-            data.SetAlphamaps(0, 0, block.Cover);
 
             var go = Terrain.CreateTerrainGameObject(data);
             go.name = data.name;
@@ -197,10 +206,23 @@ namespace Srishti.Runtime.World
             terrain.drawInstanced = false;
             terrain.allowAutoConnect = false;
             terrain.heightmapPixelError = 2;
-            terrain.basemapDistance = 1200;
+            // Always the full material; there is no baked far version.
+            terrain.basemapDistance = 20000;
             terrain.shadowCastingMode = ShadowCastingMode.On;
             terrain.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            var look = new MaterialPropertyBlock();
+            look.SetTexture(CoverA, CoverMap(block.CoverA));
+            look.SetTexture(CoverB, CoverMap(block.CoverB));
+            terrain.SetSplatMaterialPropertyBlock(look);
             return terrain;
+        }
+
+        Texture2D CoverMap(Color32[] shares)
+        {
+            var map = Own(new Texture2D(CoverSamples, CoverSamples, TextureFormat.RGBA32, true, true) { name = "Cover", wrapMode = TextureWrapMode.Clamp });
+            map.SetPixels32(shares);
+            map.Apply(true, true);
+            return map;
         }
 
         void AddWater(Block block)

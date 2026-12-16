@@ -4,3 +4,25 @@ Own work or CC0 only; anything else needs owner approval per asset.
 
 | Asset | Source URL | Licence | Fetched | Files |
 |---|---|---|---|---|
+| Leafy Grass, by Charlotte Baglioni | https://polyhaven.com/a/leafy_grass | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
+| Forest Leaves 02, by Rob Tuytel | https://polyhaven.com/a/forest_leaves_02 | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
+| Rock Face 03, by Dario Barresi, Rico Cilliers | https://polyhaven.com/a/rock_face_03 | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
+| Rock Ground 02, by Rob Tuytel | https://polyhaven.com/a/rock_ground_02 | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
+| Red Laterite Soil Stones, by Amal Kumar | https://polyhaven.com/a/red_laterite_soil_stones | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
+| Coast Sand 01, by Rob Tuytel | https://polyhaven.com/a/coast_sand_01 | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
+| Ganges River Pebbles, by Amal Kumar | https://polyhaven.com/a/ganges_river_pebbles | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
+| Snow 02, by Rob Tuytel | https://polyhaven.com/a/snow_02 | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
+
+## Ground textures
+
+The eight scans above are packed into two images by `assets/ground/pack.py`. The downloads themselves are
+not in the repository. To fetch them again, take the 2K JPG of these maps of each scan:
+
+- `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/`: `leafy_grass_diff_2k.jpg`, `leafy_grass_nor_gl_2k.jpg`, `leafy_grass_arm_2k.jpg`, `leafy_grass_disp_2k.jpg`
+- `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_leaves_02/`: `forest_leaves_02_diffuse_2k.jpg`, `forest_leaves_02_nor_gl_2k.jpg`, `forest_leaves_02_arm_2k.jpg`, `forest_leaves_02_disp_2k.jpg`
+- `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/`: `rock_face_03_diff_2k.jpg`, `rock_face_03_nor_gl_2k.jpg`, `rock_face_03_arm_2k.jpg`, `rock_face_03_disp_2k.jpg`
+- `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_ground_02/`: `rock_ground_02_diff_2k.jpg`, `rock_ground_02_nor_gl_2k.jpg`, `rock_ground_02_arm_2k.jpg`, `rock_ground_02_disp_2k.jpg`
+- `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/red_laterite_soil_stones/`: `red_laterite_soil_stones_diff_2k.jpg`, `red_laterite_soil_stones_nor_gl_2k.jpg`, `red_laterite_soil_stones_arm_2k.jpg`, `red_laterite_soil_stones_disp_2k.jpg`
+- `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/coast_sand_01/`: `coast_sand_01_diff_2k.jpg`, `coast_sand_01_nor_gl_2k.jpg`, `coast_sand_01_arm_2k.jpg`, `coast_sand_01_disp_2k.jpg`
+- `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/ganges_river_pebbles/`: `ganges_river_pebbles_diff_2k.jpg`, `ganges_river_pebbles_nor_gl_2k.jpg`, `ganges_river_pebbles_arm_2k.jpg`, `ganges_river_pebbles_disp_2k.jpg`
+- `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/snow_02/`: `snow_02_diff_2k.jpg`, `snow_02_nor_gl_2k.jpg`, `snow_02_arm_2k.jpg`, `snow_02_disp_2k.jpg`
