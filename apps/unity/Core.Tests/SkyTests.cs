@@ -104,6 +104,28 @@ namespace Srishti.Core.Tests
         }
 
         [Test]
+        public void RockyEdgesStayRockyBeyondTheMap()
+        {
+            // Rock along the west half of the map, grass to the east.
+            var map = Map(40, 30, (x, _) => x < 20 ? TerrainKind.Mountain : TerrainKind.Grass, (x, _) => 200 - 4 * x);
+            var around = new Surroundings(new HeightField(map, 5), 5);
+            var p = around.Positions;
+            float westNear = 0, eastNear = 0, westFar = 0;
+            for (var i = 0; i < around.Rock.Length; i++)
+            {
+                float x = p[i * 3], z = p[i * 3 + 2];
+                var outside = Math.Max(Math.Max(-x, x - 400), Math.Max(-z, z - 300));
+                Assert.That(around.Rock[i], Is.InRange(0f, 1f));
+                if (x < -1 && outside is > 0 and < 30 && z is > 100 and < 200) westNear = Math.Max(westNear, around.Rock[i]);
+                if (x > 401 && outside is > 0 and < 30 && z is > 100 and < 200) eastNear = Math.Max(eastNear, around.Rock[i]);
+                if (outside > 3000) westFar = Math.Max(westFar, around.Rock[i]);
+            }
+            Assert.That(westNear, Is.GreaterThan(0.6f));
+            Assert.That(eastNear, Is.LessThan(0.05f));
+            Assert.That(westFar, Is.LessThan(0.05f));
+        }
+
+        [Test]
         public void TheLandAroundFacesUp()
         {
             var map = Map(24, 18, (_, _) => TerrainKind.Grass, (_, _) => 20);

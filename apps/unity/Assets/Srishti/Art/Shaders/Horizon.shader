@@ -1,4 +1,5 @@
-// The land around the map: the ground's own grass and rock, and darker patches for woods.
+// The land around the map: the ground's own grass and rock, and darker patches for woods. UV x is the
+// share of rock carried on from the map's rocky edge tiles, so edge mountains don't turn green at the edge.
 Shader "Srishti/Horizon"
 {
     Properties
@@ -25,11 +26,13 @@ Shader "Srishti/Horizon"
             float4 clip : SV_POSITION;
             float3 world : TEXCOORD0;
             half3 normal : TEXCOORD1;
+            half rock : TEXCOORD2;
         };
 
-        HorizonOut HorizonVertex(float3 position : POSITION, float3 normal : NORMAL)
+        HorizonOut HorizonVertex(float3 position : POSITION, float3 normal : NORMAL, float2 uv : TEXCOORD0)
         {
             HorizonOut o;
+            o.rock = uv.x;
             o.world = TransformObjectToWorld(position);
             o.clip = TransformWorldToHClip(o.world);
             o.normal = normal;
@@ -50,12 +53,16 @@ Shader "Srishti/Horizon"
             half3 albedo = SampleScaled(uv, ddx(uv), ddy(uv), 0, farShare).colour * Tint[0] * GroundTone(p.xz, 1, _Macro);
             float patch = ValueNoise(p.xz / 260 + 3) * 0.6 + ValueNoise(p.xz / 90) * 0.28 + ValueNoise(p.xz / 24) * 0.12;
             half woods = smoothstep(0.54, 0.6, patch) * smoothstep(0.62, 0.8, normal.y);
+            woods *= 1 - saturate(o.rock * 1.5);
             half crowns = ValueNoise(p.xz / 7) * 0.6 + ValueNoise(p.xz / 3) * 0.4;
             albedo = lerp(albedo, half3(0.028, 0.05, 0.014) * (0.5 + crowns), woods);
-            half bare = smoothstep(0.82, 0.68, normal.y + (patch - 0.5) * 0.3);
+            half bare = max(smoothstep(0.82, 0.68, normal.y + (patch - 0.5) * 0.3), saturate(o.rock * 1.2 - (patch - 0.5) * 0.4));
             uv = p.xz / TileMetres[CLIFF];
             albedo = lerp(albedo, SampleScaled(uv, ddx(uv), ddy(uv), CLIFF, farShare).colour * Tint[CLIFF] * StoneTone(p), bare);
-            albedo = lerp(albedo, half3(0.62, 0.66, 0.72), smoothstep(250, 420, p.y + (patch - 0.5) * 190) * smoothstep(0.5, 0.8, normal.y));
+            // On rock carried on from the map the snow starts where it does on the map's mountains (240 m).
+            float snowFrom = lerp(250, 228, o.rock), snowFull = lerp(420, 254, o.rock);
+            half wander = (patch - 0.5) * lerp(190, 24, o.rock);
+            albedo = lerp(albedo, half3(0.62, 0.66, 0.72), smoothstep(snowFrom, snowFull, p.y + wander) * smoothstep(0.5, 0.8, normal.y));
 
             Light light = GetMainLight();
             half3 lit = albedo * (light.color * saturate(dot(normal, light.direction)) + AmbientFrom(normal));

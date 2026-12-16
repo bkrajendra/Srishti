@@ -49,6 +49,9 @@ namespace Srishti.Runtime.World
             _mesh.Clear();
             _mesh.SetVertices(points);
             _mesh.SetTriangles(around.Triangles, 0);
+            var rock = new Vector2[around.Rock.Length];
+            for (var i = 0; i < rock.Length; i++) rock[i] = new Vector2(around.Rock[i], 0);
+            _mesh.SetUVs(0, rock);
             _mesh.RecalculateNormals();
             _drawn.enabled = true;
         }

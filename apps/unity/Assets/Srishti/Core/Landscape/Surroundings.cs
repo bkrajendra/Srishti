@@ -20,6 +20,8 @@ namespace Srishti.Core.Landscape
         /// <summary>x, y up, z north for each point, in metres.</summary>
         public float[] Positions { get; }
         public int[] Triangles { get; }
+        /// <summary>Share of bare rock at each point, 0 to 1: rocky edge tiles carry on outwards and fade with the edge's shape.</summary>
+        public float[] Rock { get; }
         /// <summary>Distance from the map to the last ring.</summary>
         public static float Reach => Rings[^1];
 
@@ -31,10 +33,12 @@ namespace Srishti.Core.Landscape
             var ranges = new SeededNoise(seed, 22);
 
             var edge = new float[around];
+            var edgeRock = new float[around];
             for (var i = 0; i < around; i++)
             {
                 var (x, y) = OnEdge(i, heights.Width, heights.Height);
                 edge[i] = heights.SurfaceAt(x, y);
+                edgeRock[i] = heights.IsRocky(x, y) ? 1 : 0;
             }
             // The country beyond lies about as low as the lower parts of the edge.
             var sorted = (float[])edge.Clone();
@@ -42,18 +46,24 @@ namespace Srishti.Core.Landscape
             var low = sorted[around / 4];
 
             Positions = new float[around * Rings.Length * 3];
+            Rock = new float[around * Rings.Length];
             for (var r = 0; r < Rings.Length; r++)
             {
                 var out_ = Rings[r];
                 // Further out, each point follows a longer stretch of the edge, or its peaks would run on as ridges.
                 var follows = Smoothed(edge, (int)(Math.Max(out_, 0) / 14));
+                var rockFollows = Smoothed(edgeRock, 1 + (int)(Math.Max(out_, 0) / 14));
                 for (var i = 0; i < around; i++)
                 {
                     var (tx, ty) = OnEdge(i, heights.Width, heights.Height);
                     var x = width / 2 + (TileSpace.ToMetres(tx) - width / 2) * (1 + 2 * out_ / width);
                     var z = depth / 2 + (TileSpace.ToMetres(ty) - depth / 2) * (1 + 2 * out_ / depth);
-                    float height;
-                    if (out_ < 0) height = heights.At(TileSpace.ToTiles(x), TileSpace.ToTiles(z)) - 2.5f;
+                    float height, rock;
+                    if (out_ < 0)
+                    {
+                        height = heights.At(TileSpace.ToTiles(x), TileSpace.ToTiles(z)) - 2.5f;
+                        rock = rockFollows[i];
+                    }
                     else
                     {
                         var rolling = hills.Fractal(x / 620, z / 620, 5);
@@ -62,6 +72,7 @@ namespace Srishti.Core.Landscape
                         var country = low + 25 + rolling * 60 + range * range * 330;
                         var beyond = HeightField.Smooth(out_ / (Change + ChangePerMetre * Math.Abs(follows[i] - country)));
                         height = follows[i] + (country - follows[i]) * beyond;
+                        rock = rockFollows[i] * (1 - beyond);
                         // Bumps grow in gently, so the map's edge is not a line on the ground.
                         height += hills.Fractal(x / 60 + 9, z / 60, 3) * 5 * HeightField.Smooth(out_ / 120) * (1 + Math.Abs(follows[i] - country) * 0.03f * (1 - beyond));
                     }
@@ -69,6 +80,7 @@ namespace Srishti.Core.Landscape
                     Positions[at] = x;
                     Positions[at + 1] = height;
                     Positions[at + 2] = z;
+                    Rock[r * around + i] = rock;
                 }
             }
 
