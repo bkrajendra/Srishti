@@ -62,8 +62,16 @@ namespace Srishti.Core.Hud
         public static Block Note(string text, Tone tone = Tone.Plain) => new() { Kind = BlockKind.Note, Text = text, Tone = tone };
         public static Block Item(string title, string text, Link link = default, bool chosen = false) => new() { Kind = BlockKind.Item, Title = title, Text = text, Link = link, Chosen = chosen };
 
-        /// <summary>For something that is good or bad to have much of by itself.</summary>
+        /// <summary>For something that is neither good nor bad to have much of.</summary>
         public static Block Meter(string name, float share) => new() { Kind = BlockKind.Meter, Title = name, Share = Math.Clamp(share, 0, 1) };
+
+        /// <summary>For something that is trouble when low.</summary>
+        public static Block Vital(string name, float share)
+        {
+            var block = Need(name, 1 - share);
+            block.Share = Math.Clamp(share, 0, 1);
+            return block;
+        }
 
         /// <summary>For something that is trouble when high.</summary>
         public static Block Need(string name, float share) =>

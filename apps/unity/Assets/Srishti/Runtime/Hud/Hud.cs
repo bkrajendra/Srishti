@@ -32,8 +32,8 @@ namespace Srishti.Runtime.Hud
 
         readonly List<(Button Button, double? Speed)> _speeds = new();
         readonly List<Button> _idleChoices = new();
-        VisualElement _root, _hud, _light, _card, _rows, _meters, _more;
-        Label _connection, _viewers, _world, _date, _pace, _notice, _title, _subtitle, _message, _minds, _spend, _storage;
+        VisualElement _root, _hud, _light, _more;
+        Label _connection, _viewers, _world, _date, _pace, _notice, _message, _minds, _spend, _storage;
         /// <summary>The speed asked for, until the host answers; at high speed that can take seconds.</summary>
         Button _asked;
         Button _play, _step, _store, _follow, _centre, _fade;
@@ -41,6 +41,7 @@ namespace Srishti.Runtime.Hud
         TextField _host, _token;
         BlockList _finePrint;
         Flyout _flyout;
+        Inspector _inspector;
         Fader _fader;
         Tips _tips;
         float _messageUntil;
@@ -84,9 +85,10 @@ namespace Srishti.Runtime.Hud
             _fader.Add(_root.Q("foot"));
             _fader.Add(_root.Q("flyout"), stays: true);
             _fader.Add(_more, stays: true);
-            _fader.Add(_card, stays: true);
+            _fader.Add(_root.Q("card"), stays: true);
             WireControls();
             WireSettings();
+            _inspector = new Inspector(_hud, client, selection, Go);
             _flyout = new Flyout(_hud, client, selection, Go);
             _flyout.Opened += panel =>
             {
@@ -98,7 +100,7 @@ namespace Srishti.Runtime.Hud
             client.Store.StatusChanged += OnStatus;
             client.Store.SnapshotApplied += ShowStatus;
             selection.Changed += OnSelected;
-            selection.Updated += ShowSelection;
+            selection.Updated += _inspector.Refresh;
             selection.ClickedWorld += OnClickedWorld;
             OnConnection(client.Connection);
             OnSelected();
@@ -119,11 +121,6 @@ namespace Srishti.Runtime.Hud
             _storage = _root.Q<Label>("storage");
             _more = _root.Q("more");
             _notice = _root.Q<Label>("notice");
-            _card = _root.Q("card");
-            _rows = _root.Q("rows");
-            _meters = _root.Q("meters");
-            _title = _root.Q<Label>("title");
-            _subtitle = _root.Q<Label>("subtitle");
             _message = _root.Q<Label>("message");
             _host = _root.Q<TextField>("host");
             _token = _root.Q<TextField>("token");
@@ -149,7 +146,6 @@ namespace Srishti.Runtime.Hud
             _centre.clicked += rig.Centre;
             _root.Q<Button>("whole-world").clicked += rig.WholeWorld;
             _fade.clicked += () => ChooseFade(!_fader.IsOn, _fader.IdleSeconds);
-            _root.Q<Button>("close").clicked += () => selection.Select(Pick.None);
             _root.Q<Button>("open-more").clicked += () =>
             {
                 Parts.Show(_more, !Parts.Shown(_more));
@@ -176,9 +172,10 @@ namespace Srishti.Runtime.Hud
             client.Store.StatusChanged -= OnStatus;
             client.Store.SnapshotApplied -= ShowStatus;
             selection.Changed -= OnSelected;
-            selection.Updated -= ShowSelection;
+            selection.Updated -= _inspector.Refresh;
             selection.ClickedWorld -= OnClickedWorld;
             _flyout.Dispose();
+            _inspector.Dispose();
             _speeds.Clear();
             _idleChoices.Clear();
             _root = null;
@@ -210,6 +207,7 @@ namespace Srishti.Runtime.Hud
             if (Keyboard.current is { } keys) ReadKeys(keys);
             _fader.Update(Focused);
             _flyout.Update();
+            _inspector.Update();
             _tips.Update();
         }
 
@@ -280,6 +278,7 @@ namespace Srishti.Runtime.Hud
             foreach (var part in _root.Query(className: "needs-world").ToList()) Parts.Show(part, status != null);
             Parts.Show(_notice, !string.IsNullOrEmpty(status?.Notice));
             _flyout?.Refresh();
+            _inspector.Refresh();
             if (status == null) return;
 
             _viewers.text = Wording.Count(status.Observers);
@@ -316,44 +315,10 @@ namespace Srishti.Runtime.Hud
 
         void OnSelected()
         {
-            ShowSelection();
+            _inspector.Refresh();
             _centre.SetEnabled(!selection.Current.Equals(Pick.None));
             _follow.SetEnabled(selection.IsMover);
             _flyout.Refresh();
-        }
-
-        void ShowSelection()
-        {
-            var status = client.Store.Status;
-            InspectorCard card = null;
-            if (status != null)
-            {
-                if (selection.Settlement is { } settlement) card = InspectorCard.Of(settlement, status, client.Store.Describe);
-                else if (selection.Record is { } record) card = InspectorCard.Of(record, status, client.Store.Describe);
-            }
-            Parts.Show(_card, card != null);
-            if (card == null) return;
-            _title.text = card.Title;
-            _subtitle.text = card.Subtitle;
-            _rows.Clear();
-            foreach (var row in card.Rows)
-            {
-                var line = Parts.Box(_rows, "row");
-                Parts.Text(line, "row-name", row.Name);
-                Parts.Text(line, "row-text", row.Text);
-            }
-            _meters.Clear();
-            foreach (var meter in card.Meters)
-            {
-                var line = Parts.Box(_meters, "meter");
-                Parts.Text(line, "row-name", meter.Name);
-                var fill = Parts.Box(Parts.Box(line, "meter-track"), "meter-fill");
-                fill.style.width = Length.Percent(Mathf.Clamp01(meter.Value) * 100);
-                var trouble = meter.IsNeed ? meter.Value : 1 - meter.Value;
-                fill.EnableInClassList("fair", trouble > 0.4f && trouble <= 0.7f);
-                fill.EnableInClassList("bad", trouble > 0.7f);
-                Parts.Text(line, "meter-value", HudText.Percent(meter.Value));
-            }
         }
 
         void PlayOrPause()

@@ -90,17 +90,24 @@
 
         <ui:VisualElement name="card" class="panel card hidden from-right">
             <ui:VisualElement class="card-head">
+                <ui:VisualElement class="card-badge">
+                    <s:Icon name="card-icon" class="accent-text" />
+                </ui:VisualElement>
                 <ui:VisualElement class="card-titles">
-                    <ui:Label name="title" class="title" />
+                    <ui:VisualElement class="card-name">
+                        <ui:Label name="title" class="title" />
+                        <ui:Label name="card-id" class="card-id" />
+                    </ui:VisualElement>
                     <ui:Label name="subtitle" class="faint" />
                 </ui:VisualElement>
                 <ui:Button name="close" focusable="false" class="round small-round" tooltip="Close (Esc)">
                     <s:Icon glyph="close" />
                 </ui:Button>
             </ui:VisualElement>
-            <ui:ScrollView name="details" class="page">
-                <ui:VisualElement name="rows" />
-                <ui:VisualElement name="meters" class="meters" />
+            <ui:VisualElement name="card-tabs" class="tabs" />
+            <ui:ScrollView name="card-page" class="page">
+                <ui:VisualElement name="card-blocks" />
+                <ui:VisualElement name="card-calls" />
             </ui:ScrollView>
         </ui:VisualElement>
 

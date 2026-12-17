@@ -172,7 +172,7 @@ namespace Srishti.Core.Hud
             ? $"{Wording.Count(r.Value, "keeper")} of rites"
             : Wording.Count(r.Value, HudText.Words(r.Key), r.Key == "craftsperson" ? "craftspeople" : null)));
 
-        static string Trade(TradeSummary trade) =>
+        public static string Trade(TradeSummary trade) =>
             Wording.Count(trade.Exchanges, "swap") + (trade.Markets > 0 ? $" · {Wording.Count(trade.Markets, "meeting place")}" : "")
             + (trade.Money is { } money ? $" · {HudText.Words(money)} used as money" : "");
 
