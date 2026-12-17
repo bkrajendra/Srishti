@@ -43,6 +43,7 @@ namespace Srishti.Runtime.Hud
         Flyout _flyout;
         Inspector _inspector;
         Notices _notices;
+        AdminForms _forms;
         Minimap _minimap;
         readonly List<Button> _shownChoices = new();
         Fader _fader;
@@ -54,7 +55,24 @@ namespace Srishti.Runtime.Hud
         Func<HostApi, Awaitable<RuntimeState>> _next;
 
         /// <summary>The viewer is typing, so keys are not meant for the world.</summary>
-        public bool TakesKeys => Focused is { } focused && (focused is TextField || focused.GetFirstAncestorOfType<TextField>() != null);
+        public bool TakesKeys => MenuOpen || Focused is { } focused && (focused is TextField || focused.GetFirstAncestorOfType<TextField>() != null);
+
+        /// <summary>A drop-down list is open; it takes the arrows, Enter and Escape for itself.</summary>
+        bool MenuOpen
+        {
+            get
+            {
+                // The list hangs at the top of the panel, not inside the field that opened it.
+                if (_root?.panel?.visualTree is not { } top) return false;
+                foreach (var child in top.Children())
+                {
+                    if (child.ClassListContains(GenericDropdownMenu.ussClassName)) return true;
+                    foreach (var inner in child.Children())
+                        if (inner.ClassListContains(GenericDropdownMenu.ussClassName)) return true;
+                }
+                return false;
+            }
+        }
 
         VisualElement Focused => _root?.panel?.focusController.focusedElement as VisualElement;
 
@@ -103,7 +121,12 @@ namespace Srishti.Runtime.Hud
             {
                 if (panel == PanelId.Settings) FillSettings();
                 else if (TakesKeys && panel == PanelId.None) Focused.Blur();
+                _forms.Refresh();
+                _root.Q("toasts").EnableInClassList("beside-flyout", panel != PanelId.None);
             };
+            LendStyles();
+            _forms = new AdminForms(_hud, client, _flyout, selection, Go);
+            _inspector.Forms = _forms;
 
             client.ConnectionChanged += OnConnection;
             client.Store.StatusChanged += OnStatus;
@@ -225,8 +248,18 @@ namespace Srishti.Runtime.Hud
             _tips.Update();
         }
 
+        /// <summary>Drop-down lists open at the top of the panel, outside the interface's own styles; they get them there too.</summary>
+        void LendStyles()
+        {
+            if (_root.panel?.visualTree is not { } top) return;
+            for (var holder = _hud; holder != null && holder != top; holder = holder.parent)
+                for (var i = 0; i < holder.styleSheets.count; i++)
+                    if (!top.styleSheets.Contains(holder.styleSheets[i])) top.styleSheets.Add(holder.styleSheets[i]);
+        }
+
         void ReadKeys(Keyboard keys)
         {
+            if (MenuOpen) return;
             if (keys.escapeKey.wasPressedThisFrame)
             {
                 if (Parts.Shown(_more)) Parts.Show(_more, false);
@@ -298,6 +331,7 @@ namespace Srishti.Runtime.Hud
             foreach (var part in _root.Query(className: "needs-world").ToList()) Parts.Show(part, status != null);
             Parts.Show(_notice, !string.IsNullOrEmpty(status?.Notice));
             _flyout?.Refresh();
+            _forms?.Refresh();
             _inspector.Refresh();
             if (status == null) return;
 

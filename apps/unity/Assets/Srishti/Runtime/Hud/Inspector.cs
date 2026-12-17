@@ -55,6 +55,9 @@ namespace Srishti.Runtime.Hud
                     yield return entity.Record;
         }
 
+        /// <summary>Changes the model a person thinks with, on the Mind tab.</summary>
+        public AdminForms Forms { get; set; }
+
         public void Refresh()
         {
             var card = Read();
@@ -63,6 +66,7 @@ namespace Srishti.Runtime.Hud
             {
                 _shown = Pick.None;
                 _log.Close();
+                Forms?.ShowModel(false);
                 return;
             }
             _icon.Glyph = card.Icon;
@@ -74,6 +78,7 @@ namespace Srishti.Runtime.Hud
             _blocks.Show(card.Blocks);
             var isMind = card.Tab == InspectorTab.Mind;
             Parts.Show(_calls, isMind);
+            Forms?.ShowModel(isMind && current.Kind == PickKind.Entity);
             if (isMind) _log.Open(current.Id);
             else _log.Close();
             if (current.Equals(_shown)) return;
@@ -84,6 +89,7 @@ namespace Srishti.Runtime.Hud
         InspectorCard Read()
         {
             _around.Status = _client.Store.Status;
+            _around.CanChooseModel = Forms?.CanChooseModel ?? false;
             if (_around.Status == null) return null;
             if (_selection.Current.Kind == PickKind.Settlement) return InspectorCard.Of(_selection.Settlement, _around, _tab);
             return _selection.Record is { } record ? InspectorCard.Of(record, _around, _tab) : null;

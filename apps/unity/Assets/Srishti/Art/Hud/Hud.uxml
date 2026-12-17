@@ -56,6 +56,15 @@
                 <ui:ScrollView name="page" class="page">
                     <ui:VisualElement name="blocks" />
                     <ui:Button name="older" text="Older events" focusable="false" class="pill" />
+                    <ui:VisualElement name="spend-form" class="hidden">
+                        <ui:VisualElement class="form-row">
+                            <ui:Label text="Cap ₹" class="form-name" />
+                            <ui:TextField name="cap" class="form-field" />
+                            <ui:Button name="set-cap" text="Set" focusable="false" class="pill" />
+                            <ui:Button name="config-cap" text="Use config" focusable="false" class="pill" tooltip="Go back to the cap in the host's configuration" />
+                        </ui:VisualElement>
+                        <ui:Label name="spend-problem" class="problem hidden" />
+                    </ui:VisualElement>
                     <ui:VisualElement name="calls" />
                     <ui:VisualElement name="settings">
                         <ui:Label text="Panels" class="heading" />
@@ -74,6 +83,19 @@
                         <ui:Label text="Only needed to change the world or its clock, when the host has a token. It is saved for this host on this computer as plain, unencrypted text in your user profile. Leave it empty and save to remove it." class="note" />
                         <ui:VisualElement class="chips">
                             <ui:Button name="save" text="Save" class="pill chosen" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="limits" class="hidden">
+                            <ui:Label text="Population limits" class="heading" />
+                            <ui:VisualElement name="limits-blocks" />
+                            <ui:VisualElement class="form-row">
+                                <ui:Label text="People" class="form-name" />
+                                <ui:TextField name="max-humans" class="form-field" />
+                                <ui:Label text="Animals" class="form-name" />
+                                <ui:TextField name="max-animals" class="form-field" />
+                                <ui:Button name="set-limits" text="Set" focusable="false" class="pill" />
+                            </ui:VisualElement>
+                            <ui:Label text="Births stop at the people limit; lowering it removes nobody." class="note" />
+                            <ui:Label name="limits-problem" class="problem hidden" />
                         </ui:VisualElement>
                         <ui:Label text="Keys" class="heading" />
                         <ui:VisualElement name="keys" />
@@ -110,6 +132,13 @@
                 <ui:VisualElement name="card-tabs" class="tabs" />
                 <ui:ScrollView name="card-page" class="page">
                     <ui:VisualElement name="card-blocks" />
+                    <ui:VisualElement name="card-model" class="hidden">
+                        <ui:VisualElement class="form-row">
+                            <ui:Label text="Thinks with" class="form-name row-name" />
+                            <ui:DropdownField name="model" class="model-choice" />
+                        </ui:VisualElement>
+                        <ui:Label name="model-problem" class="problem hidden" />
+                    </ui:VisualElement>
                     <ui:VisualElement name="card-calls" />
                 </ui:ScrollView>
             </ui:VisualElement>

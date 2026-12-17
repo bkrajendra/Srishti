@@ -20,6 +20,8 @@ namespace Srishti.Core.Hud
         public Func<long, bool> IsHere = _ => false;
         /// <summary>All buildings this client knows.</summary>
         public Func<IEnumerable<EntityRecord>> Buildings = Enumerable.Empty<EntityRecord>;
+        /// <summary>The card has a way to change the model, so the Mind tab need not name it.</summary>
+        public bool CanChooseModel;
     }
 
     /// <summary>What the inspector says about the selection, as in the web observer (apps/web/src/ui/Inspector.tsx and shell/Settlement.tsx).</summary>
@@ -115,7 +117,7 @@ namespace Srishti.Core.Hud
                     : $"thought it over, but {t.Text}") + $" ({t.Model})");
             }
             else Say("Has not stopped to think yet; lives by habit.");
-            Fact("Thinks with", state.Social?.Model ?? (Status.Cognition is { Enabled: true } c ? $"world default ({c.DefaultModel})" : "built-in rules"));
+            if (!_around.CanChooseModel) Fact("Thinks with", state.Social?.Model ?? (Status.Cognition is { Enabled: true } c ? $"world default ({c.DefaultModel})" : "built-in rules"));
             if (state.Emotions is { } e)
             {
                 Heading("Feelings");

@@ -178,6 +178,8 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 
 /* Notices */
 .toasts { position: absolute; left: 20px; bottom: 112px; width: 400px; align-items: flex-start; }
+/* Beside an open panel rather than over it. */
+.toasts.beside-flyout { left: 538px; }
 .toast { flex-direction: row; align-items: flex-start; border-radius: 18px; border-left-width: 4px; padding: 9px 8px 9px 13px; margin-top: 7px; max-width: 400px; font-size: 16px; }
 .toast.leads { background-color: var(--glass); margin: 7px 0 0 0; }
 .toast.leads:hover { background-color: rgba(44, 50, 40, 0.92); }
@@ -210,3 +212,22 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 /* Names of places over the world */
 .place-names { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .place-name { position: absolute; left: 0; top: 0; padding: 0; margin: 0; font-size: 20px; -unity-font-style: bold; color: rgb(249, 230, 185); text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.85); }
+
+/* Forms that change the world */
+.form-row { flex-direction: row; align-items: center; margin: 4px 0 2px 0; }
+.form-row > .pill { margin: 0 0 0 6px; }
+.form-name { font-size: 15px; color: var(--faint); margin: 0 8px 0 0; }
+.form-row > .form-name.row-name { margin: 0; }
+.form-field { width: 92px; margin: 0 6px 0 0; }
+.problem { color: rgb(252, 165, 165); font-size: 15px; white-space: normal; margin: 2px 0 6px 0; }
+.model-choice { flex-grow: 1; flex-shrink: 1; margin: 0; }
+.model-choice > .unity-base-popup-field__input { height: 34px; background-color: var(--chip); color: var(--text); border-color: rgba(255, 255, 255, 0.25); border-radius: 12px; padding: 0 10px; font-size: 15px; }
+.model-choice > .unity-base-popup-field__input:hover { background-color: var(--chip-over); }
+.model-choice .unity-base-popup-field__arrow { -unity-background-image-tint-color: var(--text); }
+
+/* The list a drop-down opens, which hangs outside .hud and so cannot use its variables. */
+.unity-base-dropdown__container-inner { background-color: rgba(30, 34, 28, 0.97); border-color: rgba(255, 255, 255, 0.2); border-width: 1px; border-radius: 12px; padding: 4px 0; }
+.unity-base-dropdown__item { height: 32px; padding: 0 12px 0 6px; }
+.unity-base-dropdown__item:hover { background-color: rgba(255, 255, 255, 0.1); }
+.unity-base-dropdown__label { color: rgb(245, 245, 244); font-size: 15px; }
+.unity-base-dropdown__checkmark { -unity-background-image-tint-color: rgb(247, 207, 74); }
