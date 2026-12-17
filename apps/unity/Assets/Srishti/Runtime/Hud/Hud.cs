@@ -42,6 +42,9 @@ namespace Srishti.Runtime.Hud
         BlockList _finePrint;
         Flyout _flyout;
         Inspector _inspector;
+        Notices _notices;
+        Minimap _minimap;
+        readonly List<Button> _shownChoices = new();
         Fader _fader;
         Tips _tips;
         float _messageUntil;
@@ -86,9 +89,15 @@ namespace Srishti.Runtime.Hud
             _fader.Add(_root.Q("flyout"), stays: true);
             _fader.Add(_more, stays: true);
             _fader.Add(_root.Q("card"), stays: true);
+            _fader.Add(_root.Q("minimap"));
             WireControls();
             WireSettings();
             _inspector = new Inspector(_hud, client, selection, Go);
+            _notices = new Notices(_hud, client, Go);
+            _minimap = new Minimap(_hud, client, FindAnyObjectByType<LandscapeView>(), selection, rig);
+            foreach (var shown in NoticeBoard.ShownChoices)
+                _shownChoices.Add(Parts.Pill(_root.Q("notices-shown"), shown == 0 ? "Off" : $"{shown}", () => ChooseShown(shown)));
+            ChooseShown(_notices.MostShown);
             _flyout = new Flyout(_hud, client, selection, Go);
             _flyout.Opened += panel =>
             {
@@ -176,6 +185,9 @@ namespace Srishti.Runtime.Hud
             selection.ClickedWorld -= OnClickedWorld;
             _flyout.Dispose();
             _inspector.Dispose();
+            _notices.Dispose();
+            _minimap.Dispose();
+            _shownChoices.Clear();
             _speeds.Clear();
             _idleChoices.Clear();
             _root = null;
@@ -208,6 +220,8 @@ namespace Srishti.Runtime.Hud
             _fader.Update(Focused);
             _flyout.Update();
             _inspector.Update();
+            _notices.Update();
+            _minimap.Update();
             _tips.Update();
         }
 
@@ -241,6 +255,12 @@ namespace Srishti.Runtime.Hud
             }
             selection.Select(link.Pick);
             rig.Centre();
+        }
+
+        void ChooseShown(int shown)
+        {
+            _notices.Choose(shown);
+            for (var i = 0; i < _shownChoices.Count; i++) _shownChoices[i].EnableInClassList("chosen", NoticeBoard.ShownChoices[i] == shown);
         }
 
         void ChooseFade(bool isOn, int seconds)

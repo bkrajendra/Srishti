@@ -105,7 +105,9 @@
 .field-name { margin: 8px 0 5px 0; font-size: 15px; color: var(--faint); }
 
 /* The selection */
-.card { position: absolute; right: 20px; top: 96px; width: 430px; max-height: 75%; padding: 18px 8px 16px 20px; }
+.right-column { position: absolute; right: 20px; top: 96px; bottom: 20px; width: 430px; align-items: flex-end; }
+.grow { flex-grow: 1; min-height: 12px; }
+.card { width: 430px; flex-shrink: 1; padding: 18px 8px 16px 20px; }
 .card-head { flex-direction: row; align-items: center; flex-shrink: 0; margin: 0 8px 12px 0; }
 .card-badge { width: 48px; height: 48px; border-radius: 16px; background-color: rgba(247, 207, 74, 0.14); align-items: center; justify-content: center; margin-right: 13px; flex-shrink: 0; }
 .card-titles { flex-grow: 1; flex-shrink: 1; flex-basis: 0; margin-right: 8px; }
@@ -167,3 +169,44 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 .unity-scroller--vertical .unity-base-slider__tracker { background-color: rgba(0, 0, 0, 0); border-width: 0; }
 .unity-scroller--vertical .unity-base-slider__dragger { background-color: rgba(255, 255, 255, 0.28); border-width: 0; border-radius: 4px; width: 6px; left: 1px; }
 .unity-scroller--vertical .unity-base-slider__dragger:hover { background-color: rgba(255, 255, 255, 0.5); }
+
+/* The map */
+.minimap { flex-direction: row; align-items: flex-end; padding: 8px; border-radius: 26px; flex-shrink: 0; }
+.map { border-radius: 18px; overflow: hidden; background-size: 100% 100%; margin-right: 8px; }
+.map-marks { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.map-buttons > .round { margin-top: 6px; }
+
+/* Notices */
+.toasts { position: absolute; left: 20px; bottom: 112px; width: 400px; align-items: flex-start; }
+.toast { flex-direction: row; align-items: flex-start; border-radius: 18px; border-left-width: 4px; padding: 9px 8px 9px 13px; margin-top: 7px; max-width: 400px; font-size: 16px; }
+.toast.leads { background-color: var(--glass); margin: 7px 0 0 0; }
+.toast.leads:hover { background-color: rgba(44, 50, 40, 0.92); }
+.toast-icon { width: 19px; height: 19px; margin: 1px 9px 0 0; }
+.toast-text { flex-shrink: 1; white-space: normal; margin-top: 1px; }
+.toast-close { width: 24px; height: 24px; padding: 0; margin: 0 0 0 6px; border-width: 0; border-radius: 12px; background-color: rgba(0, 0, 0, 0); color: var(--faint); align-items: center; justify-content: center; }
+.toast-close:hover { background-color: var(--chip-over); color: var(--text); }
+.toast-close > .icon { width: 14px; height: 14px; }
+.toast-dawn { border-left-color: rgb(252, 211, 77); }
+.toast-dawn > .toast-icon { color: rgb(252, 211, 77); }
+.toast-night { border-left-color: rgb(129, 140, 248); }
+.toast-night > .toast-icon { color: rgb(165, 180, 252); }
+.toast-season { border-left-color: rgb(163, 230, 53); }
+.toast-season > .toast-icon { color: rgb(190, 242, 100); }
+.toast-achievement { border-left-color: rgb(250, 204, 21); }
+.toast-achievement > .toast-icon { color: rgb(250, 204, 21); }
+.toast-chronicle { border-left-color: rgb(168, 162, 158); }
+.toast-chronicle > .toast-icon { color: rgb(214, 211, 209); }
+.toast-loss { border-left-color: rgb(100, 116, 139); }
+.toast-loss > .toast-icon { color: rgb(148, 163, 184); }
+.toast-milestone { border-left-color: rgb(245, 158, 11); }
+.toast-milestone > .toast-icon { color: rgb(251, 191, 36); }
+.banner-place { position: absolute; left: 0; right: 0; top: 18%; align-items: center; }
+.banner { max-width: 640px; padding: 16px 36px; border-radius: 26px; border-color: rgba(252, 211, 77, 0.6); align-items: center; }
+.banner.leads { background-color: var(--glass); margin: 0; }
+.banner.leads:hover { background-color: rgba(44, 50, 40, 0.92); }
+.banner-title { font-size: 13px; -unity-font-style: bold; letter-spacing: 4px; color: rgb(252, 211, 77); }
+.banner-text { font-size: 20px; -unity-font-style: bold; white-space: normal; -unity-text-align: middle-center; margin-top: 6px; }
+
+/* Names of places over the world */
+.place-names { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.place-name { position: absolute; left: 0; top: 0; padding: 0; margin: 0; font-size: 20px; -unity-font-style: bold; color: rgb(249, 230, 185); text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.85); }

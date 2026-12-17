@@ -46,6 +46,7 @@ namespace Srishti.Runtime.View
         bool _turning;
 
         public CameraMode Mode { get; private set; }
+        public Camera View => view;
         /// <summary>The camera stays with the selected person or animal.</summary>
         public bool Following { get; private set; }
 
@@ -130,6 +131,27 @@ namespace Srishti.Runtime.View
             }
             SetMode(CameraMode.Overview);
             _overview.CentreOn(feet.x, feet.z);
+        }
+
+        /// <summary>Looks at a place from above, as from the map.</summary>
+        public void LookAt(float x, float z)
+        {
+            if (_overview == null) return;
+            StopFollowing();
+            SetMode(CameraMode.Overview);
+            _overview.MoveTo(x, z);
+        }
+
+        /// <summary>Nearer for a factor under 1.</summary>
+        public void ZoomBy(float factor)
+        {
+            if (_overview == null) return;
+            if (Mode == CameraMode.Ground) _ground.Zoom(factor);
+            else
+            {
+                SetMode(CameraMode.Overview);
+                _overview.Zoom(factor);
+            }
         }
 
         public void WholeWorld()

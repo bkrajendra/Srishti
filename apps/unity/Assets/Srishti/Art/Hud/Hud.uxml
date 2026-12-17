@@ -64,6 +64,8 @@
                             <ui:Button name="settings-fade" focusable="false" class="pill" />
                         </ui:VisualElement>
                         <ui:VisualElement name="idle" class="chips" />
+                        <ui:Label text="Notices shown at once" class="field-name" />
+                        <ui:VisualElement name="notices-shown" class="chips" />
                         <ui:Label text="Host" class="heading" />
                         <ui:Label text="Address" class="field-name" />
                         <ui:TextField name="host" />
@@ -88,29 +90,48 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
-        <ui:VisualElement name="card" class="panel card hidden from-right">
-            <ui:VisualElement class="card-head">
-                <ui:VisualElement class="card-badge">
-                    <s:Icon name="card-icon" class="accent-text" />
-                </ui:VisualElement>
-                <ui:VisualElement class="card-titles">
-                    <ui:VisualElement class="card-name">
-                        <ui:Label name="title" class="title" />
-                        <ui:Label name="card-id" class="card-id" />
+        <ui:VisualElement class="right-column" picking-mode="Ignore">
+            <ui:VisualElement name="card" class="panel card hidden from-right">
+                <ui:VisualElement class="card-head">
+                    <ui:VisualElement class="card-badge">
+                        <s:Icon name="card-icon" class="accent-text" />
                     </ui:VisualElement>
-                    <ui:Label name="subtitle" class="faint" />
+                    <ui:VisualElement class="card-titles">
+                        <ui:VisualElement class="card-name">
+                            <ui:Label name="title" class="title" />
+                            <ui:Label name="card-id" class="card-id" />
+                        </ui:VisualElement>
+                        <ui:Label name="subtitle" class="faint" />
+                    </ui:VisualElement>
+                    <ui:Button name="close" focusable="false" class="round small-round" tooltip="Close (Esc)">
+                        <s:Icon glyph="close" />
+                    </ui:Button>
                 </ui:VisualElement>
-                <ui:Button name="close" focusable="false" class="round small-round" tooltip="Close (Esc)">
-                    <s:Icon glyph="close" />
-                </ui:Button>
+                <ui:VisualElement name="card-tabs" class="tabs" />
+                <ui:ScrollView name="card-page" class="page">
+                    <ui:VisualElement name="card-blocks" />
+                    <ui:VisualElement name="card-calls" />
+                </ui:ScrollView>
             </ui:VisualElement>
-            <ui:VisualElement name="card-tabs" class="tabs" />
-            <ui:ScrollView name="card-page" class="page">
-                <ui:VisualElement name="card-blocks" />
-                <ui:VisualElement name="card-calls" />
-            </ui:ScrollView>
+            <ui:VisualElement class="grow" picking-mode="Ignore" />
+            <ui:VisualElement name="minimap" class="panel minimap hidden from-right">
+                <ui:VisualElement name="map" class="map" tooltip="Click or drag to look there" />
+                <ui:VisualElement class="map-buttons">
+                    <ui:Button name="map-in" focusable="false" class="round small-round" tooltip="Nearer">
+                        <s:Icon glyph="plus" />
+                    </ui:Button>
+                    <ui:Button name="map-out" focusable="false" class="round small-round" tooltip="Further">
+                        <s:Icon glyph="minus" />
+                    </ui:Button>
+                    <ui:Button name="map-all" focusable="false" class="round small-round" tooltip="Whole world (Home)">
+                        <s:Icon glyph="target" />
+                    </ui:Button>
+                </ui:VisualElement>
+            </ui:VisualElement>
         </ui:VisualElement>
 
+        <ui:VisualElement name="toasts" class="toasts" picking-mode="Ignore" />
+        <ui:VisualElement name="banner-place" class="banner-place" picking-mode="Ignore" />
         <ui:VisualElement name="foot" class="foot from-bottom" picking-mode="Ignore">
             <ui:VisualElement class="foot-row" picking-mode="Ignore">
                 <ui:VisualElement name="playback" class="panel playback">
