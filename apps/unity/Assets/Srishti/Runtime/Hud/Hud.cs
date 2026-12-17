@@ -14,33 +14,49 @@ using UnityEngine.UIElements;
 namespace Srishti.Runtime.Hud
 {
     /// <summary>
-    /// The first on-screen interface: time and connection at the top left, the clock's controls at the
-    /// bottom left, the selection at the right. Nothing here changes time itself; it asks the host.
+    /// The on-screen interface, laid out as in the web observer (apps/web/src/ui/shell): the world and the
+    /// host along the top, a rail of panels at the left, the clock's controls at the bottom left, the
+    /// selection at the right. Nothing here changes the world itself; it asks the host.
     /// </summary>
-    // After the document it fills, and after those who ask TakesKeys: the key that closes the settings is not theirs.
+    // After the document it fills, and after those who ask TakesKeys: the key that ends typing is not theirs.
     [DefaultExecutionOrder(100)]
     [RequireComponent(typeof(UIDocument))]
     public sealed class Hud : MonoBehaviour
     {
-        const float ProblemSeconds = 8;
+        const float MessageSeconds = 8;
+        const long TicksPerStep = 60;
 
         [SerializeField] WorldClient client;
         [SerializeField] Selection selection;
         [SerializeField] CameraRig rig;
 
         readonly List<(Button Button, double? Speed)> _speeds = new();
-        VisualElement _root, _light, _card, _rows, _meters, _settings;
-        Label _connection, _world, _date, _pace, _notice, _title, _subtitle, _problem;
-        Button _play, _follow;
+        readonly List<Button> _idleChoices = new();
+        VisualElement _root, _hud, _light, _more;
+        Label _connection, _viewers, _world, _date, _pace, _notice, _message, _minds, _spend, _storage;
+        /// <summary>The speed asked for, until the host answers; at high speed that can take seconds.</summary>
+        Button _asked;
+        Button _play, _step, _store, _follow, _centre, _fade;
+        Icon _sky, _playIcon;
         TextField _host, _token;
-        float _problemUntil;
-        bool _asking, _wasFollowing;
+        BlockList _finePrint;
+        Flyout _flyout;
+        Inspector _inspector;
+        Notices _notices;
+        Minimap _minimap;
+        readonly List<Button> _shownChoices = new();
+        Fader _fader;
+        Tips _tips;
+        float _messageUntil;
+        bool _asking;
         string _tokenShown = "";
         /// <summary>Asked for while the host had yet to answer; only the last one counts.</summary>
         Func<HostApi, Awaitable<RuntimeState>> _next;
 
-        /// <summary>Typing or settings are open, so keys are not meant for the world.</summary>
-        public bool TakesKeys => _settings != null && Shown(_settings);
+        /// <summary>The viewer is typing, so keys are not meant for the world.</summary>
+        public bool TakesKeys => Focused is { } focused && (focused is TextField || focused.GetFirstAncestorOfType<TextField>() != null);
+
+        VisualElement Focused => _root?.panel?.focusController.focusedElement as VisualElement;
 
         /// <summary>Whether a panel lies at this place on screen, in pixels from the bottom left.</summary>
         public bool Covers(Vector2 screen)
@@ -55,60 +71,107 @@ namespace Srishti.Runtime.Hud
         {
             if (_root != null) return true;
             _root = GetComponent<UIDocument>().rootVisualElement;
-            if (_root?.Q("hud") == null)
+            _hud = _root?.Q("hud");
+            if (_hud == null)
             {
                 _root = null;
                 return false;
             }
             _root.pickingMode = PickingMode.Ignore;
+            FindParts();
+            _finePrint = new BlockList(_more.Q("fine-print"), _ => { });
+            _tips = new Tips(_root, _root.Q<Label>("tip"));
+            _fader = new Fader();
+            _fader.Add(_root.Q("world-bar"));
+            _fader.Add(_root.Q("host-bar"));
+            _fader.Add(_root.Q("rail"));
+            _fader.Add(_root.Q("foot"));
+            _fader.Add(_root.Q("flyout"), stays: true);
+            _fader.Add(_more, stays: true);
+            _fader.Add(_root.Q("card"), stays: true);
+            _fader.Add(_root.Q("minimap"));
+            WireControls();
+            WireSettings();
+            _inspector = new Inspector(_hud, client, selection, Go);
+            _notices = new Notices(_hud, client, Go);
+            _minimap = new Minimap(_hud, client, FindAnyObjectByType<LandscapeView>(), selection, rig);
+            foreach (var shown in NoticeBoard.ShownChoices)
+                _shownChoices.Add(Parts.Pill(_root.Q("notices-shown"), shown == 0 ? "Off" : $"{shown}", () => ChooseShown(shown)));
+            ChooseShown(_notices.MostShown);
+            _flyout = new Flyout(_hud, client, selection, Go);
+            _flyout.Opened += panel =>
+            {
+                if (panel == PanelId.Settings) FillSettings();
+                else if (TakesKeys && panel == PanelId.None) Focused.Blur();
+            };
+
+            client.ConnectionChanged += OnConnection;
+            client.Store.StatusChanged += OnStatus;
+            client.Store.SnapshotApplied += ShowStatus;
+            selection.Changed += OnSelected;
+            selection.Updated += _inspector.Refresh;
+            selection.ClickedWorld += OnClickedWorld;
+            OnConnection(client.Connection);
+            OnSelected();
+            return true;
+        }
+
+        void FindParts()
+        {
             _light = _root.Q("light");
             _connection = _root.Q<Label>("connection");
+            _viewers = _root.Q<Label>("viewers");
             _world = _root.Q<Label>("world");
+            _sky = _root.Q<Icon>("sky");
             _date = _root.Q<Label>("date");
             _pace = _root.Q<Label>("pace");
+            _minds = _root.Q<Label>("minds");
+            _spend = _root.Q<Label>("spend");
+            _storage = _root.Q<Label>("storage");
+            _more = _root.Q("more");
             _notice = _root.Q<Label>("notice");
-            _card = _root.Q("card");
-            _rows = _root.Q("rows");
-            _meters = _root.Q("meters");
-            _title = _root.Q<Label>("title");
-            _subtitle = _root.Q<Label>("subtitle");
-            _problem = _root.Q<Label>("problem");
-            _settings = _root.Q("settings");
+            _message = _root.Q<Label>("message");
             _host = _root.Q<TextField>("host");
             _token = _root.Q<TextField>("token");
             _play = _root.Q<Button>("play");
+            _playIcon = _play.Q<Icon>();
+            _step = _root.Q<Button>("step");
+            _store = _root.Q<Button>("store");
             _follow = _root.Q<Button>("follow");
+            _centre = _root.Q<Button>("centre");
+            _fade = _root.Q<Button>("fade");
+        }
 
+        void WireControls()
+        {
             _play.clicked += PlayOrPause;
+            _step.clicked += () => Command(api => api.Step(TicksPerStep));
+            _store.clicked += () => Command(api => api.Checkpoint(), "The host is saving the world.");
             _follow.clicked += () =>
             {
                 if (rig.Following) rig.StopFollowing();
                 else rig.Follow();
             };
-            _root.Q<Button>("centre").clicked += rig.Centre;
-            _root.Q<Button>("close").clicked += () => selection.Select(Pick.None);
-            _root.Q<Button>("open-settings").clicked += () =>
+            _centre.clicked += rig.Centre;
+            _root.Q<Button>("whole-world").clicked += rig.WholeWorld;
+            _fade.clicked += () => ChooseFade(!_fader.IsOn, _fader.IdleSeconds);
+            _root.Q<Button>("open-more").clicked += () =>
             {
-                if (Shown(_settings)) Show(_settings, false);
-                else OpenSettings();
+                Parts.Show(_more, !Parts.Shown(_more));
+                ShowStatus();
             };
-            _root.Q<Button>("save").clicked += Save;
-            _root.Q<Button>("cancel").clicked += () => Show(_settings, false);
-            _root.Q<Button>("quit").clicked += Application.Quit;
-
             var speeds = _root.Q("speeds");
             foreach (var speed in HudText.Speeds) AddSpeed(speeds, HudText.Speed(speed), speed);
             AddSpeed(speeds, "Max", null);
+        }
 
-            client.ConnectionChanged += OnConnection;
-            client.Store.StatusChanged += OnStatus;
-            client.Store.SnapshotApplied += ShowStatus;
-            selection.Changed += ShowSelection;
-            selection.Updated += ShowSelection;
-            OnConnection(client.Connection);
-            ShowStatus();
-            ShowSelection();
-            return true;
+        void WireSettings()
+        {
+            _root.Q<Button>("settings-fade").clicked += () => ChooseFade(!_fader.IsOn, _fader.IdleSeconds);
+            _root.Q<Button>("save").clicked += Save;
+            _root.Q<Button>("quit").clicked += Application.Quit;
+            foreach (var seconds in Fader.IdleChoices) _idleChoices.Add(Parts.Pill(_root.Q("idle"), $"{seconds} s", () => ChooseFade(true, seconds)));
+            ChooseFade(_fader.IsOn, _fader.IdleSeconds);
         }
 
         void OnDisable()
@@ -117,44 +180,106 @@ namespace Srishti.Runtime.Hud
             client.ConnectionChanged -= OnConnection;
             client.Store.StatusChanged -= OnStatus;
             client.Store.SnapshotApplied -= ShowStatus;
-            selection.Changed -= ShowSelection;
-            selection.Updated -= ShowSelection;
+            selection.Changed -= OnSelected;
+            selection.Updated -= _inspector.Refresh;
+            selection.ClickedWorld -= OnClickedWorld;
+            _flyout.Dispose();
+            _inspector.Dispose();
+            _notices.Dispose();
+            _minimap.Dispose();
+            _shownChoices.Clear();
             _speeds.Clear();
+            _idleChoices.Clear();
             _root = null;
         }
 
         void AddSpeed(VisualElement to, string text, double? speed)
         {
-            var button = new Button(() => Command(api => speed is double s ? api.Speed(s) : api.MaxSpeed())) { text = text, focusable = false };
-            button.AddToClassList("pill");
-            to.Add(button);
+            Button button = null;
+            button = Parts.Pill(to, text, () =>
+            {
+                Ask(button);
+                Command(api => speed is double s ? api.Speed(s) : api.MaxSpeed());
+            });
             _speeds.Add((button, speed));
+        }
+
+        void Ask(Button asked)
+        {
+            _asked?.RemoveFromClassList("asked");
+            _asked = asked;
+            _asked?.AddToClassList("asked");
         }
 
         void Update()
         {
             if (!Bind()) return;
-            if (_problemUntil > 0 && Time.unscaledTime > _problemUntil)
+            if (_messageUntil > 0 && Time.unscaledTime > _messageUntil) Say(null);
+            _follow.EnableInClassList("chosen", rig.Following);
+            if (Keyboard.current is { } keys) ReadKeys(keys);
+            _fader.Update(Focused);
+            _flyout.Update();
+            _inspector.Update();
+            _notices.Update();
+            _minimap.Update();
+            _tips.Update();
+        }
+
+        void ReadKeys(Keyboard keys)
+        {
+            if (keys.escapeKey.wasPressedThisFrame)
             {
-                _problemUntil = 0;
-                Show(_problem, false);
+                if (Parts.Shown(_more)) Parts.Show(_more, false);
+                else if (_flyout.Open != PanelId.None) _flyout.Show(PanelId.None);
+                else selection.Select(Pick.None);
             }
-            if (rig.Following != _wasFollowing)
+            if (TakesKeys || rig.Mode == CameraMode.Fly) return;
+            if (keys.spaceKey.wasPressedThisFrame) PlayOrPause();
+            if (keys.hKey.wasPressedThisFrame) Parts.Show(_hud, !Parts.Shown(_hud));
+            for (var panel = PanelId.Overview; panel <= PanelId.Settings; panel++)
+                if (keys[Key.Digit1 + (int)panel - 1].wasPressedThisFrame) _flyout.Toggle(panel);
+        }
+
+        void OnClickedWorld()
+        {
+            Parts.Show(_more, false);
+            _flyout.Show(PanelId.None);
+        }
+
+        void Go(Link link)
+        {
+            if (link.Panel != PanelId.None)
             {
-                _wasFollowing = rig.Following;
-                _follow.text = _wasFollowing ? "Stop following" : "Follow";
+                _flyout.Show(link.Panel);
+                return;
             }
-            if (Keyboard.current is not { } keys) return;
-            if (TakesKeys)
-            {
-                if (keys.escapeKey.wasPressedThisFrame) Show(_settings, false);
-            }
-            else if (keys.spaceKey.wasPressedThisFrame && rig.Mode != CameraMode.Fly) PlayOrPause();
+            selection.Select(link.Pick);
+            rig.Centre();
+        }
+
+        void ChooseShown(int shown)
+        {
+            _notices.Choose(shown);
+            for (var i = 0; i < _shownChoices.Count; i++) _shownChoices[i].EnableInClassList("chosen", NoticeBoard.ShownChoices[i] == shown);
+        }
+
+        void ChooseFade(bool isOn, int seconds)
+        {
+            _fader.Choose(isOn, seconds);
+            _fade.EnableInClassList("chosen", isOn);
+            _fade.Q<Icon>().Glyph = isOn ? "eyeOff" : "eye";
+            _fade.tooltip = isOn ? "Panels fade when idle: turn off" : "Fade panels when idle";
+            var setting = _root.Q<Button>("settings-fade");
+            setting.text = isOn ? "On" : "Off";
+            setting.EnableInClassList("chosen", isOn);
+            for (var i = 0; i < _idleChoices.Count; i++) _idleChoices[i].EnableInClassList("chosen", isOn && Fader.IdleChoices[i] == seconds);
         }
 
         void OnConnection(ConnectionState state)
         {
             _connection.text = HudText.Connection(state);
+            // Without the host the world stands still, and the bar is what says why.
+            _fader.Keep(_root.Q("world-bar"), state.Phase != ConnectionPhase.Connected);
             _light.EnableInClassList("live", state.Phase == ConnectionPhase.Connected);
             _light.EnableInClassList("lost", state.Phase is ConnectionPhase.Disconnected or ConnectionPhase.Incompatible);
             ShowStatus();
@@ -167,73 +292,53 @@ namespace Srishti.Runtime.Hud
             var status = client.Store.Status;
             var isLive = status != null && client.Connection.Phase == ConnectionPhase.Connected;
             _play.SetEnabled(isLive);
+            _step.SetEnabled(isLive);
+            _store.SetEnabled(isLive);
             foreach (var (button, _) in _speeds) button.SetEnabled(isLive);
-            Show(_pace, status != null);
-            Show(_notice, !string.IsNullOrEmpty(status?.Notice));
+            foreach (var part in _root.Query(className: "needs-world").ToList()) Parts.Show(part, status != null);
+            Parts.Show(_notice, !string.IsNullOrEmpty(status?.Notice));
+            _flyout?.Refresh();
+            _inspector.Refresh();
             if (status == null) return;
+
+            _viewers.text = Wording.Count(status.Observers);
             _world.text = status.Name;
+            _sky.Glyph = status.IsDaylight ? "sun" : "moon";
             _date.text = HudText.Date(status);
             _pace.text = HudText.Pace(status);
             _pace.EnableInClassList("paused", status.Paused);
             _notice.text = status.Notice;
-            _play.text = status.Paused ? "Play" : "Pause";
+            _playIcon.Glyph = status.Paused ? "play" : "pause";
+            _play.tooltip = status.Paused ? "Play (Space)" : "Pause (Space)";
+            Parts.Show(_step, status.Paused);
             foreach (var (button, speed) in _speeds)
                 button.EnableInClassList("chosen", speed is double s ? HudText.IsSpeed(status, s) : status.MaxSpeed);
+
+            var minds = status.Cognition is { Enabled: true } c ? c : null;
+            Parts.Show(_minds.parent, minds != null);
+            if (minds != null) _minds.text = $"{minds.InFlight}/{minds.InFlight + minds.Waiting}";
+            var spend = WorldPanels.Spend(status.Cognition);
+            Parts.Show(_spend.parent, spend != null);
+            _spend.text = spend ?? "";
+            ShowTone(_spend, WorldPanels.SpendTone(status.Cognition));
+            Parts.Show(_storage.parent, status.Durability != null);
+            _storage.text = WorldPanels.Storage(status.Durability?.Backend);
+            ShowTone(_storage.parent, WorldPanels.SavedTone(status.Durability));
+            if (Parts.Shown(_more)) _finePrint.Show(WorldPanels.Details(status));
         }
 
-        void ShowSelection()
+        static void ShowTone(VisualElement element, Tone tone)
         {
-            var status = client.Store.Status;
-            InspectorCard card = null;
-            if (status != null)
-            {
-                if (selection.Settlement is { } settlement) card = InspectorCard.Of(settlement, status, client.Store.Describe);
-                else if (selection.Record is { } record) card = InspectorCard.Of(record, status, client.Store.Describe);
-            }
-            Show(_card, card != null);
-            if (card == null) return;
-            _title.text = card.Title;
-            _subtitle.text = card.Subtitle;
-            Show(_follow, selection.IsMover);
-            _rows.Clear();
-            foreach (var row in card.Rows)
-            {
-                var line = Box("row");
-                line.Add(Text(row.Name, "row-name"));
-                line.Add(Text(row.Text, "row-text"));
-                _rows.Add(line);
-            }
-            _meters.Clear();
-            foreach (var meter in card.Meters)
-            {
-                var line = Box("meter");
-                line.Add(Text(meter.Name, "row-name"));
-                var track = Box("meter-track");
-                var fill = Box("meter-fill");
-                fill.style.width = Length.Percent(Mathf.Clamp01(meter.Value) * 100);
-                var trouble = meter.IsNeed ? meter.Value : 1 - meter.Value;
-                fill.EnableInClassList("fair", trouble > 0.4f && trouble <= 0.7f);
-                fill.EnableInClassList("bad", trouble > 0.7f);
-                track.Add(fill);
-                line.Add(track);
-                line.Add(Text(HudText.Percent(meter.Value), "meter-value"));
-                _meters.Add(line);
-            }
+            element.EnableInClassList("fair", tone == Tone.Fair);
+            element.EnableInClassList("bad", tone == Tone.Bad);
         }
 
-        static VisualElement Box(string style)
+        void OnSelected()
         {
-            var box = new VisualElement();
-            box.AddToClassList(style);
-            return box;
-        }
-
-        static Label Text(string text, string style)
-        {
-            // People's names and reasons are shown as they are, never as markup.
-            var label = new Label(text) { enableRichText = false };
-            label.AddToClassList(style);
-            return label;
+            _inspector.Refresh();
+            _centre.SetEnabled(!selection.Current.Equals(Pick.None));
+            _follow.SetEnabled(selection.IsMover);
+            _flyout.Refresh();
         }
 
         void PlayOrPause()
@@ -241,9 +346,14 @@ namespace Srishti.Runtime.Hud
             if (client.Store.Status is { } status) Command(api => status.Paused ? api.Resume() : api.Pause());
         }
 
-        async void Command(Func<HostApi, Awaitable<RuntimeState>> act)
+        /// <param name="done">What to say when the host has agreed, where nothing else shows it.</param>
+        async void Command(Func<HostApi, Awaitable<RuntimeState>> act, string done = null)
         {
-            if (client.Api == null || client.Connection.Phase != ConnectionPhase.Connected) return;
+            if (client.Api == null || client.Connection.Phase != ConnectionPhase.Connected)
+            {
+                Ask(null);
+                return;
+            }
             if (_asking)
             {
                 _next = act;
@@ -255,7 +365,7 @@ namespace Srishti.Runtime.Hud
             {
                 var now = await act(asked);
                 if (_root == null) return;
-                Show(_problem, false);
+                Say(done);
                 // A busy host is slow to send its next status, but has just said what that will be.
                 if (asked == client.Api && client.Store.Status is { } status)
                 {
@@ -269,11 +379,11 @@ namespace Srishti.Runtime.Hud
                 _next = null;
                 if (e.Status == 401)
                 {
-                    OpenSettings();
-                    Complain(string.IsNullOrEmpty(client.Api.AdminToken) ? "This host needs its admin token: enter it in Settings." : "The host did not accept the admin token.");
+                    if (_flyout.Open != PanelId.Settings) _flyout.Show(PanelId.Settings);
+                    Say(string.IsNullOrEmpty(client.Api.AdminToken) ? "This host needs its admin token: enter it in Settings." : "The host did not accept the admin token.", true);
                     _token.Focus();
                 }
-                else Complain($"The host did not do it: {e.Message}");
+                else Say($"The host did not do it: {e.Message}", true);
             }
             finally
             {
@@ -281,29 +391,34 @@ namespace Srishti.Runtime.Hud
                 var next = _next;
                 _next = null;
                 if (next != null && _root != null) Command(next);
+                if (!_asking) Ask(null);
             }
         }
 
-        void Complain(string problem)
+        /// <summary>Shows a line over the playback bar for a while; null takes it away.</summary>
+        void Say(string text, bool isProblem = false)
         {
-            _problem.text = problem;
-            Show(_problem, true);
-            _problemUntil = Time.unscaledTime + ProblemSeconds;
+            Parts.Show(_message, text != null);
+            _messageUntil = text == null ? 0 : Time.unscaledTime + MessageSeconds;
+            if (text == null) return;
+            _message.text = text;
+            _message.EnableInClassList("bad", isProblem);
+            // With the interface hidden a problem would go unseen.
+            if (isProblem) Parts.Show(_hud, true);
         }
 
-        void OpenSettings()
+        void FillSettings()
         {
             _host.SetValueWithoutNotify(client.Address ?? "");
             _tokenShown = client.Api?.AdminToken ?? "";
             _token.SetValueWithoutNotify(_tokenShown);
-            Show(_settings, true);
         }
 
         void Save()
         {
             if (!HostAddress.TryParse(_host.value, out var host))
             {
-                Complain($"“{_host.value}” is not a host address. It looks like {HostAddress.Default}.");
+                Say($"“{_host.value}” is not a host address. It looks like {HostAddress.Default}.", true);
                 return;
             }
             var moves = !HostAddress.TryParse(client.Address, out var old) || old.Http != host.Http;
@@ -316,12 +431,8 @@ namespace Srishti.Runtime.Hud
                 client.Connect(_host.value);
             }
             else client.Api.AdminToken = SavedHost.Token(host);
-            _token.SetValueWithoutNotify("");
-            Show(_problem, false);
-            Show(_settings, false);
+            _flyout.Show(PanelId.None);
+            Say("Saved.");
         }
-
-        static bool Shown(VisualElement element) => !element.ClassListContains("hidden");
-        static void Show(VisualElement element, bool visible) => element.EnableInClassList("hidden", !visible);
     }
 }

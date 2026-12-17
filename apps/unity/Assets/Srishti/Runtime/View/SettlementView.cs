@@ -5,6 +5,7 @@ using Srishti.Core.View;
 using Srishti.Runtime.World;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.UIElements;
 
 namespace Srishti.Runtime.View
 {
@@ -41,7 +42,8 @@ namespace Srishti.Runtime.View
         readonly List<long> _gone = new();
         readonly List<LabelWish> _wishes = new(), _shown = new();
         Material _paint;
-        GUIStyle _style;
+        readonly Dictionary<long, Label> _labels = new();
+        VisualElement _names;
         bool _changed;
 
         void OnEnable()
@@ -51,6 +53,7 @@ namespace Srishti.Runtime.View
             client.Store.StatusChanged += OnStatus;
             client.Store.SnapshotApplied += OnWorld;
             landscape.Built += OnBuilt;
+            RenderPipelineManager.beginContextRendering += PlaceNames;
             OnBuilt();
         }
 
@@ -59,8 +62,18 @@ namespace Srishti.Runtime.View
             client.Store.StatusChanged -= OnStatus;
             client.Store.SnapshotApplied -= OnWorld;
             landscape.Built -= OnBuilt;
+            RenderPipelineManager.beginContextRendering -= PlaceNames;
             Clear();
             Destroy(_paint);
+        }
+
+        /// <summary>
+        /// The camera takes its place for the frame after the panels have been laid out, so names
+        /// placed then would trail a frame behind it; just before drawing they are where they belong.
+        /// </summary>
+        void PlaceNames(ScriptableRenderContext context, List<Camera> cameras)
+        {
+            if (landscape.Ready && Settlements is { } settlements) Names(settlements);
         }
 
         void OnStatus(WorldStatus before, WorldStatus now) => _changed = true;
@@ -76,6 +89,7 @@ namespace Srishti.Runtime.View
         {
             foreach (var ring in _rings.Values) Destroy(ring.Line.gameObject);
             _rings.Clear();
+            ForgetNames();
         }
 
         List<SettlementSummary> Settlements => client.Store.Status?.Population?.Settlements;
@@ -103,6 +117,7 @@ namespace Srishti.Runtime.View
             {
                 Destroy(_rings[id].Line.gameObject);
                 _rings.Remove(id);
+                if (_labels.Remove(id, out var label)) label.RemoveFromHierarchy();
             }
             foreach (var s in settlements)
             {
@@ -137,36 +152,61 @@ namespace Srishti.Runtime.View
             return line;
         }
 
-        // Until the real interface in phase 8.
-        void OnGUI()
+        /// <summary>The names float over the world, under the panels.</summary>
+        void Names(List<SettlementSummary> settlements)
         {
-            if (Event.current.type != EventType.Repaint || !landscape.Ready || Settlements is not { } settlements) return;
-            var scale = Screen.height / 1080f;
-            _style ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Overflow };
-            _style.fontSize = Mathf.Max(11, Mathf.RoundToInt(20 * scale));
+            if (_names == null)
+            {
+                if (FindAnyObjectByType<UIDocument>()?.rootVisualElement is not { panel: not null } root) return;
+                _names = new VisualElement { name = "place-names", pickingMode = PickingMode.Ignore };
+                _names.AddToClassList("place-names");
+                root.Insert(0, _names);
+            }
+            var panel = _names.panel;
             _wishes.Clear();
             var eye = view.transform.position;
             var within = NamesWithin + NamesPerMetreUp * Mathf.Max(eye.y - landscape.SurfaceAt(eye.x, eye.z), 0);
             foreach (var s in settlements)
             {
                 if (string.IsNullOrEmpty(s.Name) || !_rings.TryGetValue(s.Id, out var ring)) continue;
-                var at = view.WorldToScreenPoint(ring.Centre + Vector3.up * NameHeight);
+                var top = ring.Centre + Vector3.up * NameHeight;
+                var away = view.WorldToScreenPoint(top).z;
                 // Someone in the middle of a village needs no sign.
-                if (at.z < Mathf.Min(ring.Radius * 0.6f, 60) || at.z > within) continue;
-                var size = _style.CalcSize(new GUIContent(s.Name));
-                _wishes.Add(new LabelWish { Id = s.Id, X = Mathf.Round(at.x), Y = Mathf.Round(Screen.height - at.y), Width = size.x, Height = size.y, Weight = s.Residents });
+                if (away < Mathf.Min(ring.Radius * 0.6f, 60) || away > within) continue;
+                var label = NameOf(s);
+                var at = RuntimePanelUtils.CameraTransformWorldToPanel(panel, top, view);
+                var size = label.MeasureTextSize(s.Name, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                // A name half off the screen is no help.
+                var room = _names.layout;
+                if (at.x - size.x / 2 < 0 || at.x + size.x / 2 > room.width || at.y - size.y / 2 < 0 || at.y + size.y / 2 > room.height) continue;
+                _wishes.Add(new LabelWish { Id = s.Id, X = Mathf.Round(at.x), Y = Mathf.Round(at.y), Width = size.x, Height = size.y, Weight = s.Residents });
             }
             LabelLayout.Choose(_wishes, _shown);
-            foreach (var label in _shown)
+            foreach (var label in _labels.Values) label.style.display = DisplayStyle.None;
+            foreach (var wish in _shown)
             {
-                var name = settlements.Find(s => s.Id == label.Id).Name;
-                var box = new Rect(label.X - label.Width / 2, label.Y - label.Height / 2, label.Width, label.Height);
-                _style.normal.textColor = new Color(0, 0, 0, 0.75f);
-                foreach (var off in new[] { new Vector2(1.5f, 1.5f), new Vector2(-1, 1), new Vector2(1, -1), new Vector2(-1, -1) })
-                    _style.Draw(new Rect(box.position + off * scale, box.size), name, false, false, false, false);
-                _style.normal.textColor = Color.Lerp(Gold, Color.white, 0.5f);
-                _style.Draw(box, name, false, false, false, false);
+                var label = _labels[wish.Id];
+                label.style.display = DisplayStyle.Flex;
+                label.style.translate = new Translate(wish.X - wish.Width / 2, wish.Y - wish.Height / 2);
             }
+        }
+
+        Label NameOf(SettlementSummary s)
+        {
+            if (!_labels.TryGetValue(s.Id, out var label))
+            {
+                _labels[s.Id] = label = new Label { pickingMode = PickingMode.Ignore, enableRichText = false };
+                label.AddToClassList("place-name");
+                _names.Add(label);
+            }
+            label.text = s.Name;
+            return label;
+        }
+
+        void ForgetNames()
+        {
+            foreach (var label in _labels.Values) label.RemoveFromHierarchy();
+            _labels.Clear();
         }
     }
 }

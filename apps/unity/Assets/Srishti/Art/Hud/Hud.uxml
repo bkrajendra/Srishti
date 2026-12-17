@@ -1,57 +1,170 @@
-<ui:UXML xmlns:ui="UnityEngine.UIElements">
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:s="Srishti.Runtime.Hud">
     <Style src="Hud.uss" />
     <ui:VisualElement name="hud" class="hud" picking-mode="Ignore">
-        <ui:VisualElement name="bar" class="panel bar">
-            <ui:Label text="Srishti" class="brand" />
-            <ui:VisualElement class="chip">
-                <ui:VisualElement name="light" class="light" />
-                <ui:Label name="connection" text="Connecting" />
+        <ui:VisualElement class="top" picking-mode="Ignore">
+            <ui:VisualElement name="world-bar" class="panel bar from-top">
+                <s:Icon glyph="sprout" class="accent-text" />
+                <ui:Label text="Srishti" class="brand" />
+                <ui:VisualElement class="chip">
+                    <ui:VisualElement name="light" class="light" />
+                    <ui:Label name="connection" text="Connecting" />
+                </ui:VisualElement>
+                <ui:VisualElement class="pair-of needs-world" tooltip="Watching this world now">
+                    <s:Icon glyph="eye" class="small-icon" />
+                    <ui:Label name="viewers" />
+                </ui:VisualElement>
+                <ui:Label name="world" class="world needs-world" />
+                <ui:VisualElement class="pair-of needs-world">
+                    <s:Icon name="sky" glyph="sun" class="small-icon" />
+                    <ui:Label name="date" />
+                </ui:VisualElement>
+                <ui:Label name="pace" class="chip pace needs-world" />
             </ui:VisualElement>
-            <ui:Label name="world" class="world" />
-            <ui:Label name="date" class="date" />
-            <ui:Label name="pace" class="chip pace" />
+            <ui:VisualElement name="host-bar" class="panel bar from-top needs-world">
+                <ui:VisualElement class="pair-of" tooltip="Minds thinking, of those that want to">
+                    <s:Icon glyph="brain" class="small-icon" />
+                    <ui:Label name="minds" />
+                </ui:VisualElement>
+                <ui:VisualElement class="pair-of" tooltip="Spent on models this month, and the cap">
+                    <ui:Label name="spend" />
+                </ui:VisualElement>
+                <ui:VisualElement class="pair-of" tooltip="Where the host keeps the world">
+                    <s:Icon glyph="db" class="small-icon" />
+                    <ui:Label name="storage" />
+                </ui:VisualElement>
+                <ui:Button name="open-more" focusable="false" class="round small-round" tooltip="More about this world">
+                    <s:Icon glyph="more" />
+                </ui:Button>
+            </ui:VisualElement>
         </ui:VisualElement>
         <ui:Label name="notice" class="panel notice hidden" />
+        <ui:VisualElement name="more" class="panel more hidden from-top">
+            <ui:VisualElement name="fine-print" />
+        </ui:VisualElement>
 
-        <ui:VisualElement name="card" class="panel card hidden">
-            <ui:VisualElement class="card-head">
-                <ui:VisualElement class="card-titles">
-                    <ui:Label name="title" class="title" />
-                    <ui:Label name="subtitle" class="faint" />
+        <ui:VisualElement name="rail" class="panel rail from-left" />
+        <ui:VisualElement class="beside-rail" picking-mode="Ignore">
+            <ui:VisualElement name="flyout" class="panel flyout hidden from-left">
+                <ui:VisualElement class="flyout-head">
+                    <s:Icon name="flyout-icon" class="accent-text" />
+                    <ui:Label name="flyout-title" class="title flyout-title" />
+                    <ui:Button name="flyout-close" focusable="false" class="round small-round" tooltip="Close (Esc)">
+                        <s:Icon glyph="close" />
+                    </ui:Button>
                 </ui:VisualElement>
-                <ui:Button name="close" text="Close" focusable="false" class="pill small" tooltip="Esc" />
-            </ui:VisualElement>
-            <ui:ScrollView name="details" class="details">
-                <ui:VisualElement name="rows" />
-                <ui:VisualElement name="meters" class="meters" />
-            </ui:ScrollView>
-            <ui:VisualElement class="card-foot">
-                <ui:Button name="follow" text="Follow" focusable="false" class="pill" />
-                <ui:Button name="centre" text="Go there" focusable="false" class="pill" />
+                <ui:VisualElement name="history-tabs" class="chips" />
+                <ui:ScrollView name="page" class="page">
+                    <ui:VisualElement name="blocks" />
+                    <ui:Button name="older" text="Older events" focusable="false" class="pill" />
+                    <ui:VisualElement name="calls" />
+                    <ui:VisualElement name="settings">
+                        <ui:Label text="Panels" class="heading" />
+                        <ui:VisualElement class="setting">
+                            <ui:Label text="Fade when nobody moves the mouse" class="setting-name" />
+                            <ui:Button name="settings-fade" focusable="false" class="pill" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="idle" class="chips" />
+                        <ui:Label text="Notices shown at once" class="field-name" />
+                        <ui:VisualElement name="notices-shown" class="chips" />
+                        <ui:Label text="Host" class="heading" />
+                        <ui:Label text="Address" class="field-name" />
+                        <ui:TextField name="host" />
+                        <ui:Label text="Admin token" class="field-name" />
+                        <ui:TextField name="token" password="true" />
+                        <ui:Label text="Only needed to change the world or its clock, when the host has a token. It is saved for this host on this computer as plain, unencrypted text in your user profile. Leave it empty and save to remove it." class="note" />
+                        <ui:VisualElement class="chips">
+                            <ui:Button name="save" text="Save" class="pill chosen" />
+                        </ui:VisualElement>
+                        <ui:Label text="Keys" class="heading" />
+                        <ui:VisualElement name="keys" />
+                        <ui:VisualElement class="chips">
+                            <ui:Button name="quit" text="Quit Srishti" focusable="false" class="pill" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:ScrollView>
+                <ui:VisualElement name="people" class="people">
+                    <ui:TextField name="search" />
+                    <ui:Label name="nobody" text="Nobody by that name." class="note hidden" />
+                    <ui:ListView name="names" class="names" fixed-item-height="44" />
+                </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
 
-        <ui:VisualElement class="foot" picking-mode="Ignore">
-            <ui:VisualElement name="settings" class="panel settings hidden">
-                <ui:Label text="Settings" class="title" />
-                <ui:Label text="Host address" class="field-name" />
-                <ui:TextField name="host" />
-                <ui:Label text="Admin token" class="field-name" />
-                <ui:TextField name="token" password="true" />
-                <ui:Label text="Only needed to pause or change speed, when the host has a token. It is saved for this host on this computer as plain, unencrypted text in your user profile. Leave it empty and save to remove it." class="faint wrap" />
-                <ui:VisualElement class="card-foot">
-                    <ui:Button name="save" text="Save" class="pill chosen" />
-                    <ui:Button name="cancel" text="Cancel" class="pill" />
-                    <ui:VisualElement class="gap" />
-                    <ui:Button name="quit" text="Quit Srishti" class="pill" />
+        <ui:VisualElement class="right-column" picking-mode="Ignore">
+            <ui:VisualElement name="card" class="panel card hidden from-right">
+                <ui:VisualElement class="card-head">
+                    <ui:VisualElement class="card-badge">
+                        <s:Icon name="card-icon" class="accent-text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="card-titles">
+                        <ui:VisualElement class="card-name">
+                            <ui:Label name="title" class="title" />
+                            <ui:Label name="card-id" class="card-id" />
+                        </ui:VisualElement>
+                        <ui:Label name="subtitle" class="faint" />
+                    </ui:VisualElement>
+                    <ui:Button name="close" focusable="false" class="round small-round" tooltip="Close (Esc)">
+                        <s:Icon glyph="close" />
+                    </ui:Button>
+                </ui:VisualElement>
+                <ui:VisualElement name="card-tabs" class="tabs" />
+                <ui:ScrollView name="card-page" class="page">
+                    <ui:VisualElement name="card-blocks" />
+                    <ui:VisualElement name="card-calls" />
+                </ui:ScrollView>
+            </ui:VisualElement>
+            <ui:VisualElement class="grow" picking-mode="Ignore" />
+            <ui:VisualElement name="minimap" class="panel minimap hidden from-right">
+                <ui:VisualElement name="map" class="map" tooltip="Click or drag to look there" />
+                <ui:VisualElement class="map-buttons">
+                    <ui:Button name="map-in" focusable="false" class="round small-round" tooltip="Nearer">
+                        <s:Icon glyph="plus" />
+                    </ui:Button>
+                    <ui:Button name="map-out" focusable="false" class="round small-round" tooltip="Further">
+                        <s:Icon glyph="minus" />
+                    </ui:Button>
+                    <ui:Button name="map-all" focusable="false" class="round small-round" tooltip="Whole world (Home)">
+                        <s:Icon glyph="target" />
+                    </ui:Button>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="problem" class="panel problem hidden" />
-            <ui:VisualElement name="playback" class="panel playback">
-                <ui:Button name="play" text="Pause" focusable="false" class="pill play" tooltip="Space" />
-                <ui:VisualElement name="speeds" class="speeds" />
-                <ui:Button name="open-settings" text="Settings" focusable="false" class="pill" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="toasts" class="toasts" picking-mode="Ignore" />
+        <ui:VisualElement name="banner-place" class="banner-place" picking-mode="Ignore" />
+        <ui:VisualElement name="foot" class="foot from-bottom" picking-mode="Ignore">
+            <ui:VisualElement class="foot-row" picking-mode="Ignore">
+                <ui:VisualElement name="playback" class="panel playback">
+                    <ui:Button name="play" focusable="false" class="round play">
+                        <s:Icon glyph="pause" />
+                    </ui:Button>
+                    <ui:VisualElement name="speeds" class="speeds" />
+                    <ui:Button name="step" focusable="false" class="round" tooltip="Step one hour">
+                        <s:Icon glyph="step" />
+                    </ui:Button>
+                    <ui:Button name="store" focusable="false" class="round" tooltip="Save the world now">
+                        <s:Icon glyph="save" />
+                    </ui:Button>
+                </ui:VisualElement>
+                <ui:VisualElement name="tools" class="panel playback">
+                    <ui:Button name="centre" focusable="false" class="round" tooltip="Go to the selection (C)">
+                        <s:Icon glyph="focus" />
+                    </ui:Button>
+                    <ui:Button name="follow" focusable="false" class="round" tooltip="Follow the selection (F)">
+                        <s:Icon glyph="follow" />
+                    </ui:Button>
+                    <ui:Button name="whole-world" focusable="false" class="round" tooltip="Whole world (Home)">
+                        <s:Icon glyph="reset" />
+                    </ui:Button>
+                    <ui:Button name="fade" focusable="false" class="round">
+                        <s:Icon glyph="eyeOff" />
+                    </ui:Button>
+                </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
+        <ui:VisualElement class="message-place" picking-mode="Ignore">
+            <ui:Label name="message" class="panel message hidden" />
+        </ui:VisualElement>
+        <ui:Label name="tip" class="tip hidden" picking-mode="Ignore" />
     </ui:VisualElement>
 </ui:UXML>

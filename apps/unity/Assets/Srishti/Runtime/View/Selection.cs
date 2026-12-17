@@ -14,7 +14,7 @@ namespace Srishti.Runtime.View
 {
     /// <summary>
     /// What the viewer has selected: a click takes the person, animal, resource, building or settlement
-    /// nearest to it on screen, a click on nothing or Esc clears.
+    /// nearest to it on screen, a click on nothing clears.
     /// </summary>
     public sealed class Selection : MonoBehaviour
     {
@@ -42,6 +42,8 @@ namespace Srishti.Runtime.View
         public event Action Changed;
         /// <summary>There is news of what is selected.</summary>
         public event Action Updated;
+        /// <summary>A click landed on the world rather than on a panel, whatever it found there.</summary>
+        public event Action ClickedWorld;
 
         public WorldEntity Entity => Current.Kind == PickKind.Entity && client.Store.Entities.TryGetValue(Current.Id, out var e) ? e : null;
         public bool IsMover => Entity?.IsMover ?? false;
@@ -138,13 +140,14 @@ namespace Srishti.Runtime.View
 
         void Update()
         {
-            if (!hud.TakesKeys && Keyboard.current is { } keys && keys.escapeKey.wasPressedThisFrame) Select(Pick.None);
             if (Mouse.current is not { } mouse || Cursor.lockState == CursorLockMode.Locked) return;
             var at = mouse.position.ReadValue();
             if (mouse.leftButton.wasPressedThisFrame) _pressedAt = view.pixelRect.Contains(at) && !hud.Covers(at) ? at : null;
             if (!mouse.leftButton.wasReleasedThisFrame || _pressedAt is not { } from) return;
             _pressedAt = null;
-            if ((at - from).magnitude <= DragPixels) Select(PickAt(at));
+            if ((at - from).magnitude > DragPixels) return;
+            Select(PickAt(at));
+            ClickedWorld?.Invoke();
         }
 
         /// <summary>What a click at this place on screen means.</summary>
