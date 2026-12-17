@@ -50,6 +50,7 @@ pub fn generate(config: &WorldConfig) -> Generated {
         home,
         bands,
     );
+    let regions = crate::nav::Regions::build(&terrain);
     let band_of = |i: u32| i as usize * bands / (config.humans.max(1) as usize);
     let ticks_per_year = DAYS_PER_YEAR * i64::from(config.ticks_per_day);
     let females = (config.humans as f32 * config.female_ratio).round() as u32;
@@ -65,7 +66,10 @@ pub fn generate(config: &WorldConfig) -> Generated {
     for i in 0..config.humans {
         let id = next_id();
         let camp = camps[band_of(i)];
-        let position = random_walkable_near(&terrain, &mut rng, camp, 4.0).unwrap_or(camp);
+        // On the camp's side of any river or range.
+        let position = random_walkable_near(&terrain, &mut rng, camp, 4.0)
+            .filter(|p| regions.reachable(camp, *p))
+            .unwrap_or(camp);
         let age_years = rng.random_range(18..=35i64);
         let name = genetics::unique_name(&mut rng, &mut names);
         // Founders are small bands whose members already know each other a little.

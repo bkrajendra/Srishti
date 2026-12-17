@@ -186,7 +186,10 @@ pub fn daily(
         else {
             continue;
         };
-        if !clock.daily_for(id.0) || clock.age_years(human.birth_tick) < BELIEF_AGE {
+        // Beliefs once a day; gatherings at a daytime slot, so no rite is called while
+        // everyone sleeps.
+        let (daily, daytime) = (clock.daily_for(id.0), clock.daytime_for(id.0));
+        if !(daily || daytime) || clock.age_years(human.birth_tick) < BELIEF_AGE {
             continue;
         }
         let (id, pos) = (id.0, pos.0);
@@ -210,49 +213,52 @@ pub fn daily(
         );
         let s = &mut social.0;
 
-        // Beliefs grow under their hardship and fade without it.
-        for b in s.beliefs.values_mut() {
-            if now.contains(&b.cause) {
-                b.strength = (b.strength + BELIEF_GROWTH).min(1.0);
-            } else {
-                b.strength *= BELIEF_DECAY;
-            }
-        }
-        s.beliefs.retain(|_, b| b.strength >= BELIEF_FORGET);
-        // An unexplained hardship may get an explanation; the curious and the fearful
-        // reach for one sooner.
-        let p = pers.0;
-        let readiness = f64::from((p.curiosity + (1.0 - p.courage)) / 2.0);
-        for &cause in &now {
-            if held(s, cause).is_some() || s.beliefs.len() >= MAX_BELIEFS {
-                continue;
-            }
-            if rng.0.random_bool((BELIEF_FORM_CHANCE * readiness).min(1.0)) {
-                let mut name = crate::language::coin(&mut rng.0);
-                if let Some(first) = name.get_mut(0..1) {
-                    first.make_ascii_uppercase();
+        if daily {
+            // Beliefs grow under their hardship and fade without it.
+            for b in s.beliefs.values_mut() {
+                if now.contains(&b.cause) {
+                    b.strength = (b.strength + BELIEF_GROWTH).min(1.0);
+                } else {
+                    b.strength *= BELIEF_DECAY;
                 }
-                s.beliefs.insert(
-                    name.clone(),
-                    Belief {
-                        cause,
-                        strength: BELIEF_FORMED,
-                        since_tick: tick,
-                    },
-                );
-                log.record(
-                    tick,
-                    EventKind::BeliefFormed {
-                        entity: id,
-                        name,
-                        cause,
-                    },
-                );
+            }
+            s.beliefs.retain(|_, b| b.strength >= BELIEF_FORGET);
+            // An unexplained hardship may get an explanation; the curious and the fearful
+            // reach for one sooner.
+            let p = pers.0;
+            let readiness = f64::from((p.curiosity + (1.0 - p.courage)) / 2.0);
+            for &cause in &now {
+                if held(s, cause).is_some() || s.beliefs.len() >= MAX_BELIEFS {
+                    continue;
+                }
+                if rng.0.random_bool((BELIEF_FORM_CHANCE * readiness).min(1.0)) {
+                    let mut name = crate::language::coin(&mut rng.0);
+                    if let Some(first) = name.get_mut(0..1) {
+                        first.make_ascii_uppercase();
+                    }
+                    s.beliefs.insert(
+                        name.clone(),
+                        Belief {
+                            cause,
+                            strength: BELIEF_FORMED,
+                            since_tick: tick,
+                        },
+                    );
+                    log.record(
+                        tick,
+                        EventKind::BeliefFormed {
+                            entity: id,
+                            name,
+                            cause,
+                        },
+                    );
+                }
             }
         }
 
         // Gatherings. One at a time within reach of each other.
-        if s.hosting.is_none()
+        if daytime
+            && s.hosting.is_none()
             && !gathering_near(pos)
             && !called.iter().any(|c| c.distance(pos) <= GATHERING_RANGE)
         {
@@ -322,7 +328,8 @@ pub fn daily(
             .filter(|(k, _)| k.is_food())
             .map(|(_, n)| *n)
             .sum();
-        if food >= HOARD_FOOD
+        if daily
+            && food >= HOARD_FOOD
             && kin.iter().any(|k| {
                 find(*k).is_some_and(|o| o.hunger > HUNGRY_KIN && o.pos.distance(pos) <= 10.0)
             })

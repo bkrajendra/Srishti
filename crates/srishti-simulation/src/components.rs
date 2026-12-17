@@ -138,6 +138,14 @@ impl Clock {
         (self.tick + id.0).is_multiple_of(u64::from(self.ticks_per_day))
     }
 
+    /// Like [`Self::daily_for`], but the slot falls in the daytime half of the day (from a
+    /// quarter of the way through), so what someone decides then happens while others are up.
+    pub fn daytime_for(&self, id: EntityId) -> bool {
+        let tpd = u64::from(self.ticks_per_day);
+        let half = (tpd / 2).max(1);
+        self.tick % tpd == tpd / 4 + id.0 % half
+    }
+
     pub fn is_daylight(&self) -> bool {
         d::WorldTime::from_tick(self.tick, self.ticks_per_day).is_daylight
     }

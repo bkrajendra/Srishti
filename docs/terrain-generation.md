@@ -1,6 +1,6 @@
 # Terrain generation: how it works and rules for realistic landscapes
 
-Status: option B implemented 2026-12-16 (sim 0.25.0), see [section 5](#5-implementation-sim-0250). Applies to new worlds only: a world's terrain is stored in its snapshot (`crates/srishti-domain/src/snapshot.rs`), so existing worlds keep theirs.
+Status: option B implemented 2026-12-16 (sim 0.25.0), reworked 2026-12-17 (sim 0.26.0, [section 6](#6-sim-0260-river-cut-ranges)), see [section 5](#5-implementation-sim-0250). Applies to new worlds only: a world's terrain is stored in its snapshot (`crates/srishti-domain/src/snapshot.rs`), so existing worlds keep theirs.
 
 ## 1. How a world's land was made up to sim 0.24
 
@@ -41,10 +41,10 @@ Each rule is measurable, so a test can check every seed.
 
 | # | Rule | Check |
 |---|---|---|
-| R1 | **Relief scales with map size.** Highest summit above the lowest valley ≈ 0.25 × map width in metres, capped at 320 m (96-tile map: about 240 m; 304-tile: 320 m). | max − min elevation within ±10 % of target |
+| R1 | **Relief scales with map size.** Highest summit above the lowest valley ≈ 0.18 × map width in metres (0.25 until sim 0.26), capped at 320 m (96-tile map: about 173 m; 178 tiles and up: 320 m). | max − min elevation within ±10 % of target |
 | R2 | **Mountains are wide.** A summit's base (land above the surrounding hills) is at least 4 × its height above them. | no tile rises more than R3's limit over its neighbour |
 | R3 | **Slope limits by material** (talus angle; rise per 10 m tile): soil and grass 30° (5.8 m), hills 35° (7.0 m), rock 45° (10 m), cliffs up to 70° only in bands at most 2 tiles long. | per-tile slope histogram; share of cliff tiles under 3 % of mountain area |
-| R4 | **Ranges, not spikes.** Ridged multifractal with domain warping at 30 to 80 tile wavelengths: connected crests with saddles and spurs; summit heights follow a falling distribution (few high, many low). | at most 1 summit above 90 % relief per 5,000 tiles |
+| R4 | **Ranges, not spikes.** Ridged multifractal with domain warping at 30 to 80 tile wavelengths: connected crests with saddles and spurs; summit heights follow a falling distribution (few high, many low). | at most 1 summit above 90 % relief per 4,000 tiles (5,000 until sim 0.26); the highest stands inland with cut flanks |
 | R5 | **Erosion.** Thermal erosion (material slides until R3 holds) then hydraulic erosion (water droplets carve valleys and drop sediment): rounded summits, gullies, scree and fans at mountain feet, flat floodplains. | deterministic per seed; elevation change bounded |
 | R6 | **Water flows downhill.** Fill depressions, compute flow direction and accumulation; rivers start where accumulation passes a threshold and widen downstream; lakes only in filled basins, with a level surface; every world still has a river crossing the map. | every river tile drains to a lower tile, a lake or the map edge; no water tile on a slope over 2° |
 | R7 | **Valley shape.** V-shaped in the mountains, wide floodplains downstream. | cross-section width grows with accumulation |
@@ -84,10 +84,11 @@ Snow and sparse conifers (R8) are drawn by the renderers from height and slope; 
 
 | Rule | Test | Check |
 |---|---|---|
-| R1 | `r1_relief_scales_with_map_size` | relief within ±10 % of `min(0.25 × width m, 320)` |
+| R1 | `r1_relief_scales_with_map_size` | relief within ±10 % of `min(0.18 × width m, 320)` |
 | R2 | `r2_mountains_are_broad` | from the highest summit to its foot (lowlands + 10 % of its height), mean distance ≥ 1.25 × height and minimum ≥ 1 × height. Bases measure 2.5 to 4 × the height: the 4 × of the rule holds on open sides, the main valley and the map edge cut the others short |
 | R3 | `r3_slopes_stay_under_talus_limits` | under 3 % of land over its kind's limit (soil 30°, hill 35°, rock 45°), under 3 % steeper than 45°, Mountain median ≤ 40.5° |
-| R4 | `r4_few_high_summits` | distinct summits above 90 % of the relief with prominence ≥ 10 % of it: at most 1 per 5,000 tiles (maps of 96 tiles and more) |
+| R4 | `r4_few_high_summits` | distinct summits above 90 % of the relief with prominence ≥ 10 % of it: at most 1 per 4,000 tiles (maps of 96 tiles and more) |
+| R4 | `r4_summits_inland_with_cut_flanks` | the highest summit at least 5 % of the map width from every edge; on rings 3 tiles out to a fifth of the map around it, height varies by at least 0.15 × its drop (median), where a plain cone gives about 0 |
 | R5 | `r5_erosion_is_deterministic_and_bounded` | same seed, same land; erosion changes the land but moves no tile more than a quarter of the relief |
 | R6 | `r6_water_flows_downhill_and_lakes_are_level` | every water tile reaches the map edge without climbing; one body of water touches two opposite edges; lakes level and never above their banks |
 | R7 | `r7_valleys_widen_downstream` | land within 3 tiles of big rivers is gentler on average than beside streams high in the mountains |
@@ -116,6 +117,25 @@ Generation takes about 0.1 s for a 96-tile map, 3.2 s for 537 tiles (release bui
 
 Three scenario tests in `crates/srishti-simulation/src/tests.rs` placed a field, a boar, buildings or people on the first walkable spot in one direction, which on the new land could be across a river; they now pick spots reachable on foot (`on_foot`). The raid test takes the first of seeds 3, 7, 11, 42 whose place has a store. The school test gives its teacher no empathy so the lesson chance stays under its 90 % cap with or without a school (with the new seeds' settlements it hit the cap both ways), and counts only seeds that settle within 400 days.
 
-### 5.4 Renderers
+### 5.4 Renderers (0.25.0)
 
 The Unity client's ridge detail in `HeightField.cs` (up to 18 m of creases on steep rock) was tuned for the old spikes and should drop to texture-scale relief on the new land. The browser observer draws the heights as they are.
+
+## 6. Sim 0.26.0: river-cut ranges
+
+The Unity render of 0.25.0 (seeds 42 and 7, `docs/unity-screens/phase4-landform-*.png`) showed three faults, which Rajendra asked to fix on 2026-12-17: the main peak was a plain cone with straight sides; streams ran side by side in straight parallel lines; the highest mountains stood on the map edge.
+
+Causes: the relief (0.25 × width) was too high for the width the ranges had, so thermal settling cut every flank to the talus plane and nothing else survived; the massif term grew towards the east and west edges; on flat valley floors D8 flow runs straight down the valley, so a side stream two or three tiles from the river never meets it.
+
+Changes (`crates/srishti-simulation/src/landform.rs`):
+
+1. **Dissection** (`dissect`, new). The base relief becomes the uplift of a stream-power landscape run (Braun and Willett 2013, implicit): 120 steps, each lifting the land by its uplift, letting each tile cut down towards the tile its water goes to at `0.08 × sqrt(upstream tiles)`, soil creep (0.1 of the 4-neighbour mean) and a talus clamp with 3 m of leeway. Water picks a lower neighbour with odds by slope (stochastic D8) for the first 100 steps, so no grid direction is favoured, then the steepest one, so the last cuts match where the rivers will run. Uplift is the base relief to the power 1.3 plus fine noise. All four edges hold their starting height, so no range piles up against one. Result: branching valleys reaching into the ranges, with ridges and spurs between.
+2. **Inland ranges.** The massif and edge terms fade out over the outer 32 % of the map; the north edge's uplift is capped at 0.3 for its outer fifth.
+3. **Relief 0.18 × width** (R1): flanks stay under the talus slope on average, so gullies and spurs survive settling. The summit power curve is gone; the dissection gives the summit hierarchy.
+4. **Side streams join the river** (`join_side_streams`). A stream within 4 tiles of a bigger river that is not its own course downstream is lifted to just above the river's bank (0.8 m per tile plus 0.3 m, at most 3 m), so it crosses to the river.
+5. **Water leaves over any edge**, north included. The trunk river enters across the north edge from the central 70 % of the row; the gorge fallback keeps off the other edges.
+6. **River threshold** `tiles / 40` (150 to 350): more streams on small maps, for R9's water access.
+
+Measured on seeds 42, 7, 11, 3, 99 at 96 and 304 tiles: the highest summit 15 % to 30 % of the width from the nearest edge (0.25.0: on the edge in 9 of 10 test maps); height around it varies 0.2 to 0.35 × its drop (0.25.0: 0 on most); land steeper than 45° 0 % to 0.8 % (walls of the few gorges, up to 31 m between neighbours there); water within 25 tiles of 70 % to 98 % of walkable land. 40-seed sweep: one world misses R4b (ring spread 0.13 on seed 6 at 96 tiles). Generation: 0.3 s at 96 tiles, 9.8 s at 537 (release).
+
+Other fixes in the same change: founders start on their camp's side of any river (`worldgen`); belief upkeep stays daily but gatherings are called at a daytime slot per person (`Clock::daytime_for`), so no rite is called while everyone sleeps. Tests: the pen fixture wants open ground; the ore test uses seed 3 (on seed 42 the one person spends the 40 days on shelter); the raid fixture's second place must be reachable on foot; the words and wolf-warning tests average over 30 and 150 seeds (their effects hold, 55 against 35 lessons and 10 against 21 bites, but were inside chance on 10 and 60); the crowding test allows two people who reach the same bank spot in one tick two more ticks to part.

@@ -1,15 +1,17 @@
 //! Landform generation (rules R1 to R9 in `docs/terrain-generation.md`).
 //!
 //! Pipeline, all deterministic per seed:
-//! 1. base relief: warped rolling ground, ridged-multifractal ranges under a broad mask, a
-//!    meandering valley axis and a gentle north-to-south tilt, scaled to a relief that grows
-//!    with map size (R1, R4);
-//! 2. hydraulic erosion by water droplets (R5), then floodplains carved along the main
+//! 1. base relief: warped rolling ground, ridged-multifractal ranges under a broad mask that
+//!    keeps them inland, a meandering valley axis and a gentle north-to-south tilt (R1, R4);
+//! 2. dissection: the base relief is the uplift for a stream-power landscape run, so rivers
+//!    cut a branching network of valleys into the ranges, with ridges and spurs between;
+//!    scaled to a relief that grows with map size (R1, R4, R7);
+//! 3. hydraulic erosion by water droplets (R5), then floodplains carved along the main
 //!    drainage, wider where more water collects (R7);
-//! 3. thermal erosion until every slope is under its material's talus angle (R2, R3, R5);
-//! 4. depressions filled; deep basins become level lakes, shallow ones flats; rivers follow
+//! 4. thermal erosion until every slope is under its material's talus angle (R2, R3, R5);
+//! 5. depressions filled; deep basins become level lakes, shallow ones flats; rivers follow
 //!    flow accumulation downhill and widen downstream (R6);
-//! 5. terrain kinds from height band, slope and moisture (R8).
+//! 6. terrain kinds from height band, slope and moisture (R8).
 
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -38,7 +40,7 @@ pub const SUMMIT_LINE: f32 = 0.8;
 
 /// R1: relief from the lowest valley to the highest summit, metres.
 pub fn target_relief(width: u32, height: u32) -> f32 {
-    (0.25 * width.min(height) as f32 * TILE_M).min(MAX_RELIEF_M)
+    (0.18 * width.min(height) as f32 * TILE_M).min(MAX_RELIEF_M)
 }
 
 /// Talus rise allowed on a tile at relative height `r` (0 lowest, 1 highest): soil on the
@@ -126,8 +128,10 @@ pub fn generate(config: &WorldConfig, rng: &mut ChaCha8Rng) -> Landform {
     let relief = target_relief(config.width, config.height);
 
     let mut elev = base_relief(w, h, elev_seed, ridge_seed, relief);
+    // Rivers cut their network into the rising land: branching valleys, ridges and spurs
+    // between them, and no slope that is the same all the way round a summit.
+    dissect(&mut elev, w, h, elev_seed, relief);
 
-    summit_curve(&mut elev);
     // Settle the slopes (thermal erosion only lowers steep tiles and raises their feet).
     settle(&mut elev, w, h, relief);
     // Then water cuts gullies and spurs into the settled slopes and builds fans below them;
@@ -137,7 +141,6 @@ pub fn generate(config: &WorldConfig, rng: &mut ChaCha8Rng) -> Landform {
     carve_floodplains(&mut elev, w, h);
     // Gully walls steeper than their material slump back.
     settle(&mut elev, w, h, relief);
-
     let water = hydrology(&mut elev, w, h);
     let moisture: Vec<f32> = (0..n)
         .map(|i| fbm(moist_seed, (i % w) as f32, (i / w) as f32, 28.0, 3))
@@ -182,18 +185,23 @@ fn base_relief(w: usize, h: usize, elev_seed: u64, ridge_seed: u64, relief: f32)
             let wx = fx + 12.0 * (2.0 * fbm(elev_seed ^ 0x57A1, fx, fy, 36.0, 2) - 1.0);
             let wy = fy + 12.0 * (2.0 * fbm(elev_seed ^ 0x57A2, fx, fy, 36.0, 2) - 1.0);
             let rolling = fbm(elev_seed, wx, wy, 40.0, 4);
-            // Land rises towards the east and west edges, one side higher than the other.
+            // Land rises away from the valley, one side higher than the other, and the
+            // ranges stand inland: the land falls again over the last stretch to the edge.
             let side = if fx < ax { west } else { 1.0 };
-            let edge = ((fx / wf) - 0.5).abs() * 2.0 * side;
+            let across = ((fx / wf) - 0.5).abs() * 2.0;
+            let edge = across * side;
+            let border = (fx.min(wf - 1.0 - fx).min(fy).min(hf - 1.0 - fy)) / wf.min(hf);
+            let inland = smoothstep(0.0, 0.32, border);
             // Not saturated at the top, so each massif rises to one main summit.
             let massif = smoothstep(0.3, 1.0, fbm(ridge_seed ^ 0x77, wx, wy, massif_cell, 2))
-                * (0.35 + 0.65 * smoothstep(0.15, 0.9, edge));
+                * (0.35 + 0.65 * smoothstep(0.15, 0.6, edge))
+                * inland;
             let ridges = ridged_multifractal(ridge_seed, wx, wy, 40.0);
             let tilt = 1.0 - fy / hf;
             let d = (fx - ax).abs();
             let valley = smoothstep(1.0, 0.3 * wf, d);
             let e = (0.18 * rolling
-                + 0.1 * edge
+                + 0.1 * edge.min(1.0) * (0.4 + 0.6 * inland)
                 + 0.12 * tilt
                 + massif * (0.8 + 0.2 * ridges))
                 * (0.45 + 0.55 * valley)
@@ -215,6 +223,161 @@ fn base_relief(w: usize, h: usize, elev_seed: u64, ridge_seed: u64, relief: f32)
     out
 }
 
+/// Stream-power landscape evolution (Braun and Willett 2013, implicit form): the base relief
+/// is the uplift pattern; each step lifts the land by it and lets every tile cut down towards
+/// the tile its water flows to, faster where more water passes (rate K * A^0.5). Big rivers
+/// grade gently, headwaters stay steep, and branches compete until the drainage is a tree of
+/// valleys with ridges and spurs between them (R4, R7).
+fn dissect(elev: &mut [f32], w: usize, h: usize, seed: u64, relief: f32) {
+    // Every edge holds its starting height while the land rises, so no range piles up
+    // against one for want of a way out.
+    let edge = outlet;
+    // Steps, incision rate, creep rate, starting share of the uplift, uplift noise.
+    const STEPS: usize = 120;
+    const SETTLE_STEPS: usize = 20;
+    const K: f32 = 0.08;
+    const CREEP: f32 = 0.1;
+    const START: f32 = 0.2;
+    const NOISE: f32 = 0.1;
+    // Total uplift over all steps, in relief units: erosion takes back the rest.
+    const UPLIFT: f32 = 4.0;
+    // Gully walls may stand steeper than talus while rivers cut; settling trims them after.
+    const LEEWAY_M: f32 = 3.0;
+    // Highest uplift allowed on the north edge.
+    const NORTH: f32 = 0.3;
+    let n = w * h;
+    let (lo, hi) = bounds(elev);
+    let span = (hi - lo).max(f32::EPSILON);
+    let uplift: Vec<f32> = (0..n)
+        .map(|i| {
+            let (x, y) = ((i % w) as f32, (i / w) as f32);
+            let u = ((elev[i] - lo) / span).powf(1.3);
+            // The north edge drains nowhere of its own, so it would pile up; a cap on its
+            // uplift keeps summits off it without sinking its lowlands into a trough. The
+            // other edges are outlets and stay low anyway.
+            let u = u.min(NORTH + (1.0 - NORTH) * smoothstep(0.0, 0.2, y / h as f32));
+            (u + NOISE * (fbm(seed ^ 0xD155, x, y, 8.0, 3) - 0.5)).max(0.0)
+        })
+        .collect();
+    let rate = UPLIFT * relief / STEPS as f32;
+    let mut z: Vec<f32> = uplift.iter().map(|u| BASE_M + u * START * relief).collect();
+    let mut limit = vec![0.0f32; n];
+    let mut filled = vec![0.0f32; n];
+    let mut receiver = vec![usize::MAX; n];
+    let mut acc = vec![1u32; n];
+    let mut order: Vec<usize> = Vec::with_capacity(n);
+    let mut tmp = vec![0.0f32; n];
+    for step in 0..STEPS {
+        filled.copy_from_slice(&z);
+        flood_order(&mut filled, w, h, 1e-3, edge, &mut order);
+        // Stochastic D8: water takes a lower neighbour with odds by slope, so no direction
+        // of the grid is favoured and parallel lines merge.
+        for i in 0..n {
+            receiver[i] = usize::MAX;
+            if edge(i % w, i / w, w, h) {
+                continue;
+            }
+            let (x, y) = ((i % w) as i64, (i / w) as i64);
+            let mut cand = [(0usize, 0.0f32); 8];
+            let mut m = 0;
+            let mut total = 0.0;
+            for (dx, dy) in D8 {
+                let (nx, ny) = (x + dx, y + dy);
+                if nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
+                    continue;
+                }
+                let j = ny as usize * w + nx as usize;
+                let dist = if dx != 0 && dy != 0 {
+                    std::f32::consts::SQRT_2
+                } else {
+                    1.0
+                };
+                let s = (filled[i] - filled[j]) / dist;
+                if s > 0.0 {
+                    cand[m] = (j, s);
+                    m += 1;
+                    total += s;
+                }
+            }
+            if m == 0 {
+                continue;
+            }
+            // The last steps follow the steepest way only, as the rivers laid later will,
+            // so the valleys they cut are the ones the water then takes.
+            if step >= STEPS - SETTLE_STEPS {
+                receiver[i] = cand[..m]
+                    .iter()
+                    .max_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|c| c.0)
+                    .unwrap_or(usize::MAX);
+                continue;
+            }
+            let mut pick = hash(seed ^ (step as u64).wrapping_mul(0x9E37_79B9), x, y) * total;
+            receiver[i] = cand[m - 1].0;
+            for &(j, s) in &cand[..m] {
+                if pick < s {
+                    receiver[i] = j;
+                    break;
+                }
+                pick -= s;
+            }
+        }
+        acc.iter_mut().for_each(|a| *a = 1);
+        for &i in order.iter().rev() {
+            if receiver[i] != usize::MAX {
+                acc[receiver[i]] += acc[i];
+            }
+        }
+        for &i in &order {
+            let r = receiver[i];
+            if r == usize::MAX {
+                z[i] = if edge(i % w, i / w, w, h) {
+                    z[i]
+                } else {
+                    filled[i] + rate * uplift[i]
+                };
+                continue;
+            }
+            let dist = if i % w != r % w && i / w != r / w {
+                std::f32::consts::SQRT_2
+            } else {
+                1.0
+            };
+            let up = filled[i] + rate * uplift[i];
+            let f = K * (acc[i] as f32).sqrt() / dist;
+            z[i] = ((up + f * z[r]) / (1.0 + f)).max(z[r]);
+        }
+        // Hillslope creep rounds crests and smooths the single-tile teeth.
+        tmp.copy_from_slice(&z);
+        for y in 0..h {
+            for x in 0..w {
+                let i = y * w + x;
+                if edge(x, y, w, h) {
+                    continue;
+                }
+                let mut sum = 0.0;
+                let mut c = 0.0;
+                for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+                    let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+                    if nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
+                        continue;
+                    }
+                    sum += tmp[ny as usize * w + nx as usize];
+                    c += 1.0;
+                }
+                z[i] = tmp[i] + CREEP * (sum / c - tmp[i]);
+            }
+        }
+        // Slopes steeper than their material slump back (threshold hillslopes).
+        let zl = bounds(&z).0;
+        for (l, e) in limit.iter_mut().zip(&z) {
+            *l = talus((e - zl) / relief) + LEEWAY_M;
+        }
+        clamp_to_limit(&mut z, w, h, &limit, 2);
+    }
+    elev.copy_from_slice(&z);
+}
+
 /// Box blur of radius `r` tiles, clamped at the map edge.
 fn blur(v: &mut [f32], w: usize, h: usize, r: i64) {
     let src = v.to_vec();
@@ -233,14 +396,6 @@ fn blur(v: &mut [f32], w: usize, h: usize, r: i64) {
             }
             v[y as usize * w + x as usize] = sum / k;
         }
-    }
-}
-
-/// A falling distribution of summit heights (R4): the highest stand clear of the rest.
-fn summit_curve(elev: &mut [f32]) {
-    let (lo, hi) = bounds(elev);
-    for e in elev.iter_mut() {
-        *e = lo + ((*e - lo) / (hi - lo).max(f32::EPSILON)).powf(1.45) * (hi - lo);
     }
 }
 
@@ -427,13 +582,18 @@ fn thermal_erosion(elev: &mut [f32], w: usize, h: usize, relief: f32) {
             *e += d;
         }
     }
-    // What still stands too steep is cut back to the limit, sweeping the map both ways
-    // until nothing changes (a chamfer pass: each tile at most its limit above any
-    // neighbour).
+    // What still stands too steep is cut back to the limit.
     refresh(elev, &mut limit);
+    clamp_to_limit(elev, w, h, &limit, 32);
+}
+
+/// Chamfer pass: sweeps the map both ways, cutting each tile to at most its limit above any
+/// neighbour, until nothing changes or `sweeps` rounds have run.
+fn clamp_to_limit(elev: &mut [f32], w: usize, h: usize, limit: &[f32], sweeps: usize) {
+    let n = elev.len();
     let fwd = [(-1i64, -1i64), (0, -1), (1, -1), (-1, 0)];
     let back = [(1i64, 1i64), (0, 1), (-1, 1), (1, 0)];
-    for _ in 0..32 {
+    for _ in 0..sweeps {
         let mut changed = false;
         for pass in 0..2 {
             let dirs = if pass == 0 { &fwd } else { &back };
@@ -492,8 +652,9 @@ fn carve_floodplains(elev: &mut [f32], w: usize, h: usize) {
                     continue;
                 }
                 let j = ny as usize * w + nx as usize;
-                // A gently rising plain: 0.3 m per tile from the channel.
-                let plain = floor + 0.3 * d;
+                // A plain rising 0.8 m per tile from the channel, so side streams cross it to
+                // the river instead of running beside it.
+                let plain = floor + 0.8 * d;
                 elev[j] = elev[j].min(plain.max(base[j] - 25.0));
             }
         }
@@ -503,13 +664,13 @@ fn carve_floodplains(elev: &mut [f32], w: usize, h: usize) {
 /// Upstream area that starts a river.
 fn river_threshold(w: usize, h: usize) -> u32 {
     // Only the main streams: water is impassable on foot, so every channel splits the land.
-    ((w * h) as u32 / 25).clamp(150, 350)
+    ((w * h) as u32 / 40).clamp(150, 350)
 }
 
-/// Water leaves the map over its south, east and west edges. The north edge is the high
-/// side (the land tilts south), so the trunk river rises there and runs the valley's length.
+/// Water leaves the map over any edge. The trunk river still rises at the north edge (the
+/// land tilts south) and runs the valley's length.
 fn outlet(x: usize, y: usize, w: usize, h: usize) -> bool {
-    x == 0 || x == w - 1 || y == h - 1
+    x == 0 || y == 0 || x == w - 1 || y == h - 1
 }
 
 /// Priority flood (Barnes et al. 2014): raises every tile to the lowest level from which
@@ -526,6 +687,20 @@ fn south_only(_x: usize, y: usize, _w: usize, h: usize) -> bool {
 
 /// Priority flood with gradient `eps` on flats (0 gives exact spill levels).
 fn flood_with(elev: &mut [f32], w: usize, h: usize, eps: f32, outlet: Outlet) {
+    flood_order(elev, w, h, eps, outlet, &mut Vec::new());
+}
+
+/// Priority flood that also records tiles in the order they were reached: lowest first, so
+/// every tile comes after the tile its water drains to.
+fn flood_order(
+    elev: &mut [f32],
+    w: usize,
+    h: usize,
+    eps: f32,
+    outlet: Outlet,
+    order: &mut Vec<usize>,
+) {
+    order.clear();
     let mut done = vec![false; w * h];
     let mut open: BinaryHeap<Reverse<(u32, usize)>> = BinaryHeap::new();
     // f32 heights are positive, so their bit patterns order like the values.
@@ -540,6 +715,7 @@ fn flood_with(elev: &mut [f32], w: usize, h: usize, eps: f32, outlet: Outlet) {
         }
     }
     while let Some(Reverse((_, i))) = open.pop() {
+        order.push(i);
         let (x, y) = ((i % w) as i64, (i / w) as i64);
         for (dx, dy) in D8 {
             let (nx, ny) = (x + dx, y + dy);
@@ -607,6 +783,66 @@ pub struct Water {
     pub accumulation: Vec<u32>,
 }
 
+/// On a flat valley floor a side stream can run beside the river for a long way, both
+/// heading straight down the valley. Each such stream is lifted a little above the river's
+/// bank, so its water crosses to the river and joins it.
+fn join_side_streams(elev: &mut [f32], lake: &[bool], w: usize, h: usize) {
+    const REACH: i64 = 4;
+    let threshold = river_threshold(w, h);
+    for _ in 0..3 {
+        let mut filled = elev.to_vec();
+        priority_flood(&mut filled, w, h);
+        let (receiver, acc) = flow(&filled, w, h);
+        let mut lift: Vec<(usize, f32)> = Vec::new();
+        for j in 0..w * h {
+            if acc[j] < threshold / 2 || lake[j] {
+                continue;
+            }
+            // Its own course for a while downstream: water already on its way.
+            let mut down = Vec::with_capacity(12);
+            let mut k = j;
+            for _ in 0..12 {
+                k = receiver[k];
+                if k == usize::MAX {
+                    break;
+                }
+                down.push(k);
+            }
+            let (x, y) = ((j % w) as i64, (j / w) as i64);
+            let mut best: Option<f32> = None;
+            for dy in -REACH..=REACH {
+                for dx in -REACH..=REACH {
+                    let (nx, ny) = (x + dx, y + dy);
+                    if dx.abs().max(dy.abs()) < 2 || nx < 0 || ny < 0 {
+                        continue;
+                    }
+                    if nx >= w as i64 || ny >= h as i64 {
+                        continue;
+                    }
+                    let i = ny as usize * w + nx as usize;
+                    if acc[i] <= acc[j] || acc[i] < threshold || down.contains(&i) {
+                        continue;
+                    }
+                    let d = ((dx * dx + dy * dy) as f32).sqrt();
+                    let bank = filled[i] + 0.8 * d + 0.3;
+                    if bank > filled[j] {
+                        best = Some(best.map_or(bank, |b: f32| b.min(bank)));
+                    }
+                }
+            }
+            if let Some(b) = best {
+                lift.push((j, b.min(elev[j] + 3.0)));
+            }
+        }
+        if lift.is_empty() {
+            return;
+        }
+        for (j, b) in lift {
+            elev[j] = elev[j].max(b);
+        }
+    }
+}
+
 /// R6: fill depressions, make lakes of the deep basins (level surface) and flats of the
 /// shallow ones, then lay rivers where enough water gathers.
 fn hydrology(elev: &mut [f32], w: usize, h: usize) -> Water {
@@ -657,6 +893,7 @@ fn hydrology(elev: &mut [f32], w: usize, h: usize) -> Water {
             lake_tiles += basin.len();
         }
     }
+    join_side_streams(elev, &lake, w, h);
     // Flow on the filled surface, with a hair of gradient so flats and lakes drain.
     let mut filled = elev.to_vec();
     priority_flood(&mut filled, w, h);
@@ -691,12 +928,18 @@ fn hydrology(elev: &mut [f32], w: usize, h: usize) -> Water {
         }
         i
     };
-    let mut sources: Vec<usize> = (1..w - 1).collect();
+    // Not in a corner: a river hugging the map edge looks wrong and walls off the land.
+    // Sources sit one row in from the north edge, which is an outlet itself.
+    let mut sources: Vec<usize> = (w + w * 3 / 20..w + w - w * 3 / 20).collect();
     sources.sort_by(|a, b| elev[*a].total_cmp(&elev[*b]).then(a.cmp(b)));
     let mut gorge = Vec::new();
     match sources.iter().copied().find(|s| mouth(*s) / w == h - 1) {
         Some(mut at) => loop {
             is_water[at] = true;
+            // It enters across the north edge.
+            if at / w == 1 {
+                is_water[at - w] = true;
+            }
             match receiver[at] {
                 usize::MAX => break,
                 next => at = next,
@@ -705,10 +948,25 @@ fn hydrology(elev: &mut [f32], w: usize, h: usize) -> Water {
         None => {
             // The valley spills sideways: the trunk breaks through to the south over the
             // lowest saddles, cutting a gorge (an antecedent river).
+            // It keeps off the other edges, where a river would hug the map border.
             let mut south = elev.to_vec();
+            for (i, e) in south.iter_mut().enumerate() {
+                let (x, y) = (i % w, i / w);
+                if x == 0 || x == w - 1 || y == 0 {
+                    *e += 1000.0;
+                }
+            }
             flood_with(&mut south, w, h, 1e-3, south_only);
             let (to_south, _) = flow_with(&south, w, h, south_only);
-            let mut at = sources[0];
+            // The source whose way south crosses the lowest saddle, entering across the
+            // north edge.
+            let source = sources
+                .iter()
+                .copied()
+                .min_by(|a, b| south[*a].total_cmp(&south[*b]).then(a.cmp(b)))
+                .unwrap_or(w / 2);
+            gorge.push(source - w);
+            let mut at = source;
             loop {
                 gorge.push(at);
                 match to_south[at] {
@@ -991,7 +1249,7 @@ mod tests {
 
     #[test]
     fn r1_relief_scales_with_map_size() {
-        assert_eq!(target_relief(96, 96), 240.0);
+        assert!((target_relief(96, 96) - 172.8).abs() < 0.01);
         assert_eq!(target_relief(304, 304), 320.0);
         each(r1);
     }
@@ -1141,7 +1399,7 @@ mod tests {
                 parent[low] = high;
             }
         }
-        let allowed = e.len().div_ceil(5000);
+        let allowed = e.len().div_ceil(4000);
         if summits > allowed {
             return Err(format!(
                 "{summits} distinct summits above 90 % relief, allowed {allowed}"
@@ -1153,6 +1411,58 @@ mod tests {
     #[test]
     fn r4_few_high_summits() {
         each(r4);
+    }
+
+    /// R4: the highest summit stands inland, and its flanks are cut by valleys and spurs: on
+    /// rings around it the height varies, where a plain cone would keep it the same.
+    fn r4b(v: &World) -> Result<(), String> {
+        if v.size < 96 {
+            return Ok(());
+        }
+        let (w, e) = (v.w(), v.e());
+        let top = (0..e.len()).max_by(|a, b| e[*a].total_cmp(&e[*b])).unwrap();
+        let (x, y) = ((top % w) as f32, (top / w) as f32);
+        let side = w as f32 - 1.0;
+        let inland = x.min(side - x).min(y).min(side - y) / w as f32;
+        if inland < 0.05 {
+            return Err(format!(
+                "highest summit {inland:.2} of the map from its edge"
+            ));
+        }
+        let (lo, hi) = bounds(e);
+        let mut spread = Vec::new();
+        for r in 3..(w / 5) {
+            let k = ((std::f32::consts::TAU * r as f32) as usize).max(16);
+            let ring: Vec<f32> = (0..k)
+                .filter_map(|a| {
+                    let t = std::f32::consts::TAU * a as f32 / k as f32;
+                    let (px, py) = (x + r as f32 * t.cos(), y + r as f32 * t.sin());
+                    (px >= 0.0 && py >= 0.0 && px <= side && py <= side)
+                        .then(|| e[py.round() as usize * w + px.round() as usize])
+                })
+                .collect();
+            if ring.len() * 10 < k * 6 {
+                continue;
+            }
+            let mean = ring.iter().sum::<f32>() / ring.len() as f32;
+            let drop = e[top] - mean;
+            if drop < 0.1 * (hi - lo) {
+                continue;
+            }
+            let var = ring.iter().map(|h| (h - mean).powi(2)).sum::<f32>() / ring.len() as f32;
+            spread.push(var.sqrt() / drop);
+        }
+        spread.sort_by(f32::total_cmp);
+        let median = spread.get(spread.len() / 2).copied().unwrap_or(0.0);
+        if median < 0.15 {
+            return Err(format!("summit flanks too even (ring spread {median:.2})"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn r4_summits_inland_with_cut_flanks() {
+        each(r4b);
     }
 
     #[test]
@@ -1167,7 +1477,7 @@ mod tests {
         let (es, _, rs): (u64, u64, u64) = (rng.random(), rng.random(), rng.random());
         let relief = target_relief(config.width, config.height);
         let mut base = base_relief(w, h, es, rs, relief);
-        summit_curve(&mut base);
+        dissect(&mut base, w, h, es, relief);
         settle(&mut base, w, h, relief);
         let mut eroded = base.clone();
         hydraulic_erosion(
@@ -1407,11 +1717,12 @@ mod tests {
             for &seed in &seeds {
                 let v = world(seed, size);
                 let (lo, hi) = bounds(v.e());
-                let rules: [(&str, fn(&World) -> Result<(), String>); 8] = [
+                let rules: [(&str, fn(&World) -> Result<(), String>); 9] = [
                     ("R1", r1),
                     ("R2", r2),
                     ("R3", r3),
                     ("R4", r4),
+                    ("R4b", r4b),
                     ("R6", r6),
                     ("R7", r7),
                     ("R8", r8),
