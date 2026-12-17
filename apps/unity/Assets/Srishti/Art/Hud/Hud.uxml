@@ -73,6 +73,10 @@
                             <ui:Button name="settings-fade" focusable="false" class="pill" />
                         </ui:VisualElement>
                         <ui:VisualElement name="idle" class="chips" />
+                        <ui:VisualElement name="blur-setting" class="setting">
+                            <ui:Label text="Blur the world behind panels" class="setting-name" />
+                            <ui:Button name="settings-blur" focusable="false" class="pill" />
+                        </ui:VisualElement>
                         <ui:Label text="Notices shown at once" class="field-name" />
                         <ui:VisualElement name="notices-shown" class="chips" />
                         <ui:Label text="Host" class="heading" />

@@ -14,6 +14,9 @@
 }
 .hidden { display: none; }
 .panel { background-color: var(--glass); border-radius: 26px; border-width: 1px; border-color: var(--line); }
+/* Frosted: an opaque tint over which Backdrop.cs lays the blurred world, weighed as the web's 0.52 glass. */
+.hud.blurred { --glass: rgb(34, 38, 30); }
+.hud.blurred .panel { background-repeat: no-repeat; -unity-background-image-tint-color: rgba(255, 255, 255, 0.48); }
 .icon { width: 22px; height: 22px; flex-shrink: 0; }
 .small-icon { width: 19px; height: 19px; margin-right: 7px; color: var(--faint); }
 .accent-text { color: var(--accent); }

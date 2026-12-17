@@ -44,6 +44,8 @@ namespace Srishti.Runtime.Hud
         Inspector _inspector;
         Notices _notices;
         AdminForms _forms;
+        Backdrop _backdrop;
+        const string BlurKey = "srishti.blur";
         Minimap _minimap;
         readonly List<Button> _shownChoices = new();
         Fader _fader;
@@ -195,6 +197,11 @@ namespace Srishti.Runtime.Hud
             _root.Q<Button>("quit").clicked += Application.Quit;
             foreach (var seconds in Fader.IdleChoices) _idleChoices.Add(Parts.Pill(_root.Q("idle"), $"{seconds} s", () => ChooseFade(true, seconds)));
             ChooseFade(_fader.IsOn, _fader.IdleSeconds);
+            _backdrop = new Backdrop(_root, _hud, rig.View);
+            _root.Q<Button>("settings-blur").clicked += () => ChooseBlur(!_backdrop.IsOn);
+            Parts.Show(_root.Q("blur-setting"), _backdrop.CanBlur);
+            // Medium, the 60 fps tier on a GTX 1050 Ti, has no room for it in busy views; High has.
+            ChooseBlur(PlayerPrefs.GetInt(BlurKey, QualitySettings.GetQualityLevel() > 0 ? 1 : 0) == 1, save: false);
         }
 
         void OnDisable()
@@ -208,6 +215,7 @@ namespace Srishti.Runtime.Hud
             selection.ClickedWorld -= OnClickedWorld;
             _flyout.Dispose();
             _inspector.Dispose();
+            _backdrop.Dispose();
             _notices.Dispose();
             _minimap.Dispose();
             _shownChoices.Clear();
@@ -246,6 +254,7 @@ namespace Srishti.Runtime.Hud
             _notices.Update();
             _minimap.Update();
             _tips.Update();
+            _backdrop.Update();
         }
 
         /// <summary>Drop-down lists open at the top of the panel, outside the interface's own styles; they get them there too.</summary>
@@ -294,6 +303,17 @@ namespace Srishti.Runtime.Hud
         {
             _notices.Choose(shown);
             for (var i = 0; i < _shownChoices.Count; i++) _shownChoices[i].EnableInClassList("chosen", NoticeBoard.ShownChoices[i] == shown);
+        }
+
+        void ChooseBlur(bool isOn, bool save = true)
+        {
+            _backdrop.IsOn = isOn;
+            var setting = _root.Q<Button>("settings-blur");
+            setting.text = _backdrop.IsOn ? "On" : "Off";
+            setting.EnableInClassList("chosen", _backdrop.IsOn);
+            if (!save) return;
+            PlayerPrefs.SetInt(BlurKey, isOn ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         void ChooseFade(bool isOn, int seconds)
