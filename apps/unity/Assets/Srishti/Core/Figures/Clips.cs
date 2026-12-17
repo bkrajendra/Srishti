@@ -17,6 +17,21 @@ namespace Srishti.Core.Figures
     }
 
     /// <summary>
+    /// How movement looks when the clock runs faster than legs can follow. At its normal speed a minute
+    /// passes each second and people of true size cover about 10 m in it. Legs stop at a brisk run and the
+    /// body glides on, as in a time-lapse; far beyond that everyone walks calmly while the land goes by.
+    /// </summary>
+    public static class TimeLapse
+    {
+        /// <summary>Fastest a run is played, over its own pace.</summary>
+        public const float BriskRun = 1.3f;
+        /// <summary>Metres per second, for someone full grown, from which they walk calmly, and down to which they keep to it.</summary>
+        const float CalmFrom = 30, CalmDownTo = 22;
+
+        public static bool IsCalm(float speed, string current) => speed > (current is "run" or null ? CalmFrom : CalmDownTo);
+    }
+
+    /// <summary>
     /// Which movement shows what a person is doing, as in the web observer (apps/web/src/world3d/humans.ts).
     /// </summary>
     public static class HumanClips
@@ -38,11 +53,7 @@ namespace Srishti.Core.Figures
         const float FastestWalk = 2.6f;
         /// <summary>A runner keeps running down to this, so that small changes of speed don't switch back and forth.</summary>
         const float SlowestRun = 2.1f;
-        /// <summary>
-        /// At the clock's normal speed a minute passes each second, and people of true size cover about
-        /// 10 m in it. Legs keep up to here; above it, feet slide.
-        /// </summary>
-        public const float FastestRun = 4.5f;
+        const float FastestLimp = 2, FastestCarry = 2.2f;
 
         /// <param name="activity">Unknown before the host has said.</param>
         /// <param name="speed">Over the ground as drawn, in metres per second for someone of adult size.</param>
@@ -52,16 +63,18 @@ namespace Srishti.Core.Figures
         {
             if (speed > Moving)
             {
-                if (activity is ActivityKind.Flee or ActivityKind.Hunt) return AsRun(MathF.Max(speed, 1.6f));
-                var carries = activity is ActivityKind.Store or ActivityKind.Fetch;
-                var (clip, pace) = injured ? ("injured", Limp) : carries ? ("walk_carry", WalkCarry) : ("walk", Walk);
+                var calm = TimeLapse.IsCalm(speed, current);
+                if (activity is ActivityKind.Flee or ActivityKind.Hunt) return calm ? new ClipChoice("run") : AsRun(MathF.Max(speed, 1.6f));
+                if (injured) return new ClipChoice("injured", calm ? 1 : Math.Clamp(speed / Limp, 0.6f, FastestLimp));
+                if (activity is ActivityKind.Store or ActivityKind.Fetch) return new ClipChoice("walk_carry", calm ? 1 : Math.Clamp(speed / WalkCarry, 0.6f, FastestCarry));
+                if (calm) return new ClipChoice("walk");
                 if (speed > Walk * (current == "run" ? SlowestRun : FastestWalk)) return AsRun(speed);
-                return new ClipChoice(clip, Math.Clamp(speed / pace, 0.5f, speed > pace * FastestWalk ? FastestRun : FastestWalk));
+                return new ClipChoice("walk", Math.Clamp(speed / Walk, 0.5f, FastestWalk));
             }
             return new ClipChoice(Standing(activity, injured, tired, id % 2 == 0));
         }
 
-        static ClipChoice AsRun(float speed) => new("run", Math.Clamp(speed / Run, 0.7f, FastestRun));
+        static ClipChoice AsRun(float speed) => new("run", Math.Clamp(speed / Run, 0.7f, TimeLapse.BriskRun));
 
         static string Standing(ActivityKind activity, bool injured, bool tired, bool even) => activity switch
         {
@@ -118,9 +131,14 @@ namespace Srishti.Core.Figures
         public ClipChoice Choose(ActivityKind activity, float speed, string current)
         {
             if (speed > Moving)
-                return activity is ActivityKind.Flee or ActivityKind.Hunt || speed > Walk * (current == "run" ? SlowestRun : FastestWalk)
-                    ? new ClipChoice("run", Math.Clamp(speed / Run, 0.6f, HumanClips.FastestRun))
+            {
+                var calm = TimeLapse.IsCalm(speed, current);
+                var flees = activity is ActivityKind.Flee or ActivityKind.Hunt;
+                if (calm) return new ClipChoice(flees ? "run" : "walk");
+                return flees || speed > Walk * (current == "run" ? SlowestRun : FastestWalk)
+                    ? new ClipChoice("run", Math.Clamp(speed / Run, 0.6f, TimeLapse.BriskRun))
                     : new ClipChoice("walk", Math.Clamp(speed / Walk, 0.5f, FastestWalk));
+            }
             return new ClipChoice(activity switch
             {
                 ActivityKind.Sleep => "sleep",

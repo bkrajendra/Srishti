@@ -67,17 +67,47 @@ namespace Srishti.Core.Tests
         }
 
         [Test]
-        public void Feet_do_not_slide_up_to_the_normal_speed_of_the_clock()
+        public void Feet_hold_the_ground_up_to_a_brisk_run()
         {
-            // About one tile a minute, a minute a second: 10 m/s at 1x and 1 m/s at 0.1x.
-            var paces = new Dictionary<string, float> { ["walk"] = HumanClips.Walk, ["run"] = HumanClips.Run, ["walk_carry"] = HumanClips.WalkCarry, ["injured"] = HumanClips.Limp };
-            foreach (var activity in new[] { ActivityKind.Wander, ActivityKind.Store })
-                foreach (var injured in new[] { false, true })
-                    for (var speed = 0.4f; speed < 10.5f; speed += 0.1f)
+            // A tenth of the clock's normal speed is about 1 m/s.
+            for (var speed = 0.4f; speed < HumanClips.Run * TimeLapse.BriskRun; speed += 0.05f)
+            {
+                var choice = Human(ActivityKind.Wander, speed);
+                Assert.That(choice.Rate * (choice.Clip == "run" ? HumanClips.Run : HumanClips.Walk), Is.EqualTo(speed).Within(0.01f), $"{speed}");
+            }
+            Same(Human(ActivityKind.Wander, 1), "walk", 1 / 0.78f);
+        }
+
+        [Test]
+        public void Legs_never_go_faster_than_a_brisk_run_however_fast_the_clock()
+        {
+            foreach (ActivityKind kind in Enum.GetValues(typeof(ActivityKind)))
+                foreach (var current in new[] { null, "walk", "run" })
+                    for (var speed = 0.1f; speed < 2000; speed *= 1.1f)
                     {
-                        var choice = Human(activity, speed, injured: injured);
-                        Assert.That(choice.Rate * paces[choice.Clip], Is.EqualTo(speed).Within(0.01f), $"{activity} {injured} {speed}");
+                        Assert.That(Human(kind, speed, current).Clip == "run" ? Human(kind, speed, current).Rate : 0, Is.LessThanOrEqualTo(TimeLapse.BriskRun));
+                        Assert.That(Human(kind, speed, current, injured: true).Rate, Is.LessThanOrEqualTo(2.6f));
+                        foreach (Species species in Enum.GetValues(typeof(Species)))
+                        {
+                            var choice = AnimalClips.Of(species).Choose(kind, speed, current);
+                            Assert.That(choice.Rate, Is.LessThanOrEqualTo(choice.Clip == "run" ? TimeLapse.BriskRun : 2.4f));
+                        }
                     }
+            Same(Human(ActivityKind.Wander, 10), "run", TimeLapse.BriskRun);
+            Same(Human(ActivityKind.Store, 10), "walk_carry", 2.2f);
+            Same(Human(ActivityKind.Wander, 10, injured: true), "injured", 2);
+        }
+
+        [Test]
+        public void At_ten_times_the_clock_everyone_walks_calmly()
+        {
+            Same(Human(ActivityKind.Wander, 100, "run"), "walk", 1);
+            Same(Human(ActivityKind.Flee, 100, "run"), "run", 1);
+            Same(AnimalClips.Of(Species.Rabbit).Choose(ActivityKind.Wander, 100, "run"), "walk", 1);
+            // No switching back and forth around the limit.
+            Assert.That(Human(ActivityKind.Wander, 25, "run").Clip, Is.EqualTo("run"));
+            Assert.That(Human(ActivityKind.Wander, 25, "walk").Clip, Is.EqualTo("walk"));
+            Assert.That(Human(ActivityKind.Wander, 20, "walk").Clip, Is.EqualTo("run"));
         }
 
         [Test]

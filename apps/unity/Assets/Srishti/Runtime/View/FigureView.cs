@@ -20,7 +20,10 @@ namespace Srishti.Runtime.View
         const int MostMedium = 160, MostHigh = 260;
         /// <summary>Figures outside the picture are kept this near, for their shadows, in metres.</summary>
         const float Beside = 25;
-        const float FadeSeconds = 0.25f;
+        const float FadeSeconds = 0.25f, GaitFadeSeconds = 0.4f;
+        /// <summary>How quickly legs take up another pace.</summary>
+        const float PaceSeconds = 0.25f;
+        static readonly string[] Gaits = { "walk", "run", "walk_carry", "injured" };
         /// <summary>Between two frames from the host someone who walks on may wait a moment; legs keep going.</summary>
         const float WaitSeconds = 0.2f;
         const float DegreesPerSecond = 540, ClimbPerSecond = 6;
@@ -46,7 +49,7 @@ namespace Srishti.Runtime.View
             /// <summary>Counts up with every frame in which it is wanted.</summary>
             public int Seen;
             public string Clip;
-            public float Size, Height, Yaw, Feet, Speed, Waited;
+            public float Size, Height, Yaw, Feet, Speed, Waited, Rate;
         }
 
         readonly Dictionary<long, Shown> _shown = new();
@@ -199,15 +202,25 @@ namespace Srishti.Runtime.View
             else if ((figure.Waited += Time.deltaTime) >= WaitSeconds) figure.Speed = 0;
             figure.Place.SetPositionAndRotation(at, Quaternion.Euler(0, figure.Yaw, 0));
 
-            var state = entity.Record.Human;
+            var person = entity.Record.Human;
             var choice = entity.Record.Body is AnimalBody animal
                 ? AnimalClips.Of(animal.Species).Choose(entity.Activity, figure.Speed, figure.Clip)
-                : HumanClips.Choose(entity.Activity, figure.Speed, state?.Vitals?.Health < 0.4f, state?.Needs?.Fatigue > 0.8f, entity.Id, figure.Clip);
-            figure.Animator.speed = choice.Rate;
+                : HumanClips.Choose(entity.Activity, figure.Speed, person?.Vitals?.Health < 0.4f, person?.Needs?.Fatigue > 0.8f, entity.Id, figure.Clip);
+            // Legs speed up and slow down rather than jump to another pace.
+            var isFirst = figure.Clip == null;
+            figure.Rate = isFirst ? choice.Rate : Mathf.Lerp(figure.Rate, choice.Rate, 1 - Mathf.Exp(-Time.deltaTime / PaceSeconds));
+            figure.Animator.speed = figure.Rate;
             if (choice.Clip == figure.Clip) return;
+            var state = _states[choice.Clip];
             // Nobody moves in step with another.
-            if (figure.Clip == null) figure.Animator.Play(_states[choice.Clip], 0, entity.Id * 0.618f % 1);
-            else figure.Animator.CrossFadeInFixedTime(_states[choice.Clip], FadeSeconds * choice.Rate, 0);
+            if (isFirst) figure.Animator.Play(state, 0, entity.Id * 0.618f % 1);
+            else if (Array.IndexOf(Gaits, choice.Clip) >= 0 && Array.IndexOf(Gaits, figure.Clip) >= 0)
+            {
+                // From one gait to another the step goes on where it is.
+                var now = figure.Animator.GetCurrentAnimatorStateInfo(0);
+                figure.Animator.CrossFade(state, GaitFadeSeconds * figure.Rate / Mathf.Max(now.length, 0.1f), 0, now.normalizedTime % 1);
+            }
+            else figure.Animator.CrossFadeInFixedTime(state, FadeSeconds * figure.Rate, 0);
             figure.Clip = choice.Clip;
         }
     }
