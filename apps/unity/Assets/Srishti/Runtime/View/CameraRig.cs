@@ -32,6 +32,7 @@ namespace Srishti.Runtime.View
         [SerializeField] LandscapeView landscape;
         [SerializeField] Selection selection;
         [SerializeField] Camera view;
+        [SerializeField] Hud.Hud hud;
         [SerializeField] CinemachineBrain brain;
         [SerializeField] CinemachineCamera overviewCamera;
         [SerializeField] CinemachineCamera groundCamera;
@@ -143,7 +144,7 @@ namespace Srishti.Runtime.View
         {
             if (_overview == null) return;
             var dt = Time.unscaledDeltaTime;
-            if (Keyboard.current is { } keys) ReadKeys(keys);
+            if (!hud.TakesKeys && Keyboard.current is { } keys) ReadKeys(keys);
             if (Mode == CameraMode.Fly)
             {
                 ReportView();
@@ -181,7 +182,7 @@ namespace Srishti.Runtime.View
         void Move(float dt)
         {
             var move = Vector2.zero;
-            if (Keyboard.current is { } keys)
+            if (!hud.TakesKeys && Keyboard.current is { } keys)
             {
                 float Axis(Key plus, Key plus2, Key minus, Key minus2) =>
                     (keys[plus].isPressed || keys[plus2].isPressed ? 1 : 0) - (keys[minus].isPressed || keys[minus2].isPressed ? 1 : 0);
@@ -192,8 +193,9 @@ namespace Srishti.Runtime.View
             {
                 var at = mouse.position.ReadValue();
                 var inside = at.x >= 0 && at.y >= 0 && at.x < Screen.width && at.y < Screen.height;
+                var onWorld = inside && !hud.Covers(at);
                 // A drag that began outside the window isn't meant for the world.
-                _turning = mouse.rightButton.isPressed && (_turning || inside && mouse.rightButton.wasPressedThisFrame);
+                _turning = mouse.rightButton.isPressed && (_turning || onWorld && mouse.rightButton.wasPressedThisFrame);
                 if (_turning)
                 {
                     var by = mouse.delta.ReadValue() * DegreesPerPixel;
@@ -206,7 +208,7 @@ namespace Srishti.Runtime.View
                         at.y < EdgePixels ? -1 : at.y >= Screen.height - EdgePixels ? 1 : 0);
 
                 var notches = Mathf.Clamp(mouse.scroll.ReadValue().y, -3, 3);
-                if (inside && notches != 0)
+                if (onWorld && notches != 0)
                 {
                     var factor = Mathf.Pow(ZoomPerNotch, notches);
                     if (Mode == CameraMode.Ground) _ground.Zoom(factor);

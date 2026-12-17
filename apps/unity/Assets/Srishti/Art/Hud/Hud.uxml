@@ -1,0 +1,57 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Hud.uss" />
+    <ui:VisualElement name="hud" class="hud" picking-mode="Ignore">
+        <ui:VisualElement name="bar" class="panel bar">
+            <ui:Label text="Srishti" class="brand" />
+            <ui:VisualElement class="chip">
+                <ui:VisualElement name="light" class="light" />
+                <ui:Label name="connection" text="Connecting" />
+            </ui:VisualElement>
+            <ui:Label name="world" class="world" />
+            <ui:Label name="date" class="date" />
+            <ui:Label name="pace" class="chip pace" />
+        </ui:VisualElement>
+        <ui:Label name="notice" class="panel notice hidden" />
+
+        <ui:VisualElement name="card" class="panel card hidden">
+            <ui:VisualElement class="card-head">
+                <ui:VisualElement class="card-titles">
+                    <ui:Label name="title" class="title" />
+                    <ui:Label name="subtitle" class="faint" />
+                </ui:VisualElement>
+                <ui:Button name="close" text="Close" focusable="false" class="pill small" tooltip="Esc" />
+            </ui:VisualElement>
+            <ui:ScrollView name="details" class="details">
+                <ui:VisualElement name="rows" />
+                <ui:VisualElement name="meters" class="meters" />
+            </ui:ScrollView>
+            <ui:VisualElement class="card-foot">
+                <ui:Button name="follow" text="Follow" focusable="false" class="pill" />
+                <ui:Button name="centre" text="Go there" focusable="false" class="pill" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement class="foot" picking-mode="Ignore">
+            <ui:VisualElement name="settings" class="panel settings hidden">
+                <ui:Label text="Settings" class="title" />
+                <ui:Label text="Host address" class="field-name" />
+                <ui:TextField name="host" />
+                <ui:Label text="Admin token" class="field-name" />
+                <ui:TextField name="token" password="true" />
+                <ui:Label text="Only needed to pause or change speed, when the host has a token. It is saved for this host on this computer as plain, unencrypted text in your user profile. Leave it empty and save to remove it." class="faint wrap" />
+                <ui:VisualElement class="card-foot">
+                    <ui:Button name="save" text="Save" class="pill chosen" />
+                    <ui:Button name="cancel" text="Cancel" class="pill" />
+                    <ui:VisualElement class="gap" />
+                    <ui:Button name="quit" text="Quit Srishti" class="pill" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="problem" class="panel problem hidden" />
+            <ui:VisualElement name="playback" class="panel playback">
+                <ui:Button name="play" text="Pause" focusable="false" class="pill play" tooltip="Space" />
+                <ui:VisualElement name="speeds" class="speeds" />
+                <ui:Button name="open-settings" text="Settings" focusable="false" class="pill" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

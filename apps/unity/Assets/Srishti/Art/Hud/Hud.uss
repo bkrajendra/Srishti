@@ -1,0 +1,60 @@
+/* Dark tinted panels, flat pills and a yellow accent, as in the web observer. */
+.hud { position: absolute; left: 0; top: 0; right: 0; bottom: 0; color: rgb(245, 245, 244); font-size: 17px; }
+.hidden { display: none; }
+.panel { background-color: rgba(22, 28, 26, 0.78); border-radius: 26px; border-width: 1px; border-color: rgba(255, 255, 255, 0.14); }
+
+.bar { position: absolute; left: 20px; top: 20px; height: 52px; flex-direction: row; align-items: center; padding: 0 10px 0 22px; }
+.brand { font-size: 20px; -unity-font-style: bold; margin-right: 14px; }
+.chip { flex-direction: row; align-items: center; background-color: rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 5px 13px; }
+.light { width: 9px; height: 9px; border-radius: 5px; margin-right: 8px; background-color: rgb(252, 211, 77); }
+.light.live { background-color: rgb(52, 211, 153); }
+.light.lost { background-color: rgb(251, 113, 133); }
+.world { margin-left: 16px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.date { margin: 0 16px; }
+.pace.paused { background-color: rgb(250, 204, 21); color: rgb(28, 25, 23); -unity-font-style: bold; }
+.notice { position: absolute; left: 20px; top: 84px; max-width: 700px; padding: 10px 20px; color: rgb(254, 205, 211); white-space: normal; }
+
+.card { position: absolute; right: 20px; top: 20px; width: 400px; max-height: 80%; padding: 18px 20px; }
+.card-head { flex-direction: row; align-items: flex-start; flex-shrink: 0; margin-bottom: 12px; }
+.card-titles { flex-grow: 1; flex-shrink: 1; }
+.title { font-size: 23px; -unity-font-style: bold; white-space: normal; }
+.faint { color: rgb(200, 196, 190); font-size: 15px; }
+.wrap { white-space: normal; margin-top: 6px; }
+.details { flex-shrink: 1; }
+.row { flex-direction: row; margin-bottom: 5px; }
+.row-name { width: 115px; flex-shrink: 0; color: rgb(200, 196, 190); }
+.row-text { flex-grow: 1; flex-shrink: 1; white-space: normal; }
+.meters { margin-top: 10px; }
+.meter { flex-direction: row; align-items: center; height: 24px; font-size: 15px; }
+.meter .row-name, .meter-value { padding: 0; margin: 0; }
+.meter-track { flex-grow: 1; height: 7px; border-radius: 4px; background-color: rgba(255, 255, 255, 0.16); overflow: hidden; }
+.meter-fill { height: 7px; border-radius: 4px; background-color: rgb(52, 211, 153); }
+.meter-fill.fair { background-color: rgb(251, 191, 36); }
+.meter-fill.bad { background-color: rgb(251, 94, 120); }
+.meter-value { width: 52px; -unity-text-align: middle-right; }
+.card-foot { flex-direction: row; flex-shrink: 0; margin-top: 14px; }
+.gap { flex-grow: 1; }
+
+.pill { background-color: rgba(255, 255, 255, 0.1); color: rgb(245, 245, 244); border-width: 0; border-radius: 18px; padding: 7px 16px; margin: 0 8px 0 0; font-size: 16px; transition-property: background-color; transition-duration: 0.12s; }
+.pill:hover { background-color: rgba(255, 255, 255, 0.22); }
+.pill:active { background-color: rgba(255, 255, 255, 0.3); }
+.pill:focus { background-color: rgba(255, 255, 255, 0.24); }
+.pill:disabled { opacity: 0.4; }
+.pill.chosen, .pill.play { background-color: rgb(250, 204, 21); color: rgb(28, 25, 23); -unity-font-style: bold; }
+.pill.chosen:hover, .pill.play:hover { background-color: rgb(253, 224, 71); }
+.small { margin-right: 0; padding: 5px 13px; font-size: 15px; }
+
+.foot { position: absolute; left: 20px; bottom: 20px; align-items: flex-start; }
+.problem { padding: 10px 20px; margin-bottom: 10px; max-width: 640px; color: rgb(254, 205, 211); white-space: normal; }
+.playback { flex-direction: row; align-items: center; padding: 8px 4px 8px 10px; }
+.play { width: 98px; }
+.speeds { flex-direction: row; background-color: rgba(0, 0, 0, 0.2); border-radius: 18px; margin-right: 10px; }
+.speeds .pill { background-color: rgba(0, 0, 0, 0); margin: 0; }
+.speeds .pill:hover { background-color: rgba(255, 255, 255, 0.16); }
+.speeds .pill.chosen { background-color: rgb(250, 204, 21); }
+
+.settings { margin-bottom: 10px; width: 460px; padding: 20px 22px; }
+.field-name { margin: 14px 0 5px 0; }
+TextField { margin: 0; }
+TextField > .unity-base-text-field__input { height: 38px; background-color: rgba(0, 0, 0, 0.3); color: rgb(245, 245, 244); border-color: rgba(255, 255, 255, 0.25); border-radius: 10px; padding: 0 12px; font-size: 17px; }
+TextField:focus > .unity-base-text-field__input { border-color: rgb(250, 204, 21); }

@@ -17,7 +17,7 @@ namespace Srishti.Runtime.World
         const string HostArgument = "-srishti-host";
         static readonly TimeSpan ApplyBudget = TimeSpan.FromMilliseconds(4);
 
-        [Tooltip("Where the host runs. The -srishti-host command line option overrides it.")]
+        [Tooltip("Where the host runs. A host saved in the settings and the -srishti-host command line option override it.")]
         [SerializeField] string host = "ws://" + HostAddress.Default;
 
         WorldStream _stream;
@@ -37,20 +37,24 @@ namespace Srishti.Runtime.World
         {
             var args = Environment.GetCommandLineArgs();
             var at = Array.IndexOf(args, HostArgument);
-            Connect(at >= 0 && at + 1 < args.Length ? args[at + 1] : host);
+            Connect(at >= 0 && at + 1 < args.Length ? args[at + 1] : SavedHost.Address ?? host);
         }
+
+        /// <summary>The host as it was asked for; null before that.</summary>
+        public string Address { get; private set; }
 
         /// <summary>Leaves the current host, if any, for another.</summary>
         public void Connect(string address)
         {
             _stream?.Dispose();
             _stream = null;
+            Address = address;
             if (!HostAddress.TryParse(address, out var parsed))
             {
                 Debug.LogError($"Not a host address: {address}", this);
                 return;
             }
-            Api = new HostApi(parsed);
+            Api = new HostApi(parsed) { AdminToken = SavedHost.Token(parsed) };
             _stream = new WorldStream(parsed.Stream);
             if (_view is { } view) SetView(view);
             _stream.Start();

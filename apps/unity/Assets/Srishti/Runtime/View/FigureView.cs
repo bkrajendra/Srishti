@@ -23,6 +23,7 @@ namespace Srishti.Runtime.View
         const float FadeSeconds = 0.25f, GaitFadeSeconds = 0.4f;
         /// <summary>How quickly legs take up another pace.</summary>
         const float PaceSeconds = 0.25f;
+        const float TiltSeconds = 0.3f;
         static readonly string[] Gaits = { "walk", "run", "walk_carry", "injured" };
         /// <summary>Between two frames from the host someone who walks on may wait a moment; legs keep going.</summary>
         const float WaitSeconds = 0.2f;
@@ -49,6 +50,8 @@ namespace Srishti.Runtime.View
             /// <summary>Counts up with every frame in which it is wanted.</summary>
             public int Seen;
             public string Clip;
+            /// <summary>Upright, or as the ground lies under those that lie down or go on four legs.</summary>
+            public Vector3 Up;
             public float Size, Height, Yaw, Feet, Speed, Waited, Rate;
         }
 
@@ -177,14 +180,29 @@ namespace Srishti.Runtime.View
             _spare[figure.Prefab].Push(figure);
         }
 
+        /// <summary>Away from the ground, as it lies this many metres around a place given in tiles.</summary>
+        Vector3 GroundUp(float x, float y, float around)
+        {
+            var heights = landscape.Heights;
+            var d = TileSpace.ToTiles(around);
+            return new Vector3(heights.At(x - d, y) - heights.At(x + d, y), 2 * around, heights.At(x, y - d) - heights.At(x, y + d)).normalized;
+        }
+
         void Move(Shown figure, WorldEntity entity)
         {
             client.Tracks.TryPosition(entity.Id, out var p);
             var at = landscape.OnSurface(p.X, p.Y);
             // Wades in shallow water, swims in deep.
             at.y = Mathf.Max(landscape.Heights.At(p.X, p.Y), at.y - figure.Height * Swims);
-            if (props.FloorAt(at) is { } floor) at.y = Mathf.Max(at.y, floor);
+            var isLevel = at.y > landscape.Heights.At(p.X, p.Y) + 0.01f;
+            if (props.FloorAt(at) is { } floor)
+            {
+                at.y = Mathf.Max(at.y, floor);
+                isLevel = true;
+            }
             var isNew = float.IsNaN(figure.Feet);
+            var up = isLevel || entity.Record.Body is HumanBody && figure.Clip != "sleeping" ? Vector3.up : GroundUp(p.X, p.Y, figure.Height / 2);
+            figure.Up = isNew ? up : Vector3.Slerp(figure.Up, up, 1 - Mathf.Exp(-Time.deltaTime / TiltSeconds));
             // Steps up onto a floor and down from it; on open ground it keeps to the ground.
             var climb = ClimbPerSecond * Time.deltaTime + (isNew ? float.MaxValue : new Vector2(at.x - figure.Place.position.x, at.z - figure.Place.position.z).magnitude * 1.5f);
             figure.Feet = isNew ? at.y : Mathf.MoveTowards(figure.Feet, at.y, climb);
@@ -200,7 +218,7 @@ namespace Srishti.Runtime.View
                 figure.Waited = 0;
             }
             else if ((figure.Waited += Time.deltaTime) >= WaitSeconds) figure.Speed = 0;
-            figure.Place.SetPositionAndRotation(at, Quaternion.Euler(0, figure.Yaw, 0));
+            figure.Place.SetPositionAndRotation(at, Quaternion.FromToRotation(Vector3.up, figure.Up) * Quaternion.Euler(0, figure.Yaw, 0));
 
             var person = entity.Record.Human;
             var choice = entity.Record.Body is AnimalBody animal

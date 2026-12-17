@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Srishti.Core.Landscape;
-using Srishti.Core.Props;
 using Srishti.Core.Protocol;
 using Srishti.Core.View;
 using Srishti.Core.World;
@@ -23,21 +22,26 @@ namespace Srishti.Runtime.View
         const float Reach = 22;
         /// <summary>A press that moves further than this is a drag.</summary>
         const float DragPixels = 6;
-        const float HealthEverySeconds = 1;
+        const float AskEverySeconds = 1;
 
         [SerializeField] WorldClient client;
         [SerializeField] LandscapeView landscape;
         [SerializeField] Camera view;
+        [SerializeField] Hud.Hud hud;
 
         readonly List<PickCandidate> _candidates = new();
         Vector2? _pressedAt;
         CancellationTokenSource _asking;
-        GUIStyle _label;
+        EntityRecord _details;
 
         public Pick Current { get; private set; }
         /// <summary>Health of the selected person or animal, 0 to 1; null while unknown.</summary>
-        public float? Health { get; private set; }
+        public float? Health => (_details?.Human?.Vitals ?? _details?.Animal?.Vitals)?.Health;
+        /// <summary>The selected entity with all the host knows of it, or what the stream told until that has come.</summary>
+        public EntityRecord Record => Entity == null ? null : _details ?? Entity.Record;
         public event Action Changed;
+        /// <summary>There is news of what is selected.</summary>
+        public event Action Updated;
 
         public WorldEntity Entity => Current.Kind == PickKind.Entity && client.Store.Entities.TryGetValue(Current.Id, out var e) ? e : null;
         public bool IsMover => Entity?.IsMover ?? false;
@@ -72,24 +76,24 @@ namespace Srishti.Runtime.View
             _asking?.Cancel();
             _asking = null;
             Current = pick;
-            Health = null;
-            if (IsMover)
+            _details = null;
+            if (Entity != null)
             {
                 _asking = new CancellationTokenSource();
-                AskHealth(pick.Id, _asking.Token);
+                AskDetails(pick.Id, _asking.Token);
             }
             Changed?.Invoke();
         }
 
-        /// <summary>Movement frames leave health out, so it is asked for while someone is selected.</summary>
-        async void AskHealth(long id, CancellationToken stop)
+        /// <summary>The stream leaves out health, needs and much else, so they are asked for while something is selected.</summary>
+        async void AskDetails(long id, CancellationToken stop)
         {
             while (!stop.IsCancellationRequested)
             {
                 try
                 {
-                    var record = await client.Api.Entity(id, stop);
-                    Health = (record.Human?.Vitals ?? record.Animal?.Vitals)?.Health;
+                    _details = await client.Api.Entity(id, stop);
+                    Updated?.Invoke();
                 }
                 catch (OperationCanceledException)
                 {
@@ -99,11 +103,11 @@ namespace Srishti.Runtime.View
                 {
                     // Just died, or the host is away: the stream will tell.
                     if (stop.IsCancellationRequested) return;
-                    Health = null;
+                    _details = null;
                 }
                 try
                 {
-                    await Awaitable.WaitForSecondsAsync(HealthEverySeconds, stop);
+                    await Awaitable.WaitForSecondsAsync(AskEverySeconds, stop);
                 }
                 catch (OperationCanceledException)
                 {
@@ -134,10 +138,10 @@ namespace Srishti.Runtime.View
 
         void Update()
         {
-            if (Keyboard.current is { } keys && keys.escapeKey.wasPressedThisFrame) Select(Pick.None);
+            if (!hud.TakesKeys && Keyboard.current is { } keys && keys.escapeKey.wasPressedThisFrame) Select(Pick.None);
             if (Mouse.current is not { } mouse || Cursor.lockState == CursorLockMode.Locked) return;
             var at = mouse.position.ReadValue();
-            if (mouse.leftButton.wasPressedThisFrame) _pressedAt = view.pixelRect.Contains(at) ? at : null;
+            if (mouse.leftButton.wasPressedThisFrame) _pressedAt = view.pixelRect.Contains(at) && !hud.Covers(at) ? at : null;
             if (!mouse.leftButton.wasReleasedThisFrame || _pressedAt is not { } from) return;
             _pressedAt = null;
             if ((at - from).magnitude <= DragPixels) Select(PickAt(at));
@@ -178,30 +182,5 @@ namespace Srishti.Runtime.View
             // The drawn land is a little rougher than the line to it, the more so far away.
             return !Physics.Raycast(ray, away - Mathf.Max(1, away * 0.02f));
         }
-
-        // Until the real interface in phase 8.
-        void OnGUI()
-        {
-            if (Event.current.type != EventType.Repaint) return;
-            var text = Entity is { } entity ? $"{client.Store.Describe(entity.Id)} · {KindOf(entity)}"
-                : Settlement is { } s ? $"{s.Name ?? "Settlement"} · {s.Residents} residents"
-                : null;
-            if (text == null) return;
-            if (Health is { } health) text += $" · health {health * 100:0} %";
-            var scale = Screen.height / 1080f;
-            _label ??= new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleLeft, normal = { textColor = Color.white } };
-            _label.fontSize = Mathf.Max(11, Mathf.RoundToInt(22 * scale));
-            _label.padding = new RectOffset(12, 12, 6, 6);
-            var content = new GUIContent(text);
-            _label.Draw(new Rect(new Vector2(20, 20) * scale, _label.CalcSize(content)), content, 0);
-        }
-
-        static string KindOf(WorldEntity entity) => entity.Record.Body switch
-        {
-            HumanBody or AnimalBody => $"{(entity.Record.Body is HumanBody ? "person" : "animal")}, {entity.Activity.ToString().ToLowerInvariant()}",
-            ResourceBody => $"{entity.Quantity:0} left",
-            StructureBody s => StructureLayout.IsRuin(s) ? "ruin" : s.Complete ? "building" : "building site",
-            _ => "unknown",
-        };
     }
 }

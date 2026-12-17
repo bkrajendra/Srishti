@@ -119,6 +119,78 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &328035888
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 328035891}
+  - component: {fileID: 328035890}
+  - component: {fileID: 328035889}
+  m_Layer: 0
+  m_Name: Hud
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &328035889
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 328035888}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1b432b520791526449a5b415e33646ec, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.Hud.Hud
+  client: {fileID: 2010577818}
+  selection: {fileID: 560678476}
+  rig: {fileID: 560678475}
+--- !u!114 &328035890
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 328035888}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 19102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.dll::UnityEngine.UIElements.UIDocument
+  m_PanelSettings: {fileID: 11400000, guid: 04eb398111b9930468d2268a3bdcbf2e, type: 2}
+  m_ParentUI: {fileID: 0}
+  sourceAsset: {fileID: 9197481963319205126, guid: 56a10ef5222c30e4eb2370bd97e86848, type: 3}
+  m_SortingOrder: 0
+  m_Position: 0
+  m_WorldSpaceSizeMode: 1
+  m_WorldSpaceWidth: 1920
+  m_WorldSpaceHeight: 1080
+  m_PivotReferenceSize: 0
+  m_Pivot: 0
+  m_WorldSpaceCollider: {fileID: 0}
+  m_GenerateAccessibilityHierarchy: 1
+--- !u!4 &328035891
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 328035888}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &369473377
 GameObject:
   m_ObjectHideFlags: 0
@@ -451,6 +523,7 @@ MonoBehaviour:
   landscape: {fileID: 2010577817}
   selection: {fileID: 560678476}
   view: {fileID: 531497156}
+  hud: {fileID: 328035889}
   brain: {fileID: 531497159}
   overviewCamera: {fileID: 1700060212}
   groundCamera: {fileID: 369473378}
@@ -470,6 +543,7 @@ MonoBehaviour:
   client: {fileID: 2010577818}
   landscape: {fileID: 2010577817}
   view: {fileID: 531497156}
+  hud: {fileID: 328035889}
 --- !u!4 &560678477
 Transform:
   m_ObjectHideFlags: 0
@@ -1231,3 +1305,4 @@ SceneRoots:
   - {fileID: 1700060213}
   - {fileID: 369473379}
   - {fileID: 560678477}
+  - {fileID: 328035891}
