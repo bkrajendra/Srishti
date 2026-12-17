@@ -952,9 +952,13 @@ fn hydrology(elev: &mut [f32], w: usize, h: usize) -> Water {
             let mut south = elev.to_vec();
             for (i, e) in south.iter_mut().enumerate() {
                 let (x, y) = (i % w, i / w);
-                if x == 0 || x == w - 1 || y == 0 {
+                if y == 0 {
                     *e += 1000.0;
                 }
+                // Dearer the nearer the side edges: a gorge down the map border reads as a
+                // moat, not a river.
+                let side = x.min(w - 1 - x) as f32 / w as f32;
+                *e += 400.0 * (1.0 - side / 0.2).max(0.0);
             }
             flood_with(&mut south, w, h, 1e-3, south_only);
             let (to_south, _) = flow_with(&south, w, h, south_only);
