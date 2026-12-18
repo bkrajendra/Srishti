@@ -31,11 +31,13 @@ namespace Srishti.Core.Landscape
         public readonly int Columns, Rows;
 
         /// <param name="fill">Adds what lies on one tile. Called from several threads.</param>
-        public ScatterMap(Action<int, int, ICollection<T>> fill, HeightField heights, CancellationToken stop)
+        /// <param name="strewn">Told how much of the world is done, from 0 to 1. Called from several threads.</param>
+        public ScatterMap(Action<int, int, ICollection<T>> fill, HeightField heights, CancellationToken stop, Action<float> strewn = null)
         {
             Columns = (heights.Width + CellTiles - 1) / CellTiles;
             Rows = (heights.Height + CellTiles - 1) / CellTiles;
             var cells = new List<T>[Columns * Rows];
+            var done = 0;
             var options = new ParallelOptions { CancellationToken = stop, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) };
             Parallel.For(0, cells.Length, options, i =>
             {
@@ -44,6 +46,7 @@ namespace Srishti.Core.Landscape
                 for (var y = y0; y < Math.Min(y0 + CellTiles, heights.Height); y++)
                     for (var x = x0; x < Math.Min(x0 + CellTiles, heights.Width); x++)
                         fill(x, y, cell);
+                strewn?.Invoke(Interlocked.Increment(ref done) / (float)cells.Length);
             });
 
             var all = new List<T>();

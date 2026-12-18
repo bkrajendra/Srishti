@@ -103,6 +103,10 @@ namespace Srishti.Runtime.World
 
         /// <summary>Plants in this world.</summary>
         public int Count => _map?.All.Length ?? 0;
+        /// <summary>How much of them is worked out for the land that is shown, from 0 to 1.</summary>
+        public float Loaded => _map != null || _failed ? 1 : Mathf.Min(_loaded, 0.99f);
+        volatile float _loaded;
+        bool _failed;
         /// <summary>Plants drawn as meshes now, counting shadows on their own.</summary>
         public int Near => _crowd.Count;
 
@@ -185,6 +189,8 @@ namespace Srishti.Runtime.World
             _growing = new CancellationTokenSource();
             var stop = _growing.Token;
             _map = null;
+            _loaded = 0;
+            _failed = false;
             try
             {
                 await Grow(landscape.Grid, landscape.Heights, landscape.Seed, stop);
@@ -192,13 +198,19 @@ namespace Srishti.Runtime.World
             catch (OperationCanceledException) { }
             catch (Exception e)
             {
+                // The world can do without.
+                _failed = true;
                 Debug.LogException(e, this);
             }
         }
 
         async Awaitable Grow(TerrainGrid grid, HeightField heights, ulong seed, CancellationToken stop)
         {
-            var (map, places) = await Task.Run(() => Arrange(grid, heights, seed, stop), stop);
+            var (map, places) = await Task.Run(() => Arrange(grid, heights, seed, share =>
+            {
+                // What another land still strews does not count.
+                if (!stop.IsCancellationRequested) _loaded = share;
+            }, stop), stop);
             stop.ThrowIfCancellationRequested();
             _hidden.Clear();
             _map = map;
@@ -249,9 +261,9 @@ namespace Srishti.Runtime.World
             _plants.SetData(_places, 0, 0, Mathf.Max(before, _planted.Length));
         }
 
-        static (ScatterMap<Plant>, Place[]) Arrange(TerrainGrid grid, HeightField heights, ulong seed, CancellationToken stop)
+        static (ScatterMap<Plant>, Place[]) Arrange(TerrainGrid grid, HeightField heights, ulong seed, Action<float> strewn, CancellationToken stop)
         {
-            var map = new ScatterMap<Plant>(new PlantScatter(grid, heights, seed).Fill, heights, stop);
+            var map = new ScatterMap<Plant>(new PlantScatter(grid, heights, seed).Fill, heights, stop, strewn);
             var places = new Place[map.All.Length];
             for (var i = 0; i < places.Length; i++)
             {

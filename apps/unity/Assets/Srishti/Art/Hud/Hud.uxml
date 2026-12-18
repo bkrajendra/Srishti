@@ -107,7 +107,7 @@
                         <ui:Label text="Keys" class="heading" />
                         <ui:VisualElement name="keys" />
                         <ui:VisualElement class="chips">
-                            <ui:Button name="quit" text="Quit Srishti" focusable="false" class="pill" />
+                            <ui:Button name="quit" text="Exit Srishti" focusable="false" class="pill" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:ScrollView>
@@ -195,11 +195,44 @@
                     <ui:Button name="fade" focusable="false" class="round">
                         <s:Icon glyph="eyeOff" />
                     </ui:Button>
+                    <ui:Button name="exit" focusable="false" class="round" tooltip="Exit (Ctrl+Q)">
+                        <s:Icon glyph="exit" />
+                    </ui:Button>
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement class="message-place" picking-mode="Ignore">
             <ui:Label name="message" class="panel message hidden" />
+        </ui:VisualElement>
+        <ui:VisualElement name="loader" class="loader">
+            <s:LogoView name="loader-logo" class="loader-logo" />
+            <ui:VisualElement class="loader-foot" picking-mode="Ignore">
+                <ui:Label name="loader-word" text="Srishti" class="loader-word" />
+                <ui:VisualElement name="loader-wait" class="loader-wait" picking-mode="Ignore">
+                    <ui:VisualElement class="loader-bar">
+                        <ui:VisualElement name="loader-fill" class="loader-fill" />
+                    </ui:VisualElement>
+                    <ui:Label name="loader-line" class="loader-line" />
+                </ui:VisualElement>
+                <ui:VisualElement name="loader-problem" class="panel loader-problem hidden">
+                    <ui:Label name="loader-problem-text" class="loader-problem-text" />
+                    <ui:Label name="loader-problem-next" class="note" />
+                    <ui:VisualElement class="answers">
+                        <ui:Button name="loader-settings" text="Settings" focusable="false" class="pill chosen" />
+                        <ui:Button name="loader-exit" text="Exit" focusable="false" class="pill" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="exit-prompt" class="exit-prompt hidden">
+            <ui:VisualElement class="panel exit-box">
+                <ui:Label text="Exit Srishti?" class="title" />
+                <ui:Label text="You only stop watching. The world goes on at its host." class="note" />
+                <ui:VisualElement class="answers">
+                    <ui:Button name="exit-yes" text="Exit" focusable="false" class="pill chosen" />
+                    <ui:Button name="exit-no" text="Stay" focusable="false" class="pill" />
+                </ui:VisualElement>
+            </ui:VisualElement>
         </ui:VisualElement>
         <ui:Label name="tip" class="tip hidden" picking-mode="Ignore" />
     </ui:VisualElement>

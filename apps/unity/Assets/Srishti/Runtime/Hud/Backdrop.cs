@@ -69,11 +69,19 @@ namespace Srishti.Runtime.Hud
             _placed.Clear();
         }
 
+        /// <summary>Something else than the world lies behind the panels now.</summary>
+        public bool IsCovered { get; set; }
+
         /// <summary>Keeps each panel's piece of the blurred picture under it as it moves.</summary>
         public void Update()
         {
             _pass.IsWanted = false;
             if (!_isOn || _root.panel == null) return;
+            if (IsCovered)
+            {
+                if (_placed.Count > 0) Forget();
+                return;
+            }
             if (Time.unscaledTime >= _findAt)
             {
                 _findAt = Time.unscaledTime + FindPanelsEvery;

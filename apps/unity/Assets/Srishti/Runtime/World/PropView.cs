@@ -107,6 +107,8 @@ namespace Srishti.Runtime.World
 
         /// <summary>Resources and buildings that are laid out.</summary>
         public int Count => _sites.Count;
+        /// <summary>All that stands on the land that is shown has been laid out.</summary>
+        public bool IsSettled => _scatter != null && !_busy && _changed.Count == 0;
         /// <summary>Things drawn now, counting shadows on their own.</summary>
         public int Near => _crowd.Count;
 
@@ -299,6 +301,7 @@ namespace Srishti.Runtime.World
             catch (OperationCanceledException) { }
             catch (Exception e)
             {
+                _busy = false;
                 Debug.LogException(e, this);
             }
         }

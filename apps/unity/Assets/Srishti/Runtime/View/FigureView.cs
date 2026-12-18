@@ -69,6 +69,8 @@ namespace Srishti.Runtime.View
         public bool Shows(long id) => _shown.ContainsKey(id);
 
         public int Count => _shown.Count;
+        /// <summary>The land on which those who can be made out were last shown.</summary>
+        public HeightField ShownOn { get; private set; }
 
         void Awake()
         {
@@ -97,6 +99,7 @@ namespace Srishti.Runtime.View
             foreach (var figure in _shown.Values)
                 if (figure.Seen != _frame) _gone.Add(figure.Id);
             foreach (var id in _gone) Hide(_shown[id]);
+            ShownOn = landscape.Heights;
         }
 
         /// <summary>Finds who is near enough to be made out, nearest first when there are too many.</summary>

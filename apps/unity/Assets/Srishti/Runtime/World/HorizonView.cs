@@ -26,6 +26,9 @@ namespace Srishti.Runtime.World
             _drawn.enabled = false;
         }
 
+        /// <summary>The land around which the horizon lies now.</summary>
+        public HeightField ShownFor { get; private set; }
+
         void OnEnable()
         {
             landscape.Built += Build;
@@ -54,6 +57,7 @@ namespace Srishti.Runtime.World
             _mesh.SetUVs(0, rock);
             _mesh.RecalculateNormals();
             _drawn.enabled = true;
+            ShownFor = heights;
         }
     }
 }

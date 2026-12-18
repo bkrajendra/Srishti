@@ -243,3 +243,23 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 .unity-base-dropdown__item:hover { background-color: rgba(255, 255, 255, 0.1); }
 .unity-base-dropdown__label { color: rgb(245, 245, 244); font-size: 15px; }
 .unity-base-dropdown__checkmark { -unity-background-image-tint-color: rgb(247, 207, 74); }
+
+/* While a world loads */
+.loader { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(20, 23, 18); align-items: center; justify-content: center; }
+.loader-logo { width: 340px; height: 340px; flex-shrink: 0; }
+.loader-word { font-size: 46px; -unity-font-style: bold; letter-spacing: 6px; position: absolute; top: 18px; opacity: 0; }
+.loader-foot { width: 600px; height: 190px; align-items: center; margin-top: 18px; }
+.loader-wait { align-items: center; padding-top: 14px; }
+.loader-bar { width: 380px; height: 6px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.loader-fill { height: 6px; width: 0; border-radius: 3px; background-color: var(--accent); }
+.loader-line { color: var(--faint); font-size: 17px; margin-top: 16px; }
+.loader-problem { width: 560px; flex-shrink: 0; padding: 20px 28px; align-items: center; }
+.loader-problem-text { font-size: 18px; white-space: normal; -unity-text-align: middle-center; }
+.answers { flex-direction: row; flex-shrink: 0; justify-content: center; margin-top: 12px; }
+.answers > .pill { margin: 0 5px; min-width: 96px; }
+/* Settings beside the loader: the other panels have nothing to show yet. */
+.hud.setting-up > .top, .hud.setting-up > .rail, .hud.setting-up > .foot, .hud.setting-up > .right-column, .hud.setting-up > .toasts, .hud.setting-up > .banner-place { display: none; }
+
+.exit-prompt { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(8, 10, 7, 0.5); align-items: center; justify-content: center; }
+.exit-box { padding: 26px 34px 24px 34px; align-items: center; }
+.exit-box > .note { margin-top: 8px; }

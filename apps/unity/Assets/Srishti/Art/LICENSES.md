@@ -54,6 +54,12 @@ are the project owner's own, made for Srishti (the notice sounds with ElevenLabs
 other copy is kept. The stand-in wind and running water are made by code (`Core/Audio/NoiseLoop.cs`).
 No outside sounds are used.
 
+## Our own logo
+
+The Srishti mark, seven leaves around the drop of the web icon, is our own drawing. The client draws it
+from numbers (`Core/Hud/Logo.cs`), and `assets/logo/build.py` makes the program icon `Logo/Icon.png` from
+the same ones. No outside images or fonts are used.
+
 ## Our own people and animals
 
 `Models/Figures/Human.fbx` is exported from the project owner's own Blender file by

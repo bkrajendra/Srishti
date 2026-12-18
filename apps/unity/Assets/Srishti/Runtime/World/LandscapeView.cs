@@ -42,6 +42,15 @@ namespace Srishti.Runtime.World
         public ulong Seed { get; private set; }
         /// <summary>The blocks of land, for what grows on them.</summary>
         public IReadOnlyList<Piece> Pieces => _pieces;
+        /// <summary>A new land is being worked out or built; until it is there the old one, if any, is shown.</summary>
+        public bool IsBuilding { get; private set; }
+        /// <summary>How much of the new land is worked out, and how much of it is in the scene, from 0 to 1.</summary>
+        public float Shaped => IsBuilding ? _shaped : Ready ? 1 : 0;
+        public float Placed => IsBuilding ? _placed : Ready ? 1 : 0;
+        /// <summary>The land could not be built.</summary>
+        public bool HasFailed { get; private set; }
+        volatile float _shaped;
+        float _placed;
         /// <summary>A new land is complete.</summary>
         public event Action Built;
 
@@ -105,6 +114,8 @@ namespace Srishti.Runtime.World
             var stop = _building.Token;
             _grid = grid;
             _seed = seed;
+            (IsBuilding, HasFailed) = (true, false);
+            _shaped = _placed = 0;
             try
             {
                 await Build(grid, seed, stop);
@@ -113,7 +124,13 @@ namespace Srishti.Runtime.World
             catch (Exception e)
             {
                 _grid = null;
+                HasFailed = true;
                 Debug.LogException(e, this);
+            }
+            finally
+            {
+                // Another land may be on its way already.
+                if (!stop.IsCancellationRequested) IsBuilding = false;
             }
         }
 
@@ -125,7 +142,11 @@ namespace Srishti.Runtime.World
         {
             var columns = Mathf.CeilToInt(grid.Width / (float)BlockTiles);
             var rows = Mathf.CeilToInt(grid.Height / (float)BlockTiles);
-            var (heights, blocks) = await Task.Run(() => Shape(grid, seed, columns, rows, stop), stop);
+            var (heights, blocks) = await Task.Run(() => Shape(grid, seed, columns, rows, share =>
+            {
+                if (!stop.IsCancellationRequested) _shaped = share;
+            }, stop), stop);
+            _shaped = 1;
             // The await returns to the main thread, where this object may be gone by now.
             stop.ThrowIfCancellationRequested();
 
@@ -145,6 +166,7 @@ namespace Srishti.Runtime.World
             {
                 terrains[block.X, block.Y] = AddTerrain(block, size, heights.Lowest);
                 AddWater(block);
+                _placed += 1f / blocks.Length;
                 await Awaitable.NextFrameAsync(stop);
             }
             for (var y = 0; y < rows; y++)
@@ -158,11 +180,14 @@ namespace Srishti.Runtime.World
             Built?.Invoke();
         }
 
-        static (HeightField, Block[]) Shape(TerrainGrid grid, ulong seed, int columns, int rows, CancellationToken stop)
+        static (HeightField, Block[]) Shape(TerrainGrid grid, ulong seed, int columns, int rows, Action<float> shaped, CancellationToken stop)
         {
             var heights = new HeightField(grid, seed);
+            shaped(0.2f);
             var cover = new GroundCover(grid, heights, seed);
             var flow = new WaterFlow(heights.Water, grid.Width, grid.Height);
+            shaped(0.3f);
+            var done = 0;
             var range = heights.Highest - heights.Lowest;
             var tilesX = grid.Width / (float)columns;
             var tilesY = grid.Height / (float)rows;
@@ -205,6 +230,7 @@ namespace Srishti.Runtime.World
                 block.Water = WaterSurface.Build(heights, flow,
                     Cell(block.X, columns, grid.Width), Cell(block.Y, rows, grid.Height),
                     Cell(block.X + 1, columns, grid.Width), Cell(block.Y + 1, rows, grid.Height));
+                shaped(0.3f + 0.7f * Interlocked.Increment(ref done) / blocks.Length);
             });
             return (heights, blocks);
         }

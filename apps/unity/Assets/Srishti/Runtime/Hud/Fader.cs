@@ -50,9 +50,10 @@ namespace Srishti.Runtime.Hud
         /// <summary>Changes whether a panel only fades when the viewer is elsewhere.</summary>
         public void Keep(VisualElement element, bool stays) => _panels.Find(p => p.Element == element).Stays = stays;
 
-        public void Update(VisualElement focused)
+        /// <param name="awake">The viewer has had nothing to do so far, which is not being idle.</param>
+        public void Update(VisualElement focused, bool awake = false)
         {
-            var isActive = Keyboard.current?.anyKey.isPressed ?? false;
+            var isActive = awake || (Keyboard.current?.anyKey.isPressed ?? false);
             var isHere = Application.isFocused;
             if (Mouse.current is { } mouse)
             {

@@ -52,6 +52,8 @@ namespace Srishti.Runtime.Hud
         Minimap _minimap;
         readonly List<Button> _shownChoices = new();
         Fader _fader;
+        Loader _loader;
+        ExitPrompt _exit;
         Tips _tips;
         float _messageUntil;
         bool _asking;
@@ -60,7 +62,9 @@ namespace Srishti.Runtime.Hud
         Func<HostApi, Awaitable<RuntimeState>> _next;
 
         /// <summary>The viewer is typing, so keys are not meant for the world.</summary>
-        public bool TakesKeys => MenuOpen || Focused is { } focused && (focused is TextField || focused.GetFirstAncestorOfType<TextField>() != null);
+        public bool TakesKeys => Typing || _exit is { IsOpen: true } || _loader is { IsUp: true };
+
+        bool Typing => MenuOpen || Focused is { } focused && (focused is TextField || focused.GetFirstAncestorOfType<TextField>() != null);
 
         /// <summary>A drop-down list is open; it takes the arrows, Enter and Escape for itself.</summary>
         bool MenuOpen
@@ -100,6 +104,9 @@ namespace Srishti.Runtime.Hud
                 _root = null;
                 return false;
             }
+            // Unity's newer text generator (6000.7) sometimes starts with every letter invisible when the
+            // processor is busy, which it is while a world loads. All text inherits this.
+            _root.style.unityTextGenerator = TextGeneratorType.Standard;
             _root.pickingMode = PickingMode.Ignore;
             FindParts();
             _finePrint = new BlockList(_more.Q("fine-print"), _ => { });
@@ -128,11 +135,19 @@ namespace Srishti.Runtime.Hud
             _flyout.Opened += panel =>
             {
                 if (panel == PanelId.Settings) FillSettings();
-                else if (TakesKeys && panel == PanelId.None) Focused.Blur();
+                else if (Typing && panel == PanelId.None) Focused.Blur();
                 _forms.Refresh();
                 _root.Q("toasts").EnableInClassList("beside-flyout", panel != PanelId.None);
             };
             LendStyles();
+            _exit = new ExitPrompt(_hud);
+            _root.Q<Button>("exit").clicked += _exit.Open;
+            _root.Q<Button>("quit").clicked += _exit.Open;
+            _loader = new Loader(_hud, client, () =>
+            {
+                _flyout.Show(PanelId.Settings);
+                _host.Focus();
+            }, () => _flyout.Open == PanelId.Settings, _exit.Open);
             _forms = new AdminForms(_hud, client, _flyout, selection, Go);
             _inspector.Forms = _forms;
 
@@ -200,7 +215,6 @@ namespace Srishti.Runtime.Hud
         {
             _root.Q<Button>("settings-fade").clicked += () => ChooseFade(!_fader.IsOn, _fader.IdleSeconds);
             _root.Q<Button>("save").clicked += Save;
-            _root.Q<Button>("quit").clicked += Application.Quit;
             foreach (var seconds in Fader.IdleChoices) _idleChoices.Add(Parts.Pill(_root.Q("idle"), $"{seconds} s", () => ChooseFade(true, seconds)));
             ChooseFade(_fader.IsOn, _fader.IdleSeconds);
             _backdrop = new Backdrop(_root, _hud, rig.View);
@@ -219,6 +233,7 @@ namespace Srishti.Runtime.Hud
             selection.Changed -= OnSelected;
             selection.Updated -= _inspector.Refresh;
             selection.ClickedWorld -= OnClickedWorld;
+            _loader.Dispose();
             _flyout.Dispose();
             _inspector.Dispose();
             _backdrop.Dispose();
@@ -256,13 +271,15 @@ namespace Srishti.Runtime.Hud
             if (_messageUntil > 0 && Time.unscaledTime > _messageUntil) Say(null);
             _follow.EnableInClassList("chosen", rig.Following);
             if (Keyboard.current is { } keys) ReadKeys(keys);
-            _fader.Update(Focused);
+            _fader.Update(Focused, _loader.IsUp);
             _flyout.Update();
             _inspector.Update();
             _notices.Update();
             _sound.Update();
             _minimap.Update();
             _tips.Update();
+            _loader.Update();
+            _backdrop.IsCovered = _loader.IsUp;
             _backdrop.Update();
         }
 
@@ -277,6 +294,18 @@ namespace Srishti.Runtime.Hud
 
         void ReadKeys(Keyboard keys)
         {
+            if (_exit.IsOpen)
+            {
+                _exit.ReadKeys(keys);
+                return;
+            }
+            if (keys.ctrlKey.isPressed && keys.qKey.wasPressedThisFrame)
+            {
+                // The question must be seen even when the interface is hidden.
+                Parts.Show(_hud, true);
+                _exit.Open();
+                return;
+            }
             if (MenuOpen) return;
             if (keys.escapeKey.wasPressedThisFrame)
             {

@@ -43,12 +43,20 @@ namespace Srishti.Runtime.World
         /// <summary>The host as it was asked for; null before that.</summary>
         public string Address { get; private set; }
 
+        /// <summary>The address makes sense, so there is something to try.</summary>
+        public bool HasAddress { get; private set; }
+        /// <summary>Another host was chosen; its world is on its way.</summary>
+        public event Action Leaving;
+
         /// <summary>Leaves the current host, if any, for another.</summary>
         public void Connect(string address)
         {
             _stream?.Dispose();
             _stream = null;
             Address = address;
+            Connection = new ConnectionState();
+            HasAddress = HostAddress.TryParse(address, out _);
+            Leaving?.Invoke();
             if (!HostAddress.TryParse(address, out var parsed))
             {
                 Debug.LogError($"Not a host address: {address}", this);
