@@ -170,11 +170,39 @@ namespace Srishti.Core.Tests
         [TestCase("https://world.example:9000/", "https://world.example:9000/", "wss://world.example:9000/v1/world/stream")]
         [TestCase("localhost", "http://localhost/", "ws://localhost/v1/world/stream")]
         [TestCase("[::1]:8080", "http://[::1]:8080/", "ws://[::1]:8080/v1/world/stream")]
+        [TestCase("https://srishti.rajendrakhope.com/live", "https://srishti.rajendrakhope.com/live/", "wss://srishti.rajendrakhope.com/live/v1/world/stream")]
+        [TestCase("https://srishti.rajendrakhope.com/live/", "https://srishti.rajendrakhope.com/live/", "wss://srishti.rajendrakhope.com/live/v1/world/stream")]
+        [TestCase("wss://srishti.rajendrakhope.com/live/v1/world/stream", "https://srishti.rajendrakhope.com/live/", "wss://srishti.rajendrakhope.com/live/v1/world/stream")]
+        [TestCase("srishti.example/a/b?x=1#top", "http://srishti.example/a/b/", "ws://srishti.example/a/b/v1/world/stream")]
+        [TestCase("http://pc.local:8080/v1/world/stream/", "http://pc.local:8080/", "ws://pc.local:8080/v1/world/stream")]
         public void HostAddressesAreUnderstood(string typed, string http, string stream)
         {
             Assert.That(HostAddress.TryParse(typed, out var address));
             Assert.That(address.Http.AbsoluteUri, Is.EqualTo(http));
             Assert.That(address.Stream.AbsoluteUri, Is.EqualTo(stream));
+        }
+
+        [Test]
+        public void ApiCallsStayUnderTheBasePath()
+        {
+            Assert.That(HostAddress.TryParse("https://srishti.rajendrakhope.com/live", out var live));
+            Assert.That(new Uri(live.Http, "v1/world/pause").AbsoluteUri, Is.EqualTo("https://srishti.rajendrakhope.com/live/v1/world/pause"));
+            Assert.That(HostAddress.TryParse("127.0.0.1:8080", out var local));
+            Assert.That(new Uri(local.Http, "v1/world/pause").AbsoluteUri, Is.EqualTo("http://127.0.0.1:8080/v1/world/pause"));
+        }
+
+        [Test]
+        public void SavedSettingsKeepHostsWithDifferentPathsApart()
+        {
+            HostAddress.TryParse("127.0.0.1:8080", out var plain);
+            HostAddress.TryParse("https://srishti.rajendrakhope.com/live/", out var live);
+            HostAddress.TryParse("wss://srishti.rajendrakhope.com/live/v1/world/stream", out var liveStream);
+            HostAddress.TryParse("https://srishti.rajendrakhope.com/", out var root);
+            // Hosts without a base path keep the key they had before paths were understood.
+            Assert.That(plain.Key, Is.EqualTo("127.0.0.1:8080"));
+            Assert.That(live.Key, Is.EqualTo("srishti.rajendrakhope.com/live"));
+            Assert.That(liveStream.Key, Is.EqualTo(live.Key));
+            Assert.That(root.Key, Is.Not.EqualTo(live.Key));
         }
 
         [TestCase(null)]

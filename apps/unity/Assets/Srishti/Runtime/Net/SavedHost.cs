@@ -19,9 +19,9 @@ namespace Srishti.Runtime.Net
         }
 
         /// <summary>Each host has its own, so that one host's token is never sent to another.</summary>
-        public static string Token(HostAddress host) => PlayerPrefs.GetString(TokenKey + host.Http.Authority, "");
+        public static string Token(HostAddress host) => PlayerPrefs.GetString(TokenKey + host.Key, "");
 
-        public static void SetToken(HostAddress host, string token) => Put(TokenKey + host.Http.Authority, token);
+        public static void SetToken(HostAddress host, string token) => Put(TokenKey + host.Key, token);
 
         static void Put(string key, string value)
         {

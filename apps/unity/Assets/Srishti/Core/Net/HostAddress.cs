@@ -2,19 +2,27 @@ using System;
 
 namespace Srishti.Core.Net
 {
-    /// <summary>Where a host lives. Accepts what people type: <c>host:port</c>, http(s) or ws(s) addresses.</summary>
+    /// <summary>
+    /// Where a host lives. Accepts what people type: <c>host:port</c>, http(s) or ws(s) addresses, with or
+    /// without a base path (a host served behind a proxy under <c>/live</c>, for example). A pasted stream
+    /// address (<c>…/v1/world/stream</c>) is understood too. Query strings and fragments are ignored.
+    /// </summary>
     public sealed class HostAddress
     {
         public const string Default = "127.0.0.1:8080";
+        const string StreamPath = "v1/world/stream";
 
-        /// <summary>For API calls; ends with a slash.</summary>
+        /// <summary>For API calls, with the base path; ends with a slash, so relative paths such as <c>v1/world/pause</c> stay under it.</summary>
         public Uri Http { get; }
         public Uri Stream { get; }
+        /// <summary>Names this host for saved settings: host and port, plus the base path when there is one.</summary>
+        public string Key { get; }
 
-        HostAddress(string scheme, string host, int port)
+        HostAddress(string scheme, string host, int port, string basePath)
         {
-            Http = new UriBuilder(scheme, host, port, "/").Uri;
-            Stream = new UriBuilder(scheme == "https" ? "wss" : "ws", host, port, "/v1/world/stream").Uri;
+            Http = new UriBuilder(scheme, host, port, basePath).Uri;
+            Stream = new UriBuilder(scheme == "https" ? "wss" : "ws", host, port, basePath + StreamPath).Uri;
+            Key = basePath == "/" ? Http.Authority : Http.Authority + basePath.TrimEnd('/');
         }
 
         public static bool TryParse(string text, out HostAddress address)
@@ -38,8 +46,17 @@ namespace Srishti.Core.Net
                 default:
                     return false;
             }
-            address = new HostAddress(scheme, uri.Host, uri.Port > 0 ? uri.Port : scheme == "https" ? 443 : 80);
+            address = new HostAddress(scheme, uri.Host, uri.Port > 0 ? uri.Port : scheme == "https" ? 443 : 80, BasePath(uri.AbsolutePath));
             return true;
+        }
+
+        /// <summary>The path a host is served under, starting and ending with a slash.</summary>
+        static string BasePath(string path)
+        {
+            path = path.TrimEnd('/');
+            if (path.EndsWith("/" + StreamPath, StringComparison.OrdinalIgnoreCase)) path = path[..^(StreamPath.Length + 1)];
+            path = path.TrimEnd('/');
+            return path.Length == 0 ? "/" : (path.StartsWith("/") ? path : "/" + path) + "/";
         }
     }
 }
