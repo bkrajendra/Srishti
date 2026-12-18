@@ -4,6 +4,7 @@ using Srishti.Core.Hud;
 using Srishti.Core.Net;
 using Srishti.Core.Protocol;
 using Srishti.Core.View;
+using Srishti.Runtime.Audio;
 using Srishti.Runtime.Net;
 using Srishti.Runtime.View;
 using Srishti.Runtime.World;
@@ -43,6 +44,8 @@ namespace Srishti.Runtime.Hud
         Flyout _flyout;
         Inspector _inspector;
         Notices _notices;
+        Sound _sound;
+        SoundSettings _soundSettings;
         AdminForms _forms;
         Backdrop _backdrop;
         const string BlurKey = "srishti.blur";
@@ -114,6 +117,9 @@ namespace Srishti.Runtime.Hud
             WireSettings();
             _inspector = new Inspector(_hud, client, selection, Go);
             _notices = new Notices(_hud, client, Go);
+            _sound = new Sound(client, rig.View, FindAnyObjectByType<LandscapeView>());
+            _notices.Announced += _sound.Play;
+            _soundSettings = new SoundSettings(_root, _sound);
             _minimap = new Minimap(_hud, client, FindAnyObjectByType<LandscapeView>(), selection, rig);
             foreach (var shown in NoticeBoard.ShownChoices)
                 _shownChoices.Add(Parts.Pill(_root.Q("notices-shown"), shown == 0 ? "Off" : $"{shown}", () => ChooseShown(shown)));
@@ -216,7 +222,9 @@ namespace Srishti.Runtime.Hud
             _flyout.Dispose();
             _inspector.Dispose();
             _backdrop.Dispose();
+            _notices.Announced -= _sound.Play;
             _notices.Dispose();
+            _sound.Dispose();
             _minimap.Dispose();
             _shownChoices.Clear();
             _speeds.Clear();
@@ -252,6 +260,7 @@ namespace Srishti.Runtime.Hud
             _flyout.Update();
             _inspector.Update();
             _notices.Update();
+            _sound.Update();
             _minimap.Update();
             _tips.Update();
             _backdrop.Update();
@@ -466,6 +475,7 @@ namespace Srishti.Runtime.Hud
             _host.SetValueWithoutNotify(client.Address ?? "");
             _tokenShown = client.Api?.AdminToken ?? "";
             _token.SetValueWithoutNotify(_tokenShown);
+            _soundSettings.Refresh();
         }
 
         void Save()

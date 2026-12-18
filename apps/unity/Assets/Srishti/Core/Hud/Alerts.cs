@@ -192,7 +192,7 @@ namespace Srishti.Core.Hud
             }
         }
 
-        /// <summary>Puts a notice up, or not when a toast comes too soon after the last. True when it went up as asked.</summary>
+        /// <summary>Puts a notice up, or not when a toast comes too soon after the last. True unless it was dropped, so its sound may play.</summary>
         public bool Announce(Alert alert)
         {
             if (!alert.IsBanner)
@@ -209,7 +209,7 @@ namespace Srishti.Core.Hud
             // More waiting banners than that would hold up the news; it becomes a toast.
             _toasts.Add(new Notice { Alert = alert, SecondsLeft = ToastSeconds });
             Trim();
-            return !alert.IsBanner;
+            return true;
         }
 
         /// <summary>Lets time pass for the notices on screen.</summary>

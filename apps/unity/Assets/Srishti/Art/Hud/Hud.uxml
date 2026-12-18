@@ -67,6 +67,9 @@
                     </ui:VisualElement>
                     <ui:VisualElement name="calls" />
                     <ui:VisualElement name="settings">
+                        <ui:Label text="Sound" class="heading" />
+                        <ui:VisualElement name="sound-levels" />
+                        <ui:Label name="sound-now" class="note" />
                         <ui:Label text="Panels" class="heading" />
                         <ui:VisualElement class="setting">
                             <ui:Label text="Fade when nobody moves the mouse" class="setting-name" />

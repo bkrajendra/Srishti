@@ -29,3 +29,7 @@
 # dotnet test
 /Core.Tests/bin/
 /Core.Tests/obj/
+
+# Sounds copied from apps/web/public/audio at build time (Editor/AudioCopy.cs)
+/Assets/StreamingAssets/
+/Assets/StreamingAssets.meta

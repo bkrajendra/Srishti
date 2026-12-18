@@ -114,7 +114,7 @@ namespace Srishti.Core.Tests
         {
             var board = new NoticeBoard { MostShown = 5 };
             for (var i = 0; i < 3; i++) Assert.That(board.Announce(Banner($"{i}")), Is.True);
-            Assert.That(board.Announce(Banner("3")), Is.False, "too many waiting");
+            Assert.That(board.Announce(Banner("3")), Is.True, "too many waiting, so it is shown as a toast");
             Assert.That(board.Toasts.Single().Alert.Text, Is.EqualTo("3"));
             Assert.That(board.Banner.Alert.Text, Is.EqualTo("0"));
             board.Advance(5.5);

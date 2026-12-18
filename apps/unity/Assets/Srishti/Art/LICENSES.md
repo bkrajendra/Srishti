@@ -46,6 +46,14 @@ ground's cliff texture listed above.
 Huts, fields, fences, kilns, ruins, stumps, piles and berries are drawn by code when the program starts
 (`Core/Props/PropShapes.cs`). No outside files are used.
 
+## Our own sounds
+
+The music beds (`apps/web/public/audio/music`) and the seven notice sounds (`apps/web/public/audio/ui`)
+are the project owner's own, made for Srishti (the notice sounds with ElevenLabs Sound Effects, see
+`docs/audio-plan.md`). The client reads them from the web observer's folder and a build copies them; no
+other copy is kept. The stand-in wind and running water are made by code (`Core/Audio/NoiseLoop.cs`).
+No outside sounds are used.
+
 ## Our own people and animals
 
 `Models/Figures/Human.fbx` is exported from the project owner's own Blender file by

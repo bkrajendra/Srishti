@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Srishti.Core.Hud;
 using Srishti.Core.Protocol;
@@ -46,7 +47,7 @@ namespace Srishti.Runtime.Hud
         }
 
         /// <summary>For trying the look without waiting for the world.</summary>
-        public bool Announce(Alert alert) => _board.Announce(alert);
+        public void Announce(Alert alert) => Put(alert);
 
         public void Dispose()
         {
@@ -58,12 +59,20 @@ namespace Srishti.Runtime.Hud
         void OnEvent(HistoryEvent e)
         {
             if (!Narrator.IsNotable(e)) return;
-            if (Alerts.Classify(e, Narrator.Tell(e, _client.Store.Describe)) is { } alert) _board.Announce(alert);
+            if (Alerts.Classify(e, Narrator.Tell(e, _client.Store.Describe)) is { } alert) Put(alert);
         }
 
         void OnStatus(WorldStatus before, WorldStatus now)
         {
-            foreach (var alert in Alerts.FromClock(before, now)) _board.Announce(alert);
+            foreach (var alert in Alerts.FromClock(before, now)) Put(alert);
+        }
+
+        /// <summary>A notice that went up from live news, for its sound.</summary>
+        public event Action<Alert> Announced;
+
+        void Put(Alert alert)
+        {
+            if (_board.Announce(alert)) Announced?.Invoke(alert);
         }
 
         /// <summary>After a reconnect, or in another world, old news would only mislead.</summary>

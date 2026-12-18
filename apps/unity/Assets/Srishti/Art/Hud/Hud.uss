@@ -105,6 +105,15 @@
 .setting { flex-direction: row; align-items: center; margin-bottom: 8px; }
 .setting-name { flex-grow: 1; flex-shrink: 1; white-space: normal; }
 .setting > .pill { margin: 0; }
+.sound-row { flex-direction: row; align-items: center; margin-bottom: 6px; }
+.sound-name { width: 104px; flex-shrink: 0; }
+.sound-slider { flex-grow: 1; margin: 0 10px 0 0; }
+.sound-value { width: 36px; -unity-text-align: middle-right; margin-right: 10px; color: var(--faint); }
+.sound-row > .pill { margin: 0; width: 58px; -unity-text-align: middle-center; padding-left: 0; padding-right: 0; }
+.sound-slider .unity-base-slider__tracker { background-color: rgba(255, 255, 255, 0.16); border-width: 0; border-radius: 3px; height: 6px; margin-top: -3px; }
+.sound-slider .unity-base-slider__dragger { background-color: var(--accent); border-width: 0; border-radius: 9px; width: 18px; height: 18px; margin-top: -9px; }
+.sound-slider .unity-base-slider__dragger-border { display: none; }
+.sound-slider.muted .unity-base-slider__dragger { background-color: rgba(255, 255, 255, 0.35); }
 .field-name { margin: 8px 0 5px 0; font-size: 15px; color: var(--faint); }
 
 /* The selection */
