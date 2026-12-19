@@ -3761,3 +3761,55 @@ fn wrongs_by_outsiders_become_grievances_that_can_turn_friends_hostile() {
     // Nothing is held against a place by itself.
     assert_eq!(held(&places, 1, 1), 0.0);
 }
+
+#[test]
+fn movers_show_what_is_in_hand() {
+    use srishti_domain::{ActivityKind as A, Inventory};
+    let mut inv = Inventory::default();
+    inv.items.insert(ResourceKind::StoneAxe, 1);
+    inv.items.insert(ResourceKind::Wood, 2);
+    inv.items.insert(ResourceKind::Berries, 3);
+    assert_eq!(
+        in_hand(A::Gather, Some(ResourceKind::Wood), &inv, None),
+        (Some(ResourceKind::Wood), Some(ResourceKind::StoneAxe))
+    );
+    assert_eq!(
+        in_hand(A::Gather, Some(ResourceKind::Stone), &inv, None),
+        (Some(ResourceKind::Stone), None)
+    );
+    // Wood (3 each) outweighs berries (1 each); tools are never "carried".
+    assert_eq!(
+        in_hand(A::Store, None, &inv, None),
+        (Some(ResourceKind::Wood), None)
+    );
+    assert_eq!(
+        in_hand(A::Build, None, &inv, None),
+        (None, Some(ResourceKind::StoneAxe))
+    );
+    assert_eq!(in_hand(A::Sleep, None, &inv, None), (None, None));
+    let book = recipes::Book::load();
+    let axe = book
+        .0
+        .iter()
+        .find(|r| r.output.contains_key(&ResourceKind::StoneAxe))
+        .expect("a stone axe recipe");
+    assert_eq!(
+        in_hand(A::Craft, None, &inv, Some(axe)).1,
+        Some(ResourceKind::StoneAxe)
+    );
+
+    let mut sim = Simulation::create("w", small()).unwrap();
+    let mut seen = false;
+    for _ in 0..30 {
+        sim.step(100);
+        if sim
+            .movers()
+            .iter()
+            .any(|m| m.activity == Some(A::Gather) && m.held.is_some())
+        {
+            seen = true;
+            break;
+        }
+    }
+    assert!(seen, "nobody was seen holding what they gather");
+}

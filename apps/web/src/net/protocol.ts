@@ -555,6 +555,10 @@ export interface MoverDto {
   ty?: number;
   /** A person's or animal's current activity; absent from older hosts. */
   a?: ActivityKind;
+  /** What a person has in hand or carries for that activity; absent from older hosts. */
+  h?: ResourceKind;
+  /** The tool a person works with for that activity; absent from older hosts. */
+  t?: ResourceKind;
 }
 
 export type EventKind =

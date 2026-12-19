@@ -91,11 +91,13 @@ namespace Srishti.Core.Tests
             Assert.That((int)((UnknownEvent)e.Event).Raw["by"][0], Is.EqualTo(1));
 
             var frame = (FrameMessage)reader.Read(Envelope(
-                @"""type"":""frame"",""tick"":5,""new"":{""a"":[1,2]},""movers"":[{""id"":1,""x"":2,""y"":3.5,""a"":""fly"",""z"":[0]}]," +
+                @"""type"":""frame"",""tick"":5,""new"":{""a"":[1,2]},""movers"":[{""id"":1,""x"":2,""y"":3.5,""a"":""fly"",""z"":[0]},{""id"":2,""x"":0,""y"":0,""a"":""gather"",""h"":""wood"",""t"":""stone_axe""}]," +
                 @"""spawned"":[{""id"":4,""position"":{""x"":1,""y"":1},""body"":{""type"":""ghost""}}]")).Message;
             Assert.That(frame.Movers[0].A, Is.EqualTo(ActivityKind.Unknown));
             Assert.That(frame.Movers[0].Y, Is.EqualTo(3.5f));
             Assert.That(frame.Movers[0].Tx, Is.Null);
+            Assert.That((frame.Movers[0].H, frame.Movers[0].T), Is.EqualTo(((ResourceKind?)null, (ResourceKind?)null)));
+            Assert.That((frame.Movers[1].H, frame.Movers[1].T), Is.EqualTo(((ResourceKind?)ResourceKind.Wood, (ResourceKind?)ResourceKind.StoneAxe)));
             Assert.That(frame.Spawned[0].Body, Is.InstanceOf<UnknownBody>());
             Assert.That(frame.Full, Is.False);
 

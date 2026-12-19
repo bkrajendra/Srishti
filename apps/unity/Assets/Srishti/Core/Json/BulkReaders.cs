@@ -56,6 +56,8 @@ namespace Srishti.Core.Json
                     case "tx": m.Tx = Tokens.Float(r); break;
                     case "ty": m.Ty = Tokens.Float(r); break;
                     case "a": m.A = (ActivityKind)SnakeCaseEnumConverter.Parse(typeof(ActivityKind), r.Value as string); break;
+                    case "h": m.H = (ResourceKind)SnakeCaseEnumConverter.Parse(typeof(ResourceKind), r.Value as string); break;
+                    case "t": m.T = (ResourceKind)SnakeCaseEnumConverter.Parse(typeof(ResourceKind), r.Value as string); break;
                     default: r.Skip(); break;
                 }
             }
