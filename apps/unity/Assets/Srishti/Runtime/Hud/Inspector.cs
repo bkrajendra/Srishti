@@ -45,7 +45,7 @@ namespace Srishti.Runtime.Hud
             _log = new CallLog(_calls, client);
             _title.enableRichText = false;
             _card.Q<Button>("close").clicked += () => selection.Select(Pick.None);
-            _around = new InspectorContext { Who = client.Store.Describe, IsHere = client.Store.Entities.ContainsKey, Buildings = Buildings };
+            _around = new InspectorContext { Who = client.Store.Describe, IsHere = client.Store.Entities.ContainsKey, Buildings = Buildings, SleepersIn = client.Tracks.Beds.In };
         }
 
         IEnumerable<EntityRecord> Buildings()

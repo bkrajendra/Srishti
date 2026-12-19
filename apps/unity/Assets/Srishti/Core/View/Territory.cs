@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Srishti.Core.Landscape;
 using Srishti.Core.Protocol;
 
@@ -82,6 +83,25 @@ namespace Srishti.Core.View
             for (int i = 0, j = line.Count - 1; i < line.Count; j = i++)
                 if (line[i].Y > y != line[j].Y > y && x < (line[j].X - line[i].X) * (y - line[i].Y) / (line[j].Y - line[i].Y) + line[i].X) inside = !inside;
             return inside;
+        }
+
+        /// <summary>
+        /// How far one can go inwards from a point of a closed line, up to <paramref name="most"/>, before
+        /// another part of the line is nearer than where one came from.
+        /// </summary>
+        public static float Room(IReadOnlyList<Vector2> line, int from, Vector2 inwards, float most, float step)
+        {
+            var room = most;
+            foreach (var other in line)
+            {
+                // The circle that touches the line here and goes through the other point: its middle is as far as one may go.
+                var to = other - line[from];
+                var ahead = Vector2.Dot(to, inwards);
+                // Those beside it only seem to be ahead, as the line is made of short pieces.
+                if (ahead <= step * 0.3f || to.LengthSquared() < 4 * step * step) continue;
+                room = Math.Min(room, to.LengthSquared() / (2 * ahead));
+            }
+            return room;
         }
 
         static float Away(float dx, float dy) => MathF.Sqrt(dx * dx + dy * dy);

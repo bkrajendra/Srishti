@@ -66,7 +66,7 @@ namespace Srishti.Runtime.View
             var eye = view.transform.position;
             foreach (var id in client.Tracks.Ids)
             {
-                if (figures.Shows(id)) continue;
+                if (figures.Shows(id) || client.Tracks.LiesIn(id) is { IsHidden: true }) continue;
                 client.Tracks.TryPosition(id, out var p);
                 var body = client.Store.Entities[id].Record.Body;
                 var feet = landscape.OnSurface(p.X, p.Y);

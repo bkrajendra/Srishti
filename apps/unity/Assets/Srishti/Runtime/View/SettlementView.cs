@@ -28,14 +28,18 @@ namespace Srishti.Runtime.View
         const float LineLift = 0.35f, TintLift = 0.25f;
         /// <summary>Buildings that come and go change the line no more often than this.</summary>
         const float LayEverySeconds = 1;
-        const float LeastWidth = 0.35f, WidthPerMetre = 0.0035f;
+        /// <summary>The sky's brightening at noon, for which the colours were chosen.</summary>
+        const float ByDay = 1.32f;
+        const float LeastWidth = 0.35f, WidthPerMetre = 0.005f;
+        /// <summary>From far away the land is drawn more coarsely; this much more per metre keeps the line above it.</summary>
+        const float LiftPerMetre = 0.005f, MostLift = 8;
         /// <summary>Metres the name floats above the middle of the settlement.</summary>
         const float NameHeight = 14;
         /// <summary>How far away names are shown: near the ground, and more for each metre up.</summary>
         const float NamesWithin = 700, NamesPerMetreUp = 12;
 
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor"), BaseMap = Shader.PropertyToID("_BaseMap");
-        static readonly Color Gold = new(0.98f, 0.84f, 0.42f, 0.95f), Tint = new(0.98f, 0.8f, 0.35f, 0.34f);
+        static readonly Color Gold = new(0.98f, 0.84f, 0.42f, 0.95f), Tint = new(0.98f, 0.8f, 0.35f, 0.24f);
 
         const string AllNamesKey = "names.all";
 
@@ -57,11 +61,13 @@ namespace Srishti.Runtime.View
         [SerializeField] Material material;
 
         Material _paint, _wash;
+        SkyView _sky;
         Texture2D _dashes, _fade;
         LineRenderer _line;
         Mesh _tint;
         MeshRenderer _tintDrawn;
         readonly List<Position> _buildings = new();
+        readonly List<System.Numerics.Vector2> _flat = new();
         List<Position> _outline = new();
         Vector3 _middle;
         float _length, _radius, _layAt;
@@ -75,6 +81,7 @@ namespace Srishti.Runtime.View
 
         void Awake()
         {
+            _sky = FindAnyObjectByType<SkyView>();
             // Dashes with soft ends and edges, as if painted.
             _dashes = Painted("Dashes", 64, 16, TextureWrapMode.Repeat, (u, v) => Soft(0.31f - Mathf.Abs(u - 0.5f), 0.03f) * Soft(0.5f - Mathf.Abs(v - 0.5f), 0.22f));
             _fade = Painted("Fade", 1, 32, TextureWrapMode.Clamp, (_, v) => (1 - v) * (1 - v));
@@ -92,6 +99,7 @@ namespace Srishti.Runtime.View
             _line.transform.rotation = Quaternion.Euler(-90, 0, 0);
             _line.sharedMaterial = _paint;
             _line.alignment = LineAlignment.TransformZ;
+            _line.useWorldSpace = false;
             _line.textureMode = LineTextureMode.Tile;
             _line.loop = true;
             _line.shadowCastingMode = ShadowCastingMode.Off;
@@ -192,13 +200,23 @@ namespace Srishti.Runtime.View
                 Lay(selection.Settlement);
             }
             if (!_line.enabled) return;
+            _paint.SetColor(BaseColor, Seen(Gold));
+            _wash.SetColor(BaseColor, Seen(Tint));
             // As wide on screen from far away as a thin line, and no wider than a path from close by.
             var away = Mathf.Max(Vector3.Distance(view.transform.position, _middle) - _radius, 0);
             var width = Mathf.Max(LeastWidth, away * WidthPerMetre);
             _line.widthMultiplier = width;
+            _line.transform.position = _tintDrawn.transform.position = Vector3.up * Mathf.Min(away * LiftPerMetre, MostLift);
             // In steps, so the dashes don't creep while the camera comes nearer; a whole number goes around.
             var dash = Mathf.Pow(2, Mathf.Ceil(Mathf.Log(width * DashWidths, 2)));
             _paint.SetTextureScale(BaseMap, new Vector2(Mathf.Max(Mathf.Round(_length / dash), 1) / _length, 1));
+        }
+
+        /// <summary>By day this is the colour as it is; in the dark it gets no brighter than the land around it.</summary>
+        Color Seen(Color colour)
+        {
+            var dim = Mathf.Min(1, ByDay / _sky.Brightening);
+            return new Color(colour.r * dim, colour.g * dim, colour.b * dim, colour.a);
         }
 
         bool IsChosen(long id) => selection.Current.Equals(Pick.Settlement(id));
@@ -223,11 +241,12 @@ namespace Srishti.Runtime.View
                 for (var k = 0; k < parts; k++) points.Add(Vector2.Lerp(a, b, (float)k / parts));
             }
             _line.positionCount = points.Count;
+            var flat = Quaternion.Inverse(_line.transform.rotation);
             _length = 0;
             for (var i = 0; i < points.Count; i++)
             {
                 var at = OnGround(points[i], LineLift);
-                _line.SetPosition(i, at);
+                _line.SetPosition(i, flat * at);
                 _length += Vector3.Distance(at, OnGround(points[(i + 1) % points.Count], LineLift));
             }
             LayTint(points, Mathf.Clamp(_radius * TintShare, LeastTint, MostTint));
@@ -239,6 +258,8 @@ namespace Srishti.Runtime.View
         /// <summary>Rows of points from the line inwards, each with how far in it is as its texture's height.</summary>
         void LayTint(List<Vector2> points, float depth)
         {
+            _flat.Clear();
+            foreach (var p in points) _flat.Add(new System.Numerics.Vector2(p.x, p.y));
             var rows = Mathf.CeilToInt(depth / Step) + 1;
             var vertices = new List<Vector3>(points.Count * rows);
             var uvs = new List<Vector2>(points.Count * rows);
@@ -249,11 +270,13 @@ namespace Srishti.Runtime.View
                 const int over = 4;
                 var along = points[(i + over) % points.Count] - points[(i - over + points.Count) % points.Count];
                 var inwards = new Vector2(-along.y, along.x).normalized;
+                // Not further than halfway to another part of the line.
+                var room = Territory.Room(_flat, i, new System.Numerics.Vector2(inwards.x, inwards.y), depth, Step);
                 for (var row = 0; row < rows; row++)
                 {
                     var share = row / (rows - 1f);
-                    vertices.Add(OnGround(points[i] + inwards * (share * depth), TintLift));
-                    uvs.Add(new Vector2(0.5f, share));
+                    vertices.Add(OnGround(points[i] + inwards * (share * room), TintLift));
+                    uvs.Add(new Vector2(0.5f, share * room / depth));
                     if (row == rows - 1) continue;
                     int here = i * rows + row, beside = (i + 1) % points.Count * rows + row;
                     triangles.AddRange(new[] { here, here + 1, beside, beside, here + 1, beside + 1 });

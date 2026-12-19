@@ -15,12 +15,16 @@ namespace Srishti.Core.View
         const float GlideSeconds = 0.12f;
         /// <summary>Height of what it looks at on someone it trails.</summary>
         const float SubjectHeight = 1.3f;
+        /// <summary>The same for someone who lies in a shelter, and how near the camera may then come: not through its walls.</summary>
+        const float LyingHeight = 0.6f, NearestToShelter = 6.5f;
+        const float LookInPitch = 9;
 
         readonly float _width, _depth;
         readonly Func<float, float, float> _ground;
         float _x, _z, _height, _shownX, _shownZ, _yaw, _pitch, _shownYaw, _shownPitch, _distance = 6, _shownDistance = 6;
         bool _placed, _held;
-        float _above, _settling, _settled;
+        float _above, _settling, _settled, _subject = SubjectHeight;
+        bool _looksIn;
 
         public GroundRig(float width, float depth, Func<float, float, float> ground)
         {
@@ -38,7 +42,7 @@ namespace Srishti.Core.View
         /// <summary>Stands at a place at once.</summary>
         public void Enter(float x, float z, float yaw)
         {
-            Trailing = false;
+            Trailing = _looksIn = false;
             Put(x, z);
             _yaw = _shownYaw = yaw;
             _pitch = _shownPitch = 4;
@@ -55,11 +59,25 @@ namespace Srishti.Core.View
             Put(x, z);
         }
 
+        /// <summary>Looks this way, in at the door, at someone who lies in a shelter.</summary>
+        public void LookIn(float yaw)
+        {
+            if (!Trailing) return;
+            _looksIn = true;
+            // The short way round.
+            _yaw += (float)Math.IEEERemainder(yaw - _yaw, 360);
+            _pitch = LookInPitch;
+            _distance = Math.Max(_distance, NearestToShelter);
+        }
+
+        /// <summary>Whoever it trails is in the open again.</summary>
+        public void LookOut() => _looksIn = false;
+
         /// <summary>Stops trailing and walks on from where the camera is.</summary>
         public void LetGo()
         {
             if (!Trailing) return;
-            Trailing = false;
+            Trailing = _looksIn = false;
             var heading = _yaw * Math.PI / 180;
             Put(_x - (float)Math.Sin(heading) * _distance, _z - (float)Math.Cos(heading) * _distance);
             _shownX = _x;
@@ -111,7 +129,7 @@ namespace Srishti.Core.View
             _pitch = Trailing ? Boom.Clamp(_pitch + pitch, -5, 75) : Boom.Clamp(_pitch + pitch, -80, 80);
         }
 
-        public void Zoom(float factor) => _distance = Boom.Clamp(_distance * factor, NearestMetres, FarthestMetres);
+        public void Zoom(float factor) => _distance = Boom.Clamp(_distance * factor, _looksIn ? NearestToShelter : NearestMetres, FarthestMetres);
 
         void Put(float x, float z)
         {
@@ -132,12 +150,13 @@ namespace Srishti.Core.View
             _shownYaw += (_yaw - _shownYaw) * ease;
             _shownPitch += (_pitch - _shownPitch) * ease;
             _shownDistance += (_distance - _shownDistance) * ease;
+            _subject += ((_looksIn ? LyingHeight : SubjectHeight) - _subject) * ease;
             var ground = _ground(_shownX, _shownZ);
             _height = _placed ? _height + (ground - _height) * ease : ground;
             _placed = true;
 
             if (Trailing)
-                return Boom.Place(new Vector3(_shownX, _height + SubjectHeight, _shownZ), _shownYaw, _shownPitch, _shownDistance, _ground, Clearance);
+                return Boom.Place(new Vector3(_shownX, _height + _subject, _shownZ), _shownYaw, _shownPitch, _shownDistance, _ground, Clearance);
 
             var eye = new Vector3(_shownX, Math.Max(_height + EyeHeight, ground + Clearance) + Above(seconds), _shownZ);
             double heading = _shownYaw * Math.PI / 180, down = _shownPitch * Math.PI / 180;

@@ -79,13 +79,19 @@ namespace Srishti.Core.Props
             if (!s.Complete) Site(s, into);
             else if (IsRuin(s)) Ruin(s.Kind, into);
             else Building(s, into);
-            // Fields and pens lie along the tile.
-            var ways = s.Kind is "field" or "pen" ? 4 : 8;
-            var turn = (ulong)id * 2654435761UL / 65536 % (ulong)ways * 2 * MathF.PI / ways;
-            if (groundAt != null && s.Kind is not ("field" or "pen" or "palisade")) turn = Footing.Uphill(groundAt, ways) ?? turn;
+            var turn = TurnOf(s, id, groundAt);
             for (var i = 0; i < into.Count; i++) into[i] = into[i].Turned(turn);
             if (groundAt != null) Footing.Set(into, groundAt);
             return into;
+        }
+
+        /// <summary>The way it is turned, in radians clockwise; doors look south before that.</summary>
+        public static float TurnOf(StructureBody s, long id, Func<float, float, float> groundAt = null)
+        {
+            // Fields and pens lie along the tile.
+            var ways = s.Kind is "field" or "pen" ? 4 : 8;
+            var turn = (ulong)id * 2654435761UL / 65536 % (ulong)ways * 2 * MathF.PI / ways;
+            return groundAt != null && s.Kind is not ("field" or "pen" or "palisade") ? Footing.Uphill(groundAt, ways) ?? turn : turn;
         }
 
         static void Building(StructureBody s, List<Prop> into)

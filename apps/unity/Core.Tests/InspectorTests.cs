@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -225,6 +226,17 @@ namespace Srishti.Core.Tests
             Assert.That(CallText.Total(new[] { call, call }), Is.EqualTo("2 shown, 1,880 tokens, ₹0.04"));
             call.Response = "";
             Assert.That(CallText.Details(call).Select(b => b.Text), Has.Some.EqualTo("(empty: the model returned no answer text)"));
+        }
+
+        [Test]
+        public void A_shelter_lists_who_is_asleep_in_it()
+        {
+            var hut = new EntityRecord { Id = 5, Body = new StructureBody { Kind = "brick_hut", Complete = true, Condition = 1, Capacity = 6 } };
+            var around = Around(hut, Asha());
+            Assert.That(InspectorCard.Of(hut, around).Blocks.Any(b => b.Title == "Asleep here"), Is.False);
+            around.SleepersIn = id => id == 5 ? new long[] { 0, 1 } : Array.Empty<long>();
+            var blocks = InspectorCard.Of(hut, around).Blocks;
+            Assert.That(blocks.SkipWhile(b => b.Title != "Asleep here").Skip(1).Select(b => b.Title), Is.EqualTo(new[] { "Asha", "Devan" }));
         }
     }
 }

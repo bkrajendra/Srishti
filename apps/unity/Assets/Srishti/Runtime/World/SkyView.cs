@@ -114,6 +114,9 @@ namespace Srishti.Runtime.World
             }
         }
 
+        /// <summary>How many times brighter than it is everything is shown now, as an eye does in the dark. What is painted over the world is divided by it.</summary>
+        public float Brightening { get; private set; } = 1;
+
         void Draw(double minute, double day)
         {
             var toSun = SunPath.SunDirection(minute, day);
@@ -153,6 +156,7 @@ namespace Srishti.Runtime.World
             }
             _shade += (shade - _shade) * (1 - Mathf.Exp(-Time.unscaledDeltaTime / AdaptSeconds));
             _eye.postExposure.value = look.Exposure + ShadeStops * _shade;
+            Brightening = Mathf.Pow(2, _eye.postExposure.value);
 
             _eye.saturation.value = Mathf.Lerp(0, -45, look.Dimness);
             _eye.colorFilter.value = Color.Lerp(Color.white, new Color(0.86f, 0.94f, 1.1f), look.Dimness);

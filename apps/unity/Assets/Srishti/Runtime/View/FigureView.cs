@@ -33,6 +33,8 @@ namespace Srishti.Runtime.View
         /// <summary>Share of its height that a swimmer is under water.</summary>
         const float Swims = 0.62f;
         const double DaysPerYear = 365;
+        /// <summary>Bedding on the floor of a shelter, in metres.</summary>
+        const float BedLift = 0.12f;
 
         static readonly int PartsId = Shader.PropertyToID("_Parts");
 
@@ -139,6 +141,7 @@ namespace Srishti.Runtime.View
             GeometryUtility.CalculateFrustumPlanes(view, _sides);
             foreach (var id in client.Tracks.Ids)
             {
+                if (client.Tracks.LiesIn(id) is { IsHidden: true }) continue;
                 client.Tracks.TryPosition(id, out var p);
                 var height = Figure.HeightOf(client.Store.Entities[id].Record.Body);
                 // Without looking up the ground this is off by a hill's height at most, for those far off.
@@ -275,6 +278,8 @@ namespace Srishti.Runtime.View
                 at.y = Mathf.Max(at.y, floor);
                 isLevel = true;
             }
+            var bed = client.Tracks.LiesIn(entity.Id);
+            if (bed != null) at.y += BedLift;
             var isNew = float.IsNaN(figure.Feet);
             var up = isLevel || entity.Record.Body is HumanBody && figure.Clip != "sleeping" ? Vector3.up : GroundUp(p.X, p.Y, figure.Height / 2);
             figure.Up = isNew ? up : Vector3.Slerp(figure.Up, up, 1 - Mathf.Exp(-Time.deltaTime / TiltSeconds));
@@ -293,6 +298,7 @@ namespace Srishti.Runtime.View
                 figure.Waited = 0;
             }
             else if ((figure.Waited += Time.deltaTime) >= WaitSeconds) figure.Speed = 0;
+            if (bed != null) figure.Yaw = isNew ? bed.Yaw : Mathf.MoveTowardsAngle(figure.Yaw, bed.Yaw, DegreesPerSecond * Time.deltaTime);
             figure.Place.SetPositionAndRotation(at, Quaternion.FromToRotation(Vector3.up, figure.Up) * Quaternion.Euler(0, figure.Yaw, 0));
 
             var person = entity.Record.Human;

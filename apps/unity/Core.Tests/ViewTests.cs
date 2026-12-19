@@ -105,7 +105,8 @@ namespace Srishti.Core.Tests
             foreach (var entity in store.Entities.Values)
             {
                 Assert.That(tracks.TryPosition(entity.Id, out var p), Is.EqualTo(entity.IsMover));
-                if (!entity.IsMover) continue;
+                // Those asleep in a shelter are drawn in it, not beside it.
+                if (!entity.IsMover || tracks.Beds.Of(entity.Id) != null) continue;
                 Assert.That(p.X, Is.EqualTo(entity.X).Within(1e-4));
                 Assert.That(p.Y, Is.EqualTo(entity.Y).Within(1e-4));
             }
@@ -118,7 +119,7 @@ namespace Srishti.Core.Tests
             var tracks = new MoverTracks(store);
             tracks.SetTime(0);
             store.Apply(Fixtures.Messages("replay.json").First(m => m.Message is SnapshotMessage));
-            var id = tracks.Ids[0];
+            var id = tracks.Ids.First(i => store.Entities[i].Activity != ActivityKind.Sleep);
             tracks.TryPosition(id, out var start);
 
             void Frame(double at, float x)
@@ -380,6 +381,19 @@ namespace Srishti.Core.Tests
             Assert.That(fastest, Is.LessThan(8));
             rig.Enter(1, 1, 0);
             Assert.That(rig.Advance(0.1f).Eye.Y, Is.EqualTo(20 + GroundRig.EyeHeight).Within(0.01f));
+        }
+
+        [Test]
+        public void Framing_a_settlement_goes_out_as_well_as_in()
+        {
+            var rig = new OverviewRig(3000, 3000, (_, _) => 10);
+            rig.CentreOn(500, 500);
+            rig.Frame(1500, 1500, 800);
+            Assert.That(rig.Distance, Is.EqualTo(1280).Within(1));
+            rig.WholeWorld();
+            rig.Frame(1500, 1500, 300);
+            Assert.That(rig.Distance, Is.EqualTo(480).Within(1));
+            Assert.That((rig.FocusX, rig.FocusZ), Is.EqualTo((1500f, 1500f)));
         }
     }
 }
