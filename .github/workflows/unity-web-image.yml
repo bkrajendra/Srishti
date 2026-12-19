@@ -1,0 +1,94 @@
+name: unity-web-image
+
+# Puts the Unity client's web build into an nginx image, tests it, and pushes it to
+# ghcr.io/<owner>/srishti-unity-web, tagged with the Cargo workspace version, the commit and latest.
+# Unity needs a licence, so the build itself is made on a PC. apps/unity/web/send-build.ps1 uploads it
+# to a draft release and writes its checksum to apps/unity/web/build.txt; pushing that file starts this.
+# The cluster pulls <version> with imagePullPolicy Always, so afterwards:
+#   kubectl -n srishti rollout restart deployment/srishti-unity-web
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "apps/unity/web/**"
+      - "apps/unity/.dockerignore"
+      - ".github/workflows/unity-web-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write # a draft release can't be read with less
+  packages: write
+
+concurrency:
+  group: unity-web-image
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # The repository uses SHA-256 object format, which actions/checkout cannot fetch.
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Version and image name
+        id: meta
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/srishti-unity-web" >> "$GITHUB_OUTPUT"
+          echo "short=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Fetch the web build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          read -r sum file < <(tr -d '\r' < apps/unity/web/build.txt)
+          gh release download unity-web-builds -R "${{ github.repository }}" -p "$file" -D "$RUNNER_TEMP"
+          echo "$sum  $RUNNER_TEMP/$file" | sha256sum -c -
+          mkdir -p apps/unity/Builds/web
+          tar -xzf "$RUNNER_TEMP/$file" -C apps/unity/Builds/web
+          test -f apps/unity/Builds/web/index.html
+          if find apps/unity/Builds/web \( -name '*.pem' -o -name '*.key' -o -name '*.pfx' -o -name '*.p12' -o -name '.env' \) | grep .; then
+            echo "Refusing to publish: secret-looking files in the build"; exit 1
+          fi
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: apps/unity
+          file: apps/unity/web/Dockerfile
+          load: true
+          tags: srishti-unity-web:test
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+      - name: Test it as the cluster runs it
+        run: |
+          docker run -d --name web --user 101:101 --read-only --tmpfs /tmp:uid=101,gid=101 --cap-drop ALL --memory 64m -p 8099:8080 srishti-unity-web:test
+          trap 'docker logs web' ERR
+          curl -sf --retry 20 --retry-delay 1 --retry-all-errors localhost:8099/healthz
+          header() { curl -sSf -o /dev/null -D - "localhost:8099$1" | tr -d '\r'; }
+          curl -sf localhost:8099/live2/ | grep -q web.loader.js
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8099/live2)" = 301
+          header /live2/Build/web.wasm.br | tee /dev/stderr | grep -qi '^content-type: application/wasm'
+          header /live2/Build/web.wasm.br | grep -qi '^content-encoding: br'
+          header /live2/Build/web.framework.js.br | grep -qi '^content-encoding: br'
+          header /live2/Build/web.data.br | grep -qi '^content-encoding: br'
+          curl -sf localhost:8099/live2/StreamingAssets/audio/files.txt | head -3
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8099/live2/nothing)" = 404
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push
+        run: |
+          for tag in "${{ steps.meta.outputs.version }}" "sha-${{ steps.meta.outputs.short }}" latest; do
+            docker tag srishti-unity-web:test "${{ steps.meta.outputs.image }}:$tag"
+            docker push "${{ steps.meta.outputs.image }}:$tag"
+          done
