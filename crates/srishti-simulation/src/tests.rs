@@ -3770,23 +3770,42 @@ fn movers_show_what_is_in_hand() {
     inv.items.insert(ResourceKind::Wood, 2);
     inv.items.insert(ResourceKind::Berries, 3);
     assert_eq!(
-        in_hand(A::Gather, Some(ResourceKind::Wood), &inv, None),
+        in_hand(A::Gather, false, Some(ResourceKind::Wood), &inv, None),
         (Some(ResourceKind::Wood), Some(ResourceKind::StoneAxe))
     );
     assert_eq!(
-        in_hand(A::Gather, Some(ResourceKind::Stone), &inv, None),
+        in_hand(A::Gather, false, Some(ResourceKind::Stone), &inv, None),
         (Some(ResourceKind::Stone), None)
     );
     // Wood (3 each) outweighs berries (1 each); tools are never "carried".
     assert_eq!(
-        in_hand(A::Store, None, &inv, None),
+        in_hand(A::Store, false, None, &inv, None),
         (Some(ResourceKind::Wood), None)
     );
     assert_eq!(
-        in_hand(A::Build, None, &inv, None),
+        in_hand(A::Build, false, None, &inv, None),
         (None, Some(ResourceKind::StoneAxe))
     );
-    assert_eq!(in_hand(A::Sleep, None, &inv, None), (None, None));
+    assert_eq!(in_hand(A::Sleep, false, None, &inv, None), (None, None));
+    // On the way, what they carry shows, whatever they are going to do.
+    assert_eq!(
+        in_hand(A::Build, true, None, &inv, None),
+        (Some(ResourceKind::Wood), Some(ResourceKind::StoneAxe))
+    );
+    assert_eq!(
+        in_hand(A::Wander, true, None, &inv, None),
+        (Some(ResourceKind::Wood), None)
+    );
+    assert_eq!(
+        in_hand(
+            A::Gather,
+            true,
+            Some(ResourceKind::Stone),
+            &Inventory::default(),
+            None
+        ),
+        (None, None)
+    );
     let book = recipes::Book::load();
     let axe = book
         .0
@@ -3794,7 +3813,7 @@ fn movers_show_what_is_in_hand() {
         .find(|r| r.output.contains_key(&ResourceKind::StoneAxe))
         .expect("a stone axe recipe");
     assert_eq!(
-        in_hand(A::Craft, None, &inv, Some(axe)).1,
+        in_hand(A::Craft, false, None, &inv, Some(axe)).1,
         Some(ResourceKind::StoneAxe)
     );
 
@@ -3805,7 +3824,7 @@ fn movers_show_what_is_in_hand() {
         if sim
             .movers()
             .iter()
-            .any(|m| m.activity == Some(A::Gather) && m.held.is_some())
+            .any(|m| m.activity == Some(A::Gather) && m.target.is_none() && m.held.is_some())
         {
             seen = true;
             break;
