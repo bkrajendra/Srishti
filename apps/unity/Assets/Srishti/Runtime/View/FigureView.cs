@@ -225,8 +225,8 @@ namespace Srishti.Runtime.View
 
             var person = entity.Record.Human;
             var choice = entity.Record.Body is AnimalBody animal
-                ? AnimalClips.Of(animal.Species).Choose(entity.Activity, figure.Speed, figure.Clip)
-                : HumanClips.Choose(entity.Activity, figure.Speed, person?.Vitals?.Health < 0.4f, person?.Needs?.Fatigue > 0.8f, entity.Id, figure.Clip);
+                ? AnimalClips.Of(animal.Species).Choose(entity.Activity, figure.Speed)
+                : HumanClips.Choose(entity.Activity, figure.Speed, person?.Vitals?.Health < 0.4f, person?.Needs?.Fatigue > 0.8f, entity.Id);
             // Legs speed up and slow down rather than jump to another pace.
             var isFirst = figure.Clip == null;
             figure.Rate = isFirst ? choice.Rate : Mathf.Lerp(figure.Rate, choice.Rate, 1 - Mathf.Exp(-Time.deltaTime / PaceSeconds));

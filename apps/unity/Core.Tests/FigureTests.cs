@@ -13,8 +13,8 @@ namespace Srishti.Core.Tests
     /// <summary>The cases of apps/web/src/world3d/humans.test.ts and animals.test.ts, and what is new here.</summary>
     public class FigureTests
     {
-        static ClipChoice Human(ActivityKind activity, float speed = 0, string current = null, bool injured = false, bool tired = false, long id = 2) =>
-            HumanClips.Choose(activity, speed, injured, tired, id, current);
+        static ClipChoice Human(ActivityKind activity, float speed = 0, bool injured = false, bool tired = false, long id = 2) =>
+            HumanClips.Choose(activity, speed, injured, tired, id);
 
         static void Same(ClipChoice choice, string clip, float rate)
         {
@@ -30,18 +30,16 @@ namespace Srishti.Core.Tests
         }
 
         [Test]
-        public void People_run_when_fast_fleeing_or_hunting()
+        public void People_run_only_when_they_flee_hunt_or_fight()
         {
-            foreach (var (what, speed) in new[] { (ActivityKind.Wander, 2.4f), (ActivityKind.Flee, 0.5f), (ActivityKind.Hunt, 0.5f) })
-                Assert.That(Human(what, speed).Clip, Is.EqualTo("run"));
-        }
-
-        [Test]
-        public void Walking_and_running_do_not_switch_back_and_forth()
-        {
-            Assert.That(Human(ActivityKind.Wander, 1.9f).Clip, Is.EqualTo("walk"));
-            Assert.That(Human(ActivityKind.Wander, 1.9f, "run").Clip, Is.EqualTo("run"));
-            Assert.That(Human(ActivityKind.Wander, 1.5f, "run").Clip, Is.EqualTo("walk"));
+            foreach (ActivityKind kind in Enum.GetValues(typeof(ActivityKind)))
+                foreach (var speed in new[] { 0.5f, 2.4f, 10, 100, 1000 })
+                {
+                    var runs = kind is ActivityKind.Flee or ActivityKind.Hunt or ActivityKind.Defend;
+                    Assert.That(Human(kind, speed).Clip == "run", Is.EqualTo(runs), $"{kind} at {speed}");
+                    foreach (Species species in Enum.GetValues(typeof(Species)))
+                        Assert.That(AnimalClips.Of(species).Choose(kind, speed).Clip, Is.EqualTo(runs ? "run" : "walk"), $"{species} {kind} at {speed}");
+                }
         }
 
         [Test]
@@ -58,7 +56,7 @@ namespace Srishti.Core.Tests
                 foreach (var speed in new[] { 0, 0.5f, 5 })
                 {
                     Assert.That(HumanClips.All, Does.Contain(Human(kind, speed).Clip), $"{kind}");
-                    foreach (Species species in Enum.GetValues(typeof(Species))) Assert.That(AnimalClips.All, Does.Contain(AnimalClips.Of(species).Choose(kind, speed, null).Clip), $"{kind}");
+                    foreach (Species species in Enum.GetValues(typeof(Species))) Assert.That(AnimalClips.All, Does.Contain(AnimalClips.Of(species).Choose(kind, speed).Clip), $"{kind}");
                 }
             Assert.That(Human(ActivityKind.Sleep).Clip, Is.EqualTo("sleeping"));
             Assert.That(Human(ActivityKind.Harvest).Clip, Is.EqualTo("forage"));
@@ -67,61 +65,57 @@ namespace Srishti.Core.Tests
         }
 
         [Test]
-        public void Feet_hold_the_ground_up_to_a_brisk_run()
+        public void Feet_hold_the_ground_up_to_a_brisk_pace()
         {
             // A tenth of the clock's normal speed is about 1 m/s.
-            for (var speed = 0.4f; speed < HumanClips.Run * TimeLapse.BriskRun; speed += 0.05f)
-            {
-                var choice = Human(ActivityKind.Wander, speed);
-                Assert.That(choice.Rate * (choice.Clip == "run" ? HumanClips.Run : HumanClips.Walk), Is.EqualTo(speed).Within(0.01f), $"{speed}");
-            }
+            for (var speed = 0.4f; speed < HumanClips.Walk * TimeLapse.BriskWalk; speed += 0.05f)
+                Assert.That(Human(ActivityKind.Wander, speed).Rate * HumanClips.Walk, Is.EqualTo(speed).Within(0.01f), $"{speed}");
+            for (var speed = 1.7f; speed < HumanClips.Run * TimeLapse.BriskRun; speed += 0.05f)
+                Assert.That(Human(ActivityKind.Flee, speed).Rate * HumanClips.Run, Is.EqualTo(speed).Within(0.01f), $"{speed}");
             Same(Human(ActivityKind.Wander, 1), "walk", 1 / 0.78f);
         }
 
         [Test]
-        public void Legs_never_go_faster_than_a_brisk_run_however_fast_the_clock()
+        public void At_the_normal_clock_everyone_walks_briskly_and_glides()
         {
-            foreach (ActivityKind kind in Enum.GetValues(typeof(ActivityKind)))
-                foreach (var current in new[] { null, "walk", "run" })
-                    for (var speed = 0.1f; speed < 2000; speed *= 1.1f)
-                    {
-                        Assert.That(Human(kind, speed, current).Clip == "run" ? Human(kind, speed, current).Rate : 0, Is.LessThanOrEqualTo(TimeLapse.BriskRun));
-                        Assert.That(Human(kind, speed, current, injured: true).Rate, Is.LessThanOrEqualTo(2.6f));
-                        foreach (Species species in Enum.GetValues(typeof(Species)))
-                        {
-                            var choice = AnimalClips.Of(species).Choose(kind, speed, current);
-                            Assert.That(choice.Rate, Is.LessThanOrEqualTo(choice.Clip == "run" ? TimeLapse.BriskRun : 2.4f));
-                        }
-                    }
-            Same(Human(ActivityKind.Wander, 10), "run", TimeLapse.BriskRun);
-            Same(Human(ActivityKind.Store, 10), "walk_carry", 2.2f);
-            Same(Human(ActivityKind.Wander, 10, injured: true), "injured", 2);
+            Same(Human(ActivityKind.Wander, 10), "walk", TimeLapse.BriskWalk);
+            Same(Human(ActivityKind.Store, 10), "walk_carry", TimeLapse.BriskWalk);
+            Same(Human(ActivityKind.Wander, 10, injured: true), "injured", 1.6f);
+            Same(Human(ActivityKind.Flee, 10), "run", TimeLapse.BriskRun);
+            Same(AnimalClips.Of(Species.Deer).Choose(ActivityKind.Wander, 10), "walk", TimeLapse.BriskWalk);
         }
 
         [Test]
-        public void At_ten_times_the_clock_everyone_walks_calmly()
+        public void Legs_never_go_faster_than_a_brisk_pace_and_calm_down_at_a_fast_clock()
         {
-            Same(Human(ActivityKind.Wander, 100, "run"), "walk", 1);
-            Same(Human(ActivityKind.Flee, 100, "run"), "run", 1);
-            Same(AnimalClips.Of(Species.Rabbit).Choose(ActivityKind.Wander, 100, "run"), "walk", 1);
-            // No switching back and forth around the limit.
-            Assert.That(Human(ActivityKind.Wander, 25, "run").Clip, Is.EqualTo("run"));
-            Assert.That(Human(ActivityKind.Wander, 25, "walk").Clip, Is.EqualTo("walk"));
-            Assert.That(Human(ActivityKind.Wander, 20, "walk").Clip, Is.EqualTo("run"));
+            foreach (ActivityKind kind in Enum.GetValues(typeof(ActivityKind)))
+            {
+                var before = Human(kind, 0.1f).Rate;
+                for (var speed = 0.1f; speed < 2000; speed *= 1.1f)
+                {
+                    var rate = Human(kind, speed).Rate;
+                    Assert.That(rate, Is.LessThanOrEqualTo(TimeLapse.BriskWalk + 1e-4f));
+                    // Nothing jumps from one pace to another.
+                    Assert.That(Math.Abs(rate - before), Is.LessThan(0.25f), $"{kind} at {speed}");
+                    before = rate;
+                    foreach (Species species in Enum.GetValues(typeof(Species)))
+                        Assert.That(AnimalClips.Of(species).Choose(kind, speed).Rate, Is.LessThanOrEqualTo(TimeLapse.BriskWalk + 1e-4f));
+                }
+            }
+            Same(Human(ActivityKind.Wander, 100), "walk", 1);
+            Same(Human(ActivityKind.Flee, 100), "run", 1);
         }
 
         [Test]
         public void Animals_walk_run_and_settle()
         {
             var deer = AnimalClips.Of(Species.Deer);
-            Same(deer.Choose(ActivityKind.Wander, deer.Walk, null), "walk", 1);
-            Assert.That(deer.Choose(ActivityKind.Flee, 0.5f, null).Clip, Is.EqualTo("run"));
-            Assert.That(deer.Choose(ActivityKind.Wander, deer.Walk * 3, null).Clip, Is.EqualTo("run"));
-            Assert.That(deer.Choose(ActivityKind.Wander, deer.Walk * 2.1f, "run").Clip, Is.EqualTo("run"));
-            Assert.That(deer.Choose(ActivityKind.Graze, 0, null).Clip, Is.EqualTo("graze"));
-            Assert.That(deer.Choose(ActivityKind.Drink, 0, null).Clip, Is.EqualTo("graze"));
-            Assert.That(deer.Choose(ActivityKind.Sleep, 0, null).Clip, Is.EqualTo("sleep"));
-            Assert.That(deer.Choose(ActivityKind.Follow, 0, null).Clip, Is.EqualTo("idle"));
+            Same(deer.Choose(ActivityKind.Wander, deer.Walk), "walk", 1);
+            Assert.That(deer.Choose(ActivityKind.Flee, 0.5f).Clip, Is.EqualTo("run"));
+            Assert.That(deer.Choose(ActivityKind.Graze, 0).Clip, Is.EqualTo("graze"));
+            Assert.That(deer.Choose(ActivityKind.Drink, 0).Clip, Is.EqualTo("graze"));
+            Assert.That(deer.Choose(ActivityKind.Sleep, 0).Clip, Is.EqualTo("sleep"));
+            Assert.That(deer.Choose(ActivityKind.Follow, 0).Clip, Is.EqualTo("idle"));
         }
 
         [Test]
