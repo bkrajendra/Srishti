@@ -29,3 +29,5 @@ apps/unity/**/*.psd filter=lfs diff=lfs merge=lfs -text
 apps/unity/**/*.wav filter=lfs diff=lfs merge=lfs -text
 apps/unity/**/*.ogg filter=lfs diff=lfs merge=lfs -text
 apps/unity/**/*.mp3 filter=lfs diff=lfs merge=lfs -text
+# Unity web build output, committed so GitHub Actions can build the /live2 image (unity-web-image.yml).
+apps/unity/web/dist/** filter=lfs diff=lfs merge=lfs -text

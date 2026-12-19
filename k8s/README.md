@@ -109,21 +109,27 @@ panel shows spend and can change the cap with the admin token. More OpenRouter m
 (no secrets) and talks to the world at `/live/` on the same site. Visitors need a browser with
 WebGPU (recent Chrome or Edge on desktop); others can use the observer at `/live/`.
 
-Unity needs a licence, so this image is built on the Windows PC, not in GitHub Actions:
+Unity needs a licence, so the build is made on the Windows PC and committed (Git LFS); GitHub
+Actions builds and pushes the image (`.github/workflows/unity-web-image.yml`):
 
 ```powershell
 # 1. In Unity, choose Srishti > Build for the web (to apps/unity/Builds/web)
-# 2. Docker Desktop running, logged in to ghcr once:
-gh auth token | docker login ghcr.io -u bkrajendra --password-stdin
-# 3. Build and push ghcr.io/bkrajendra/srishti-unity-web:<Cargo version>, sha-<commit>, latest
-pwsh apps/unity/web/publish.ps1
+# 2. Copy it to apps/unity/web/dist and stage it (refuses .pem/.key/.pfx/.p12/.crt/.env files)
+pwsh apps/unity/web/stage.ps1
+# 3. Commit and push to main: the workflow pushes ghcr.io/bkrajendra/srishti-unity-web:<version>, sha-<commit>, latest
 ```
 
-First time: `kubectl apply -k k8s/` (adds 07 to 09; nothing else changes). After each new push:
+First time, apply only the new files, so the running world is not touched:
+
+```sh
+kubectl apply -f k8s/07-unity-web-deployment.yaml -f k8s/08-unity-web-service.yaml -f k8s/09-unity-web-ingress.yaml
+kubectl -n srishti rollout status deployment/srishti-unity-web
+```
+
+After each new image:
 
 ```sh
 kubectl -n srishti rollout restart deployment/srishti-unity-web
 ```
 
-`publish.ps1` refuses to publish a build folder that contains `.pem`, `.key`, `.pfx`, `.p12` or
-`.env` files. The ghcr package starts private; the existing `ghcr-pull-secret` covers it.
+The ghcr package starts private; the existing `ghcr-pull-secret` covers it.
