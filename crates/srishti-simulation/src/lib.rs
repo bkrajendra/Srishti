@@ -59,6 +59,10 @@ pub struct MoverView {
     pub pos: Position,
     pub target: Option<Position>,
     pub activity: Option<srishti_domain::ActivityKind>,
+    /// What a person has in hand or carries for what they are doing, so it can be drawn.
+    pub held: Option<srishti_domain::ResourceKind>,
+    /// The tool a person works with for what they are doing.
+    pub tool: Option<srishti_domain::ResourceKind>,
 }
 
 /// Entity counts for status and metrics.
@@ -432,14 +436,45 @@ impl Simulation {
     /// Where every mobile entity is, where it is heading and what it is doing, ascending by
     /// id: what an observer frame needs, without building full records (M6b).
     pub fn movers(&mut self) -> Vec<MoverView> {
-        let mut q = self.world.query::<(&Id, &Pos, &Loco, Option<&Activity>)>();
+        use std::collections::HashMap;
+        let mut targets: HashMap<EntityId, Option<ResourceKind>> = HashMap::new();
+        let mut q = self.world.query::<&Activity>();
+        for a in q.iter(&self.world) {
+            if let Some(t) = a.0.target {
+                targets.insert(t, None);
+            }
+        }
+        if !targets.is_empty() {
+            let mut q = self.world.query::<(&Id, &ResourceNode)>();
+            for (id, r) in q.iter(&self.world) {
+                if let Some(kind) = targets.get_mut(&id.0) {
+                    *kind = Some(r.kind);
+                }
+            }
+        }
+        let mut q = self
+            .world
+            .query::<(&Id, &Pos, &Loco, Option<&Activity>, Option<&Inventory>)>();
+        let book = &self.world.resource::<Recipes>().0;
         let mut out: Vec<MoverView> = q
             .iter(&self.world)
-            .map(|(id, p, l, a)| MoverView {
-                id: id.0,
-                pos: p.0,
-                target: l.0.target,
-                activity: a.map(|a| a.0.kind),
+            .map(|(id, p, l, a, inv)| {
+                let (held, tool) = match (a, inv) {
+                    (Some(a), Some(inv)) => {
+                        let node = a.0.target.and_then(|t| targets.get(&t).copied().flatten());
+                        let recipe = a.0.recipe.as_deref().and_then(|r| book.get(r));
+                        in_hand(a.0.kind, node, &inv.0, recipe)
+                    }
+                    _ => (None, None),
+                };
+                MoverView {
+                    id: id.0,
+                    pos: p.0,
+                    target: l.0.target,
+                    activity: a.map(|a| a.0.kind),
+                    held,
+                    tool,
+                }
             })
             .collect();
         out.sort_unstable_by_key(|m| m.id);
@@ -942,3 +977,47 @@ fn to_record(r: RowItem<'_, '_>) -> Option<EntityRecord> {
 
 #[cfg(test)]
 mod tests;
+
+/// What someone holds and works with while doing `kind`: the stuff they gather or carry, and
+/// the tool that fits the work, if they own one. Only what observers draw; the rules ignore it.
+fn in_hand(
+    kind: srishti_domain::ActivityKind,
+    node: Option<ResourceKind>,
+    inv: &srishti_domain::Inventory,
+    recipe: Option<&recipes::Recipe>,
+) -> (Option<ResourceKind>, Option<ResourceKind>) {
+    use ResourceKind as R;
+    use srishti_domain::ActivityKind as A;
+    let has = |k: R| inv.items.get(&k).is_some_and(|n| *n > 0);
+    let axe = [R::CopperAxe, R::StoneAxe].into_iter().find(|k| has(*k));
+    let bulkiest = || {
+        inv.items
+            .iter()
+            .filter(|(k, n)| **n > 0 && !is_tool(**k))
+            .max_by_key(|(k, n)| (srishti_domain::Inventory::weight(**k) * **n, **k))
+            .map(|(k, _)| *k)
+    };
+    match kind {
+        A::Gather | A::Forage | A::Harvest | A::Salvage => {
+            let tool = match (kind, node) {
+                (_, Some(R::Wood)) | (A::Salvage, _) => axe,
+                (A::Harvest | A::Forage, _) => has(R::DiggingStick).then_some(R::DiggingStick),
+                _ => None,
+            };
+            (node.or_else(bulkiest), tool)
+        }
+        A::Store | A::Fetch => (bulkiest(), None),
+        A::Build => (None, axe),
+        A::Craft => (None, recipe.and_then(|r| r.output.keys().next().copied())),
+        A::Hunt => (None, has(R::StoneTool).then_some(R::StoneTool)),
+        _ => (None, None),
+    }
+}
+
+fn is_tool(k: ResourceKind) -> bool {
+    use ResourceKind as R;
+    matches!(
+        k,
+        R::StoneTool | R::StoneAxe | R::CopperAxe | R::DiggingStick | R::Cord | R::TallyStick
+    )
+}

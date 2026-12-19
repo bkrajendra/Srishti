@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use srishti_domain::{ActivityKind, EntityId, EntityRecord};
+use srishti_domain::{ActivityKind, EntityId, EntityRecord, ResourceKind};
 use srishti_protocol::{MoverDto, ServerMessage};
 
 /// Tiles around the view in which movers are still sent, so the edge does not pop.
@@ -16,7 +16,15 @@ pub const KEY_EVERY: u64 = 40;
 /// Smallest move worth sending, in tiles.
 const MOVE_EPS: f32 = 0.01;
 
-type Sent = (f32, f32, Option<f32>, Option<f32>, Option<ActivityKind>);
+type Sent = (
+    f32,
+    f32,
+    Option<f32>,
+    Option<f32>,
+    Option<ActivityKind>,
+    Option<ResourceKind>,
+    Option<ResourceKind>,
+);
 
 #[derive(Debug, Default)]
 pub struct ObserverView {
@@ -80,13 +88,15 @@ impl ObserverView {
                 self.sent.remove(&m.id);
                 continue;
             }
-            let now: Sent = (m.x, m.y, m.tx, m.ty, m.a);
+            let now: Sent = (m.x, m.y, m.tx, m.ty, m.a, m.h, m.t);
             let changed = self.sent.get(&m.id).is_none_or(|s| {
                 (s.0 - now.0).abs() > MOVE_EPS
                     || (s.1 - now.1).abs() > MOVE_EPS
                     || s.2 != now.2
                     || s.3 != now.3
                     || s.4 != now.4
+                    || s.5 != now.5
+                    || s.6 != now.6
             });
             if full || changed {
                 self.sent.insert(m.id, now);
@@ -141,6 +151,8 @@ pub fn mover_dto(m: &srishti_simulation::MoverView) -> MoverDto {
         tx: m.target.map(|t| r(t.x)),
         ty: m.target.map(|t| r(t.y)),
         a: m.activity,
+        h: m.held,
+        t: m.tool,
     }
 }
 
@@ -156,6 +168,8 @@ mod tests {
             tx: None,
             ty: None,
             a: None,
+            h: None,
+            t: None,
         }
     }
 

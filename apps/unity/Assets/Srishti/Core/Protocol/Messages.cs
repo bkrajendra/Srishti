@@ -70,6 +70,10 @@ namespace Srishti.Core.Protocol
         public float? Tx;
         public float? Ty;
         public ActivityKind? A;
+        /// <summary>What a person has in hand or carries for that activity; absent from older hosts.</summary>
+        public ResourceKind? H;
+        /// <summary>The tool a person works with for that activity; absent from older hosts.</summary>
+        public ResourceKind? T;
     }
 
     public struct ResourceLevel
