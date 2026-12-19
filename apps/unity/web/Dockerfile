@@ -1,6 +1,6 @@
 # Static image for the Unity WebGPU build, served at /live2/ (k8s/07..09).
 # Build context: apps/unity (the build must exist in apps/unity/Builds/web, which git ignores).
-#   pwsh apps/unity/web/publish.ps1
+# .github/workflows/unity-web-image.yml builds, tests and pushes it.
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine
 LABEL org.opencontainers.image.source="https://github.com/bkrajendra/Srishti" \
       org.opencontainers.image.description="Srishti Unity client (WebGPU) served at /live2"

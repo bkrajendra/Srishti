@@ -120,13 +120,11 @@ powershell -File apps/unity/web/send-build.ps1
 # 3. Commit and push apps/unity/web/build.txt: the workflow runs
 ```
 
-`apps/unity/web/publish.ps1` does the same on the PC with Docker Desktop, without GitHub Actions.
-
 First time: `kubectl apply -f k8s/07-unity-web-deployment.yaml -f k8s/08-unity-web-service.yaml -f k8s/09-unity-web-ingress.yaml`. After each new push:
 
 ```sh
 kubectl -n srishti rollout restart deployment/srishti-unity-web
 ```
 
-Both scripts and the workflow refuse a build folder that contains `.pem`, `.key`, `.pfx`, `.p12` or
+The script and the workflow refuse a build folder that contains `.pem`, `.key`, `.pfx`, `.p12` or
 `.env` files. The ghcr package starts private; the existing `ghcr-pull-secret` covers it.
