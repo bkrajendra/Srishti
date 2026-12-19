@@ -270,7 +270,8 @@ pub struct MoverDto {
     /// What a person or animal is doing now, so observers can pick an animation between snapshots.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub a: Option<srishti_domain::ActivityKind>,
-    /// What a person has in hand or carries for that activity (wood, stone, clay, a pot...).
+    /// What a person has in hand: on the way anywhere, the bulkiest load they carry; at the
+    /// work, what they gather (wood, stone, clay...).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub h: Option<srishti_domain::ResourceKind>,
     /// The tool a person works with for that activity.

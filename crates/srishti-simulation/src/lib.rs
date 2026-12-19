@@ -463,7 +463,7 @@ impl Simulation {
                     (Some(a), Some(inv)) => {
                         let node = a.0.target.and_then(|t| targets.get(&t).copied().flatten());
                         let recipe = a.0.recipe.as_deref().and_then(|r| book.get(r));
-                        in_hand(a.0.kind, node, &inv.0, recipe)
+                        in_hand(a.0.kind, l.0.target.is_some(), node, &inv.0, recipe)
                     }
                     _ => (None, None),
                 };
@@ -978,10 +978,12 @@ fn to_record(r: RowItem<'_, '_>) -> Option<EntityRecord> {
 #[cfg(test)]
 mod tests;
 
-/// What someone holds and works with while doing `kind`: the stuff they gather or carry, and
-/// the tool that fits the work, if they own one. Only what observers draw; the rules ignore it.
+/// What someone holds and works with while doing `kind`: on the way anywhere, the bulkiest
+/// load they carry; at the work, the stuff they gather; and the tool that fits the work, if
+/// they own one. Only what observers draw; the rules ignore it.
 fn in_hand(
     kind: srishti_domain::ActivityKind,
+    moving: bool,
     node: Option<ResourceKind>,
     inv: &srishti_domain::Inventory,
     recipe: Option<&recipes::Recipe>,
@@ -997,6 +999,15 @@ fn in_hand(
             .max_by_key(|(k, n)| (srishti_domain::Inventory::weight(**k) * **n, **k))
             .map(|(k, _)| *k)
     };
+    if moving {
+        let tool = match kind {
+            A::Gather | A::Salvage | A::Build => axe,
+            A::Harvest | A::Forage => has(R::DiggingStick).then_some(R::DiggingStick),
+            A::Hunt => has(R::StoneTool).then_some(R::StoneTool),
+            _ => None,
+        };
+        return (bulkiest(), tool);
+    }
     match kind {
         A::Gather | A::Forage | A::Harvest | A::Salvage => {
             let tool = match (kind, node) {
