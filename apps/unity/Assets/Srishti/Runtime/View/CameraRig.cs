@@ -50,6 +50,7 @@ namespace Srishti.Runtime.View
         ViewArea? _reported;
         float _checkViewAt;
         bool _turning;
+        Bed _lookedIn;
 
         public CameraMode Mode { get; private set; }
         public Camera View => view;
@@ -149,6 +150,7 @@ namespace Srishti.Runtime.View
         void EnterGround()
         {
             Following |= selection.IsMover;
+            _lookedIn = null;
             var yaw = Mode == CameraMode.Fly ? view.transform.eulerAngles.y : _overview.Yaw;
             if (Following && selection.TryPlace(out var feet, out _)) _ground.Enter(feet.x, feet.z, yaw);
             else _ground.Enter(_overview.FocusX, _overview.FocusZ, yaw);
@@ -165,6 +167,7 @@ namespace Srishti.Runtime.View
         public void StopFollowing()
         {
             Following = false;
+            _lookedIn = null;
             _ground?.LetGo();
         }
 
@@ -227,7 +230,11 @@ namespace Srishti.Runtime.View
             {
                 if (selection.TryPlace(out var feet, out _))
                 {
-                    if (Mode == CameraMode.Ground) _ground.Trail(feet.x, feet.z);
+                    if (Mode == CameraMode.Ground)
+                    {
+                        _ground.Trail(feet.x, feet.z);
+                        LookIn();
+                    }
                     else _overview.MoveTo(feet.x, feet.z);
                 }
                 else StopFollowing();
@@ -235,6 +242,16 @@ namespace Srishti.Runtime.View
             if (Mode == CameraMode.Ground) Put(groundCamera, _ground.Advance(dt));
             else Put(overviewCamera, _overview.Advance(dt));
             ReportView();
+        }
+
+        /// <summary>Goes round to the door when the one who is followed has lain down in a shelter.</summary>
+        void LookIn()
+        {
+            var bed = client.Tracks.LiesIn(selection.Current.Id);
+            if (bed == _lookedIn) return;
+            _lookedIn = bed;
+            if (bed != null) _ground.LookIn(bed.LookIn);
+            else _ground.LookOut();
         }
 
         void ReadKeys(Keyboard keys)

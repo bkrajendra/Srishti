@@ -171,5 +171,27 @@ namespace Srishti.Core.Tests
             Assert.That(bed.Yaw, Is.EqualTo(90).Within(1));
             Assert.That(bed.WayIn[^3].X, Is.GreaterThan(_hut.X + 0.2f));
         }
+
+        [Test]
+        public void The_camera_looks_in_from_the_side_of_the_door()
+        {
+            World(1, Enumerable.Range(1, 6).Select(i => Person(i, Beds.SpotBeside(_hut, i), ActivityKind.Sleep)).ToArray());
+            for (long id = 1; id <= 6; id++)
+            {
+                var bed = _tracks.LiesIn(id);
+                Assert.That(Math.Abs(Math.IEEERemainder(bed.LookIn - (bed.Yaw - 180), 360)), Is.LessThanOrEqualTo(40.01));
+                var rig = new GroundRig(3000, 3000, (_, _) => 20);
+                rig.Enter(500, 500, 200);
+                rig.Trail(bed.At.X * 10, bed.At.Y * 10);
+                rig.LookIn(bed.LookIn);
+                rig.Zoom(0.1f);
+                for (var i = 0; i < 200; i++) rig.Advance(0.05f);
+                var eye = rig.Advance(0.05f).Eye;
+                var out_ = new Vector2(eye.X - _hut.X * 10, eye.Z - _hut.Y * 10);
+                var door = new Vector2(bed.WayIn[^2].X - _hut.X, bed.WayIn[^2].Y - _hut.Y);
+                Assert.That(out_.Length(), Is.GreaterThan(4), "not in the walls");
+                Assert.That(Vector2.Dot(Vector2.Normalize(out_), Vector2.Normalize(door)), Is.GreaterThan(0.6f));
+            }
+        }
     }
 }

@@ -18,7 +18,7 @@ namespace Srishti.Runtime.View
         /// <summary>Metres from the camera within which embers are seen.</summary>
         const float Within = 260;
         const float ChooseEverySeconds = 0.5f, KindleSeconds = 1.5f;
-        static readonly Color Embers = new(1, 0.52f, 0.2f);
+        static readonly Color Embers = new(1, 0.6f, 0.28f);
 
         [SerializeField] WorldClient client;
         [SerializeField] LandscapeView landscape;
@@ -112,7 +112,7 @@ namespace Srishti.Runtime.View
                 var hearth = middle + way * new Vector3(0, 0, -2.1f);
                 light.type = LightType.Point;
                 light.range = 7;
-                fire.Strength = 1.5f;
+                fire.Strength = 4;
                 light.transform.position = new Vector3(hearth.x, Mathf.Max(landscape.SurfaceAt(hearth.x, hearth.z), floor - 0.6f) + 0.45f, hearth.z);
             }
             else
@@ -121,9 +121,9 @@ namespace Srishti.Runtime.View
                 var back = middle + way * new Vector3(0, 0, 1.3f);
                 light.type = LightType.Spot;
                 light.range = 9;
-                light.spotAngle = 62;
+                light.spotAngle = 84;
                 light.innerSpotAngle = 12;
-                fire.Strength = 4;
+                fire.Strength = 18;
                 light.transform.SetPositionAndRotation(new Vector3(back.x, floor + 1.45f, back.z), way * Quaternion.Euler(22, 180, 0));
             }
         }

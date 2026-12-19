@@ -21,6 +21,22 @@ namespace Srishti.Core.View
         public bool IsHidden;
         /// <summary>Places in tiles from outside to the bed.</summary>
         public Position[] WayIn;
+
+        /// <summary>Degrees clockwise from north to look from outside through the door at whoever lies here.</summary>
+        public float LookIn
+        {
+            get
+            {
+                var straight = Yaw - 180;
+                var door = WayIn.Length > 1 ? WayIn[^2] : At;
+                float east = At.X - door.X, north = At.Y - door.Y;
+                if (east * east + north * north < 0.0025f) return straight;
+                var aside = (float)Math.IEEERemainder(Math.Atan2(east, north) * 180 / Math.PI - straight, 360);
+                return straight + Boom.Clamp(aside, -MostAside, MostAside);
+            }
+        }
+
+        const float MostAside = 40;
     }
 
     /// <summary>
