@@ -51,6 +51,13 @@ namespace Srishti.Core.View
             _want.Distance = Math.Min(_want.Distance, Math.Max(within, NearestMetres));
         }
 
+        /// <summary>Goes to a place and sees this many metres of it, from near or far.</summary>
+        public void Frame(float x, float z, float metres)
+        {
+            MoveTo(x, z);
+            _want.Distance = Boom.Clamp(metres * 1.6f, NearestMetres, FarthestMetres);
+        }
+
         /// <summary>Looks at another place from the same distance and angle.</summary>
         public void MoveTo(float x, float z)
         {

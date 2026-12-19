@@ -28,14 +28,16 @@ namespace Srishti.Runtime.View
         const float LineLift = 0.35f, TintLift = 0.25f;
         /// <summary>Buildings that come and go change the line no more often than this.</summary>
         const float LayEverySeconds = 1;
-        const float LeastWidth = 0.35f, WidthPerMetre = 0.0035f;
+        const float LeastWidth = 0.35f, WidthPerMetre = 0.005f;
+        /// <summary>From far away the land is drawn more coarsely; this much more per metre keeps the line above it.</summary>
+        const float LiftPerMetre = 0.005f, MostLift = 8;
         /// <summary>Metres the name floats above the middle of the settlement.</summary>
         const float NameHeight = 14;
         /// <summary>How far away names are shown: near the ground, and more for each metre up.</summary>
         const float NamesWithin = 700, NamesPerMetreUp = 12;
 
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor"), BaseMap = Shader.PropertyToID("_BaseMap");
-        static readonly Color Gold = new(0.98f, 0.84f, 0.42f, 0.95f), Tint = new(0.98f, 0.8f, 0.35f, 0.34f);
+        static readonly Color Gold = new(0.98f, 0.84f, 0.42f, 0.95f), Tint = new(0.98f, 0.8f, 0.35f, 0.24f);
 
         const string AllNamesKey = "names.all";
 
@@ -92,6 +94,7 @@ namespace Srishti.Runtime.View
             _line.transform.rotation = Quaternion.Euler(-90, 0, 0);
             _line.sharedMaterial = _paint;
             _line.alignment = LineAlignment.TransformZ;
+            _line.useWorldSpace = false;
             _line.textureMode = LineTextureMode.Tile;
             _line.loop = true;
             _line.shadowCastingMode = ShadowCastingMode.Off;
@@ -196,6 +199,7 @@ namespace Srishti.Runtime.View
             var away = Mathf.Max(Vector3.Distance(view.transform.position, _middle) - _radius, 0);
             var width = Mathf.Max(LeastWidth, away * WidthPerMetre);
             _line.widthMultiplier = width;
+            _line.transform.position = _tintDrawn.transform.position = Vector3.up * Mathf.Min(away * LiftPerMetre, MostLift);
             // In steps, so the dashes don't creep while the camera comes nearer; a whole number goes around.
             var dash = Mathf.Pow(2, Mathf.Ceil(Mathf.Log(width * DashWidths, 2)));
             _paint.SetTextureScale(BaseMap, new Vector2(Mathf.Max(Mathf.Round(_length / dash), 1) / _length, 1));
@@ -223,11 +227,12 @@ namespace Srishti.Runtime.View
                 for (var k = 0; k < parts; k++) points.Add(Vector2.Lerp(a, b, (float)k / parts));
             }
             _line.positionCount = points.Count;
+            var flat = Quaternion.Inverse(_line.transform.rotation);
             _length = 0;
             for (var i = 0; i < points.Count; i++)
             {
                 var at = OnGround(points[i], LineLift);
-                _line.SetPosition(i, at);
+                _line.SetPosition(i, flat * at);
                 _length += Vector3.Distance(at, OnGround(points[(i + 1) % points.Count], LineLift));
             }
             LayTint(points, Mathf.Clamp(_radius * TintShare, LeastTint, MostTint));

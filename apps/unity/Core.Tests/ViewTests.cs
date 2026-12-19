@@ -382,5 +382,18 @@ namespace Srishti.Core.Tests
             rig.Enter(1, 1, 0);
             Assert.That(rig.Advance(0.1f).Eye.Y, Is.EqualTo(20 + GroundRig.EyeHeight).Within(0.01f));
         }
+
+        [Test]
+        public void Framing_a_settlement_goes_out_as_well_as_in()
+        {
+            var rig = new OverviewRig(3000, 3000, (_, _) => 10);
+            rig.CentreOn(500, 500);
+            rig.Frame(1500, 1500, 800);
+            Assert.That(rig.Distance, Is.EqualTo(1280).Within(1));
+            rig.WholeWorld();
+            rig.Frame(1500, 1500, 300);
+            Assert.That(rig.Distance, Is.EqualTo(480).Within(1));
+            Assert.That((rig.FocusX, rig.FocusZ), Is.EqualTo((1500f, 1500f)));
+        }
     }
 }
