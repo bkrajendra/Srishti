@@ -18,15 +18,18 @@ namespace Srishti.Runtime.Hud
         /// <summary>The finished mark stands this long, then fades in this long.</summary>
         const float SettleSeconds = 1.3f, FadeSeconds = 0.7f;
         const float SwayDegrees = 1.6f;
+        /// <summary>The light in which one arrives takes this long to clear, and how strong it is at first.</summary>
+        const float LightSeconds = 2.4f, Light = 0.9f;
 
         enum State { Growing, Settling, Fading, Gone }
 
         readonly LoadProgress _load = new();
         readonly LoadProblem _problem = new();
-        readonly VisualElement _hud, _cover, _wait, _fill, _problemBox;
+        readonly VisualElement _hud, _cover, _light, _wait, _fill, _problemBox;
         readonly LogoView _logo;
         readonly Label _word, _line, _problemText, _problemNext;
         readonly WorldClient _client;
+        readonly CameraRig _rig;
         readonly LandscapeView _land;
         readonly VegetationView _plants;
         readonly StoneView _stones;
@@ -37,13 +40,14 @@ namespace Srishti.Runtime.Hud
         readonly Func<bool> _inSettings;
         State _state;
         bool _received;
-        float _since, _time;
+        float _since, _time, _clearing = LightSeconds;
 
         /// <param name="settings">Opens Settings.</param>
         /// <param name="inSettings">Whether Settings is open.</param>
-        public Loader(VisualElement hud, WorldClient client, Action settings, Func<bool> inSettings, Action exit)
+        public Loader(VisualElement hud, WorldClient client, CameraRig rig, Action settings, Func<bool> inSettings, Action exit)
         {
-            (_hud, _client, _settings, _inSettings) = (hud, client, settings, inSettings);
+            (_hud, _client, _rig, _settings, _inSettings) = (hud, client, rig, settings, inSettings);
+            _light = hud.Q("arrival");
             _cover = hud.Q("loader");
             _wait = hud.Q("loader-wait");
             _fill = hud.Q("loader-fill");
@@ -85,6 +89,8 @@ namespace Srishti.Runtime.Hud
             _received = received;
             _state = State.Growing;
             _since = 0;
+            _clearing = LightSeconds;
+            Parts.Show(_light, false);
             _load.Restart();
             _problem.Restart();
             _cover.style.opacity = 1;
@@ -96,6 +102,7 @@ namespace Srishti.Runtime.Hud
         {
             Work.SliceMs = IsUp ? 25 : 8;
             WebGraphics.IsLoading = IsUp;
+            Clear(Mathf.Min(Time.unscaledDeltaTime, 0.05f));
             if (_state == State.Gone)
             {
                 // The host may come back with another land.
@@ -115,11 +122,17 @@ namespace Srishti.Runtime.Hud
                     if (!_load.IsComplete || _load.Shown < 1) break;
                     _state = State.Settling;
                     _since = 0;
+                    // Behind the cover, so that what is near the visitor gets drawn in detail meanwhile.
+                    _rig.Arrive();
                     break;
                 case State.Settling when _since >= SettleSeconds:
                     _state = State.Fading;
                     _since = 0;
                     _cover.pickingMode = PickingMode.Ignore;
+                    _rig.Land();
+                    if (Comfort.LessMotion) break;
+                    _clearing = 0;
+                    Parts.Show(_light, true);
                     break;
                 case State.Fading when _since >= FadeSeconds:
                     _state = State.Gone;
@@ -127,6 +140,16 @@ namespace Srishti.Runtime.Hud
                     return;
             }
             Draw();
+        }
+
+        /// <summary>The world comes out of a warm light.</summary>
+        void Clear(float dt)
+        {
+            if (_clearing >= LightSeconds) return;
+            _clearing += dt;
+            var left = 1 - Mathf.Clamp01(_clearing / LightSeconds);
+            _light.style.opacity = Light * left * left;
+            if (left <= 0) Parts.Show(_light, false);
         }
 
         /// <summary>Asks every part how far it is. What a part says of an older land doesn't count.</summary>

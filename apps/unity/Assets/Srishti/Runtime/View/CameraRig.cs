@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using Srishti.Core.Landscape;
+using Srishti.Core.Protocol;
 using Srishti.Core.View;
+using Srishti.Core.World;
 using Srishti.Runtime.Net;
 using Srishti.Runtime.World;
 using Unity.Cinemachine;
@@ -28,6 +31,8 @@ namespace Srishti.Runtime.View
         const float PanPerSecond = 0.9f;
         const float WalkMetresPerSecond = 6;
         const float CheckViewEvery = 0.25f;
+        /// <summary>A visitor comes down from this many metres, in this many seconds.</summary>
+        const float ArriveFrom = 4.5f, ArriveSeconds = 2.6f;
 
         [SerializeField] WorldClient client;
         [SerializeField] LandscapeView landscape;
@@ -81,6 +86,43 @@ namespace Srishti.Runtime.View
             if (!selection.IsMover) StopFollowing();
         }
 
+        /// <summary>
+        /// Puts the visitor down at a place that is worth seeing, another one each time, or over the whole
+        /// world when there is none. The camera waits above it for <see cref="Land"/>.
+        /// </summary>
+        public void Arrive()
+        {
+            if (_overview == null) return;
+            StopFollowing();
+            var chance = unchecked((ulong)System.DateTime.UtcNow.Ticks);
+            if (!(Arrivals(landscape, client.Store).Find(chance) is { } place))
+            {
+                WholeWorld();
+                return;
+            }
+            _ground.Hover(place.X, place.Z, place.Yaw, place.Pitch, Comfort.LessMotion ? 0 : ArriveFrom);
+            Use(CameraMode.Ground);
+            Debug.Log($"Arrived at {place.X:0}, {place.Z:0} looking {place.Yaw:0}° at {place.Sight} ({place.Score:0.0})");
+        }
+
+        /// <summary>Lets a visitor who has just arrived down onto the ground.</summary>
+        public void Land() => _ground?.Settle(ArriveSeconds);
+
+        /// <summary>Where one can arrive in the world as it is now.</summary>
+        static SpawnPoints Arrivals(LandscapeView land, WorldStore world)
+        {
+            var buildings = new List<Position>();
+            var movers = new List<Position>();
+            foreach (var entity in world.Entities.Values)
+                if (entity.IsMover) movers.Add(new Position { X = entity.X, Y = entity.Y });
+                else if (entity.Record.Body is StructureBody) buildings.Add(new Position { X = entity.X, Y = entity.Y });
+            var clock = new SkyClock();
+            clock.Follow(world.Tick, world.Status.TicksPerDay);
+            var sun = SunPath.SunDirection(clock.MinuteOfDay, clock.DayOfYear);
+            return new SpawnPoints(land.Grid, land.Heights, land.Seed, buildings, movers, world.Status.Population.Settlements,
+                sun.Y > 0 ? sun : SunPath.MoonDirection(clock.MinuteOfDay, clock.DayOfYear));
+        }
+
         public void SetMode(CameraMode mode)
         {
             if (_overview == null) return;
@@ -92,6 +134,11 @@ namespace Srishti.Runtime.View
                 _overview.CentreOn(_ground.X, _ground.Z);
                 _overview.Snap();
             }
+            Use(mode);
+        }
+
+        void Use(CameraMode mode)
+        {
             Mode = mode;
             flyCamera.enabled = mode == CameraMode.Fly;
             brain.enabled = mode != CameraMode.Fly;
@@ -131,7 +178,9 @@ namespace Srishti.Runtime.View
                 return;
             }
             SetMode(CameraMode.Overview);
-            _overview.CentreOn(feet.x, feet.z);
+            // A settlement is shown with all its land.
+            if (selection.Settlement is { } s) _overview.CentreOn(feet.x, feet.z, Mathf.Clamp(TileSpace.ToMetres(s.Radius) * 3.2f, 200, 1500));
+            else _overview.CentreOn(feet.x, feet.z);
         }
 
         /// <summary>Looks at a place from above, as from the map.</summary>

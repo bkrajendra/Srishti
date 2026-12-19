@@ -19,7 +19,8 @@ namespace Srishti.Core.View
         readonly float _width, _depth;
         readonly Func<float, float, float> _ground;
         float _x, _z, _height, _shownX, _shownZ, _yaw, _pitch, _shownYaw, _shownPitch, _distance = 6, _shownDistance = 6;
-        bool _placed;
+        bool _placed, _held;
+        float _above, _settling, _settled;
 
         public GroundRig(float width, float depth, Func<float, float, float> ground)
         {
@@ -42,6 +43,8 @@ namespace Srishti.Core.View
             _yaw = _shownYaw = yaw;
             _pitch = _shownPitch = 4;
             _placed = false;
+            _above = 0;
+            _held = false;
         }
 
         /// <summary>Keeps behind someone who is at this place now. Call every frame.</summary>
@@ -62,6 +65,36 @@ namespace Srishti.Core.View
             _shownX = _x;
             _shownZ = _z;
             _pitch = Boom.Clamp(_pitch, -60, 60);
+        }
+
+        /// <summary>
+        /// Stands at a place some metres over the ground, until <see cref="Settle"/> lets it down.
+        /// </summary>
+        public void Hover(float x, float z, float yaw, float pitch, float above)
+        {
+            Enter(x, z, yaw);
+            _pitch = _shownPitch = pitch;
+            _above = above;
+            _held = true;
+        }
+
+        /// <summary>Comes down gently onto its feet.</summary>
+        public void Settle(float seconds)
+        {
+            if (!_held) return;
+            _held = false;
+            _settling = seconds;
+            _settled = 0;
+        }
+
+        /// <summary>Metres that it still hangs over where it will stand.</summary>
+        float Above(float seconds)
+        {
+            if (_above <= 0 || _held) return _above;
+            _settled += seconds;
+            if (_settled >= _settling) return _above = 0;
+            var left = 1 - _settled / _settling;
+            return _above * left * left * left;
         }
 
         public void Walk(float right, float ahead)
@@ -106,7 +139,7 @@ namespace Srishti.Core.View
             if (Trailing)
                 return Boom.Place(new Vector3(_shownX, _height + SubjectHeight, _shownZ), _shownYaw, _shownPitch, _shownDistance, _ground, Clearance);
 
-            var eye = new Vector3(_shownX, Math.Max(_height + EyeHeight, ground + Clearance), _shownZ);
+            var eye = new Vector3(_shownX, Math.Max(_height + EyeHeight, ground + Clearance) + Above(seconds), _shownZ);
             double heading = _shownYaw * Math.PI / 180, down = _shownPitch * Math.PI / 180;
             return new CameraPose(eye, eye + new Vector3(
                 (float)(Math.Sin(heading) * Math.Cos(down)),

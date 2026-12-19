@@ -30,6 +30,7 @@ namespace Srishti.Runtime.Hud
         readonly LandscapeView _landscape;
         readonly Selection _selection;
         readonly CameraRig _rig;
+        readonly SettlementView _places;
         readonly VisualElement _panel, _map, _marks;
         readonly Vector2[] _seen = new Vector2[4];
         Texture2D _ground;
@@ -37,9 +38,9 @@ namespace Srishti.Runtime.Hud
         float _redrawAt;
         bool _dragging, _seesGround;
 
-        public Minimap(VisualElement root, WorldClient client, LandscapeView landscape, Selection selection, CameraRig rig)
+        public Minimap(VisualElement root, WorldClient client, LandscapeView landscape, Selection selection, CameraRig rig, SettlementView places)
         {
-            (_client, _landscape, _selection, _rig) = (client, landscape, selection, rig);
+            (_client, _landscape, _selection, _rig, _places) = (client, landscape, selection, rig, places);
             _panel = root.Q("minimap");
             _map = _panel.Q("map");
             _marks = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -126,6 +127,18 @@ namespace Srishti.Runtime.Hud
             if (_mapWidth == 0 || _client.Store.Status is not { } status) return;
             var box = _marks.contentRect;
             var pen = context.painter2D;
+            var outline = _places.Outline;
+            if (outline.Count > 2)
+            {
+                pen.strokeColor = Accent;
+                pen.lineWidth = 1.6f;
+                pen.lineJoin = LineJoin.Round;
+                pen.BeginPath();
+                pen.MoveTo(ToMap(outline[0].X, outline[0].Y, box));
+                for (var i = 1; i < outline.Count; i++) pen.LineTo(ToMap(outline[i].X, outline[i].Y, box));
+                pen.ClosePath();
+                pen.Stroke();
+            }
             foreach (var s in status.Population.Settlements)
             {
                 var isChosen = _selection.Current.Equals(Pick.Settlement(s.Id));
