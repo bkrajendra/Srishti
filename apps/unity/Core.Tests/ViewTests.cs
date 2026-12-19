@@ -105,7 +105,8 @@ namespace Srishti.Core.Tests
             foreach (var entity in store.Entities.Values)
             {
                 Assert.That(tracks.TryPosition(entity.Id, out var p), Is.EqualTo(entity.IsMover));
-                if (!entity.IsMover) continue;
+                // Those asleep in a shelter are drawn in it, not beside it.
+                if (!entity.IsMover || tracks.Beds.Of(entity.Id) != null) continue;
                 Assert.That(p.X, Is.EqualTo(entity.X).Within(1e-4));
                 Assert.That(p.Y, Is.EqualTo(entity.Y).Within(1e-4));
             }
@@ -118,7 +119,7 @@ namespace Srishti.Core.Tests
             var tracks = new MoverTracks(store);
             tracks.SetTime(0);
             store.Apply(Fixtures.Messages("replay.json").First(m => m.Message is SnapshotMessage));
-            var id = tracks.Ids[0];
+            var id = tracks.Ids.First(i => store.Entities[i].Activity != ActivityKind.Sleep);
             tracks.TryPosition(id, out var start);
 
             void Frame(double at, float x)

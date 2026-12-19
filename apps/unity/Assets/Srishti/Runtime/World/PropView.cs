@@ -214,6 +214,7 @@ namespace Srishti.Runtime.World
 
         void OnBuilt()
         {
+            client.Tracks.Ground = landscape.Heights.At;
             Forget();
             _scatter = new PlantScatter(landscape.Grid, landscape.Heights, landscape.Seed);
             OnSnapshot();

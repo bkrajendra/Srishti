@@ -20,6 +20,8 @@ namespace Srishti.Core.Hud
         public Func<long, bool> IsHere = _ => false;
         /// <summary>All buildings this client knows.</summary>
         public Func<IEnumerable<EntityRecord>> Buildings = Enumerable.Empty<EntityRecord>;
+        /// <summary>Who lies asleep in a shelter.</summary>
+        public Func<long, IReadOnlyCollection<long>> SleepersIn = _ => Array.Empty<long>();
         /// <summary>The card has a way to change the model, so the Mind tab need not name it.</summary>
         public bool CanChooseModel;
     }
@@ -56,7 +58,7 @@ namespace Srishti.Core.Hud
             {
                 case HumanBody b: card.Person(record, b, tab); break;
                 case AnimalBody b: card.Animal(b, record.Animal); break;
-                case StructureBody b: card.Building(record.Position, b); break;
+                case StructureBody b: card.Building(record.Id, record.Position, b); break;
                 case ResourceBody b: card.Resource(b); break;
                 default: card.Title = $"#{record.Id}"; break;
             }
@@ -224,7 +226,7 @@ namespace Srishti.Core.Hud
             Condition(state.Vitals, state.Needs);
         }
 
-        void Building(Position at, StructureBody body)
+        void Building(long id, Position at, StructureBody body)
         {
             var isRuin = StructureLayout.IsRuin(body);
             Title = HudText.Capital(Wording.Thing(body.Kind));
@@ -252,10 +254,14 @@ namespace Srishti.Core.Hud
             if (!isRuin) Fact("In store", Amounts(body.Stock));
             Fact("Records", string.Join(", ", body.Records.Select(Wording.Thing)));
             if (Population.Settlements.Find(s => IsIn(s, at)) is { } place) Fact("Settlement", place.Name, new Link(Pick.Settlement(place.Id)));
+            var sleepers = _around.SleepersIn(id);
             Leads("Started by", body.Founder);
             Fact("Builders", Names(body.Builders));
             Fact("Put in most", Ledger(body.Given));
             Fact("Took out most", Ledger(body.Taken));
+            if (sleepers.Count == 0) return;
+            Heading("Asleep here");
+            foreach (var person in sleepers) Item(_around.Who(person), "asleep", person);
         }
 
         void Resource(ResourceBody body)
