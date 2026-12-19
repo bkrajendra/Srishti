@@ -2,32 +2,40 @@ using System.Collections.Generic;
 using Srishti.Core.Landscape;
 using Srishti.Core.Protocol;
 using Srishti.Core.View;
+using Srishti.Core.World;
 using Srishti.Runtime.World;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UIElements;
+using Position = Srishti.Core.Protocol.Position;
 
 namespace Srishti.Runtime.View
 {
     /// <summary>
-    /// A line on the ground around the selected settlement, and its name above it. Settings can show the names of
-    /// all of them.
+    /// The land of the selected settlement, as on an old map: a dashed line on the ground (<see cref="Territory"/>),
+    /// tinted along its inside, and the name above it. Settings can show the names of all settlements.
     /// </summary>
     [DefaultExecutionOrder(100)]
     public sealed class SettlementView : MonoBehaviour
     {
-        /// <summary>Tiles between the outermost buildings and the ring, as on the web map.</summary>
-        const float Margin = 3;
-        /// <summary>Metres between two points of a ring.</summary>
-        const float Step = 4;
+        /// <summary>Most metres between two points of the line, and from one row of the tint to the next.</summary>
+        const float Step = 5;
+        /// <summary>How far in the tint reaches, as a share of the settlement's radius and in metres.</summary>
+        const float TintShare = 0.4f, LeastTint = 14, MostTint = 70;
+        /// <summary>A dash and the gap after it, in widths of the line.</summary>
+        const float DashWidths = 16;
+        /// <summary>Metres over the ground.</summary>
+        const float LineLift = 0.35f, TintLift = 0.25f;
+        /// <summary>Buildings that come and go change the line no more often than this.</summary>
+        const float LayEverySeconds = 1;
         const float LeastWidth = 0.35f, WidthPerMetre = 0.0035f;
         /// <summary>Metres the name floats above the middle of the settlement.</summary>
         const float NameHeight = 14;
         /// <summary>How far away names are shown: near the ground, and more for each metre up.</summary>
         const float NamesWithin = 700, NamesPerMetreUp = 12;
 
-        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
-        static readonly Color Gold = new(0.95f, 0.8f, 0.45f);
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor"), BaseMap = Shader.PropertyToID("_BaseMap");
+        static readonly Color Gold = new(0.98f, 0.84f, 0.42f, 0.95f), Tint = new(0.98f, 0.8f, 0.35f, 0.34f);
 
         const string AllNamesKey = "names.all";
 
@@ -48,27 +56,86 @@ namespace Srishti.Runtime.View
         [SerializeField] Camera view;
         [SerializeField] Material material;
 
-        sealed class Ring
-        {
-            public LineRenderer Line;
-            public float X, Y, Radius;
-            public Vector3 Centre;
-        }
-
-        readonly Dictionary<long, Ring> _rings = new();
-        readonly List<long> _gone = new();
+        Material _paint, _wash;
+        Texture2D _dashes, _fade;
+        LineRenderer _line;
+        Mesh _tint;
+        MeshRenderer _tintDrawn;
+        readonly List<Position> _buildings = new();
+        List<Position> _outline = new();
+        Vector3 _middle;
+        float _length, _radius, _layAt;
         readonly List<LabelWish> _wishes = new(), _shown = new();
-        Material _paint;
         readonly Dictionary<long, Label> _labels = new();
         VisualElement _names;
         bool _changed;
 
-        void OnEnable()
+        /// <summary>The line around the selected settlement, in tiles; empty without one.</summary>
+        public IReadOnlyList<Position> Outline => _outline;
+
+        void Awake()
         {
+            // Dashes with soft ends and edges, as if painted.
+            _dashes = Painted("Dashes", 64, 16, TextureWrapMode.Repeat, (u, v) => Soft(0.31f - Mathf.Abs(u - 0.5f), 0.03f) * Soft(0.5f - Mathf.Abs(v - 0.5f), 0.22f));
+            _fade = Painted("Fade", 1, 32, TextureWrapMode.Clamp, (_, v) => (1 - v) * (1 - v));
             _paint = new Material(material);
             _paint.SetColor(BaseColor, Gold);
+            _paint.SetTexture(BaseMap, _dashes);
+            _wash = new Material(material);
+            _wash.SetColor(BaseColor, Tint);
+            _wash.SetTexture(BaseMap, _fade);
+            _wash.renderQueue = _paint.renderQueue - 1;
+
+            _line = new GameObject("Line").AddComponent<LineRenderer>();
+            _line.transform.SetParent(transform, false);
+            // Lies flat rather than facing the camera.
+            _line.transform.rotation = Quaternion.Euler(-90, 0, 0);
+            _line.sharedMaterial = _paint;
+            _line.alignment = LineAlignment.TransformZ;
+            _line.textureMode = LineTextureMode.Tile;
+            _line.loop = true;
+            _line.shadowCastingMode = ShadowCastingMode.Off;
+            _line.receiveShadows = false;
+
+            var wash = new GameObject("Tint", typeof(MeshFilter), typeof(MeshRenderer));
+            wash.transform.SetParent(transform, false);
+            wash.GetComponent<MeshFilter>().sharedMesh = _tint = new Mesh { name = "Territory", indexFormat = IndexFormat.UInt32 };
+            _tintDrawn = wash.GetComponent<MeshRenderer>();
+            _tintDrawn.sharedMaterial = _wash;
+            _tintDrawn.shadowCastingMode = ShadowCastingMode.Off;
+            _tintDrawn.receiveShadows = false;
+            Show(false);
+        }
+
+        void OnDestroy()
+        {
+            foreach (var made in new Object[] { _paint, _wash, _dashes, _fade, _tint }) Destroy(made);
+        }
+
+        static float Soft(float inside, float over) => Mathf.SmoothStep(0, 1, inside / over);
+
+        static Texture2D Painted(string name, int width, int height, TextureWrapMode wrap, System.Func<float, float, float> alpha)
+        {
+            var made = new Texture2D(width, height, TextureFormat.RGBA32, true) { name = name, wrapModeU = wrap, wrapModeV = TextureWrapMode.Clamp, anisoLevel = 8 };
+            for (var y = 0; y < height; y++)
+                for (var x = 0; x < width; x++) made.SetPixel(x, y, new Color(1, 1, 1, alpha((x + 0.5f) / width, (y + 0.5f) / height)));
+            made.Apply();
+            return made;
+        }
+
+        void Show(bool isShown)
+        {
+            _line.enabled = isShown;
+            _tintDrawn.enabled = isShown;
+        }
+
+        void OnEnable()
+        {
             client.Store.StatusChanged += OnStatus;
             client.Store.SnapshotApplied += OnWorld;
+            client.Store.Spawned += OnEntity;
+            client.Store.Despawned += OnEntity;
+            selection.Changed += OnSelected;
             landscape.Built += OnBuilt;
             RenderPipelineManager.beginContextRendering += PlaceNames;
             OnBuilt();
@@ -78,10 +145,13 @@ namespace Srishti.Runtime.View
         {
             client.Store.StatusChanged -= OnStatus;
             client.Store.SnapshotApplied -= OnWorld;
+            client.Store.Spawned -= OnEntity;
+            client.Store.Despawned -= OnEntity;
+            selection.Changed -= OnSelected;
             landscape.Built -= OnBuilt;
             RenderPipelineManager.beginContextRendering -= PlaceNames;
-            Clear();
-            Destroy(_paint);
+            ForgetNames();
+            Show(false);
         }
 
         /// <summary>
@@ -96,81 +166,104 @@ namespace Srishti.Runtime.View
         void OnStatus(WorldStatus before, WorldStatus now) => _changed = true;
         void OnWorld() => _changed = true;
 
-        void OnBuilt()
+        void OnEntity(WorldEntity entity) => _changed |= entity.Record.Body is StructureBody;
+
+        void OnSelected()
         {
-            Clear();
             _changed = true;
+            _layAt = 0;
         }
 
-        void Clear()
+        void OnBuilt()
         {
-            foreach (var ring in _rings.Values) Destroy(ring.Line.gameObject);
-            _rings.Clear();
             ForgetNames();
+            OnSelected();
         }
 
         List<SettlementSummary> Settlements => client.Store.Status?.Population?.Settlements;
 
         void LateUpdate()
         {
-            if (!landscape.Ready || Settlements is not { } settlements) return;
-            if (_changed) Lay(settlements);
-            var eye = view.transform.position;
-            foreach (var (id, ring) in _rings)
+            if (!landscape.Ready) return;
+            if (_changed && Time.unscaledTime >= _layAt)
             {
-                ring.Line.enabled = IsChosen(id);
-                if (!ring.Line.enabled) continue;
-                // As wide on screen from far away as a thin line, and no wider than a path from close by.
-                var away = Mathf.Max(Vector3.Distance(eye, ring.Centre) - ring.Radius, 0);
-                ring.Line.widthMultiplier = Mathf.Max(LeastWidth, away * WidthPerMetre);
+                _changed = false;
+                _layAt = Time.unscaledTime + LayEverySeconds;
+                Lay(selection.Settlement);
             }
+            if (!_line.enabled) return;
+            // As wide on screen from far away as a thin line, and no wider than a path from close by.
+            var away = Mathf.Max(Vector3.Distance(view.transform.position, _middle) - _radius, 0);
+            var width = Mathf.Max(LeastWidth, away * WidthPerMetre);
+            _line.widthMultiplier = width;
+            // In steps, so the dashes don't creep while the camera comes nearer; a whole number goes around.
+            var dash = Mathf.Pow(2, Mathf.Ceil(Mathf.Log(width * DashWidths, 2)));
+            _paint.SetTextureScale(BaseMap, new Vector2(Mathf.Max(Mathf.Round(_length / dash), 1) / _length, 1));
         }
 
         bool IsChosen(long id) => selection.Current.Equals(Pick.Settlement(id));
 
-        void Lay(List<SettlementSummary> settlements)
+        void Lay(SettlementSummary of)
         {
-            _changed = false;
-            _gone.Clear();
-            foreach (var id in _rings.Keys)
-                if (!settlements.Exists(s => s.Id == id)) _gone.Add(id);
-            foreach (var id in _gone)
+            _buildings.Clear();
+            if (of != null)
+                foreach (var entity in client.Store.Entities.Values)
+                    if (entity.Record.Body is StructureBody) _buildings.Add(new Position { X = entity.X, Y = entity.Y });
+            _outline = of == null ? new List<Position>() : Territory.Outline(landscape.Grid, of, Settlements, _buildings);
+            Show(_outline.Count > 2);
+            if (!_line.enabled) return;
+            _middle = landscape.OnSurface(of.X, of.Y);
+            _radius = TileSpace.ToMetres(of.Radius);
+
+            var points = new List<Vector2>();
+            for (var i = 0; i < _outline.Count; i++)
             {
-                Destroy(_rings[id].Line.gameObject);
-                _rings.Remove(id);
-                if (_labels.Remove(id, out var label)) label.RemoveFromHierarchy();
+                Vector2 a = Flat(_outline[i]), b = Flat(_outline[(i + 1) % _outline.Count]);
+                var parts = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(a, b) / Step));
+                for (var k = 0; k < parts; k++) points.Add(Vector2.Lerp(a, b, (float)k / parts));
             }
-            foreach (var s in settlements)
+            _line.positionCount = points.Count;
+            _length = 0;
+            for (var i = 0; i < points.Count; i++)
             {
-                var radius = TileSpace.ToMetres(s.Radius + Margin);
-                if (!_rings.TryGetValue(s.Id, out var ring)) _rings[s.Id] = ring = new Ring { Line = NewLine(s.Id) };
-                else if (ring.X == s.X && ring.Y == s.Y && ring.Radius == radius) continue;
-                (ring.X, ring.Y, ring.Radius) = (s.X, s.Y, radius);
-                ring.Centre = landscape.OnSurface(s.X, s.Y);
-                var points = Mathf.Clamp(Mathf.CeilToInt(2 * Mathf.PI * radius / Step), 48, 1024);
-                ring.Line.positionCount = points;
-                for (var i = 0; i < points; i++)
-                {
-                    var a = i * 2 * Mathf.PI / points;
-                    float x = ring.Centre.x + Mathf.Cos(a) * radius, z = ring.Centre.z + Mathf.Sin(a) * radius;
-                    ring.Line.SetPosition(i, new Vector3(x, landscape.SurfaceAt(x, z) + 0.3f, z));
-                }
+                var at = OnGround(points[i], LineLift);
+                _line.SetPosition(i, at);
+                _length += Vector3.Distance(at, OnGround(points[(i + 1) % points.Count], LineLift));
             }
+            LayTint(points, Mathf.Clamp(_radius * TintShare, LeastTint, MostTint));
         }
 
-        LineRenderer NewLine(long id)
+        static Vector2 Flat(Position p) => new(TileSpace.ToMetres(p.X), TileSpace.ToMetres(p.Y));
+        Vector3 OnGround(Vector2 p, float lift) => new(p.x, landscape.SurfaceAt(p.x, p.y) + lift, p.y);
+
+        /// <summary>Rows of points from the line inwards, each with how far in it is as its texture's height.</summary>
+        void LayTint(List<Vector2> points, float depth)
         {
-            var go = new GameObject($"Settlement {id}");
-            go.transform.SetParent(transform, false);
-            // Lies flat rather than facing the camera.
-            go.transform.rotation = Quaternion.Euler(-90, 0, 0);
-            var line = go.AddComponent<LineRenderer>();
-            line.sharedMaterial = _paint;
-            line.alignment = LineAlignment.TransformZ;
-            line.loop = true;
-            line.shadowCastingMode = ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            return line;
+            var rows = Mathf.CeilToInt(depth / Step) + 1;
+            var vertices = new List<Vector3>(points.Count * rows);
+            var uvs = new List<Vector2>(points.Count * rows);
+            var triangles = new List<int>(points.Count * (rows - 1) * 6);
+            for (var i = 0; i < points.Count; i++)
+            {
+                // The way inwards, evened out over some neighbours so that rows don't cross in a bend.
+                const int over = 4;
+                var along = points[(i + over) % points.Count] - points[(i - over + points.Count) % points.Count];
+                var inwards = new Vector2(-along.y, along.x).normalized;
+                for (var row = 0; row < rows; row++)
+                {
+                    var share = row / (rows - 1f);
+                    vertices.Add(OnGround(points[i] + inwards * (share * depth), TintLift));
+                    uvs.Add(new Vector2(0.5f, share));
+                    if (row == rows - 1) continue;
+                    int here = i * rows + row, beside = (i + 1) % points.Count * rows + row;
+                    triangles.AddRange(new[] { here, here + 1, beside, beside, here + 1, beside + 1 });
+                }
+            }
+            _tint.Clear();
+            _tint.SetVertices(vertices);
+            _tint.SetUVs(0, uvs);
+            _tint.SetTriangles(triangles, 0);
+            _tint.RecalculateBounds();
         }
 
         /// <summary>The names float over the world, under the panels.</summary>
@@ -192,11 +285,11 @@ namespace Srishti.Runtime.View
             {
                 var isChosen = IsChosen(s.Id);
                 if (!all && !isChosen) continue;
-                if (string.IsNullOrEmpty(s.Name) || !_rings.TryGetValue(s.Id, out var ring)) continue;
-                var top = ring.Centre + Vector3.up * NameHeight;
+                if (string.IsNullOrEmpty(s.Name)) continue;
+                var top = landscape.OnSurface(s.X, s.Y) + Vector3.up * NameHeight;
                 var away = view.WorldToScreenPoint(top).z;
                 // Someone in the middle of a village needs no sign.
-                if (away < Mathf.Min(ring.Radius * 0.6f, 60) || !isChosen && away > within) continue;
+                if (away < Mathf.Min(TileSpace.ToMetres(s.Radius) * 0.6f, 60) || !isChosen && away > within) continue;
                 var label = NameOf(s);
                 var at = RuntimePanelUtils.CameraTransformWorldToPanel(panel, top, view);
                 var size = label.MeasureTextSize(s.Name, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);

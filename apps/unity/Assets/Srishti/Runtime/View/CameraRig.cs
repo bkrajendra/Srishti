@@ -131,7 +131,9 @@ namespace Srishti.Runtime.View
                 return;
             }
             SetMode(CameraMode.Overview);
-            _overview.CentreOn(feet.x, feet.z);
+            // A settlement is shown with all its land.
+            if (selection.Settlement is { } s) _overview.CentreOn(feet.x, feet.z, Mathf.Clamp(TileSpace.ToMetres(s.Radius) * 3.2f, 200, 1500));
+            else _overview.CentreOn(feet.x, feet.z);
         }
 
         /// <summary>Looks at a place from above, as from the map.</summary>

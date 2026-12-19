@@ -127,7 +127,7 @@ namespace Srishti.Runtime.Hud
             _sound = new Sound(client, rig.View, FindAnyObjectByType<LandscapeView>());
             _notices.Announced += _sound.Play;
             _soundSettings = new SoundSettings(_root, _sound);
-            _minimap = new Minimap(_hud, client, FindAnyObjectByType<LandscapeView>(), selection, rig);
+            _minimap = new Minimap(_hud, client, FindAnyObjectByType<LandscapeView>(), selection, rig, FindAnyObjectByType<SettlementView>());
             foreach (var shown in NoticeBoard.ShownChoices)
                 _shownChoices.Add(Parts.Pill(_root.Q("notices-shown"), shown == 0 ? "Off" : $"{shown}", () => ChooseShown(shown)));
             ChooseShown(_notices.MostShown);
