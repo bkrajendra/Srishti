@@ -225,6 +225,8 @@ namespace Srishti.Runtime.Hud
             ChooseFade(_fader.IsOn, _fader.IdleSeconds);
             _backdrop = new Backdrop(_root, _hud, rig.View);
             _root.Q<Button>("settings-blur").clicked += () => ChooseBlur(!_backdrop.IsOn);
+            _root.Q<Button>("settings-names").clicked += () => ChooseNames(!SettlementView.ShowsAllNames);
+            ChooseNames(SettlementView.ShowsAllNames);
             Parts.Show(_root.Q("blur-setting"), _backdrop.CanBlur);
             // Medium, the 60 fps tier on a GTX 1050 Ti, has no room for it in busy views; High has.
             ChooseBlur(PlayerPrefs.GetInt(BlurKey, QualitySettings.GetQualityLevel() > 0 ? 1 : 0) == 1, save: false);
@@ -358,6 +360,14 @@ namespace Srishti.Runtime.Hud
             if (!save) return;
             PlayerPrefs.SetInt(BlurKey, isOn ? 1 : 0);
             PlayerPrefs.Save();
+        }
+
+        void ChooseNames(bool all)
+        {
+            if (all != SettlementView.ShowsAllNames) SettlementView.ShowsAllNames = all;
+            var setting = _root.Q<Button>("settings-names");
+            setting.text = all ? "On" : "Off";
+            setting.EnableInClassList("chosen", all);
         }
 
         void ChooseFade(bool isOn, int seconds)

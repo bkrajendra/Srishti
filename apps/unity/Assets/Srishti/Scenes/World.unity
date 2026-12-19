@@ -572,6 +572,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.View.SettlementView
   client: {fileID: 2010577818}
+  selection: {fileID: 560678476}
   landscape: {fileID: 2010577817}
   view: {fileID: 531497156}
   material: {fileID: 2100000, guid: ef3c4331c02c58a4c91d347bf0926285, type: 2}

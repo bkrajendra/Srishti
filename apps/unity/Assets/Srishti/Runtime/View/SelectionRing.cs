@@ -9,7 +9,7 @@ namespace Srishti.Runtime.View
 {
     /// <summary>
     /// Marks the selection: a ring floating over a person or animal whose bright part is their health, or a
-    /// ring on the ground around anything else.
+    /// ring on the ground around anything else. Settlements have an outline of their own (<see cref="SettlementView"/>).
     /// </summary>
     [DefaultExecutionOrder(100)]
     public sealed class SelectionRing : MonoBehaviour
@@ -101,9 +101,9 @@ namespace Srishti.Runtime.View
         {
             var placed = selection.TryPlace(out var centre, out var height);
             _halo.gameObject.SetActive(placed && selection.IsMover);
-            _ground.enabled = placed && !selection.IsMover;
+            _ground.enabled = placed && selection.Entity != null && !selection.IsMover;
             if (!_ground.enabled) return;
-            var radius = selection.Settlement is { } s ? Mathf.Max(TileSpace.ToMetres(s.Radius), 10) : Figure.RadiusOf(selection.Entity.Record.Body);
+            var radius = Figure.RadiusOf(selection.Entity.Record.Body);
             var points = Mathf.Clamp(Mathf.CeilToInt(radius * 2), 48, 512);
             _ground.positionCount = points;
             for (var i = 0; i < points; i++)

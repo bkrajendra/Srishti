@@ -13,12 +13,14 @@ namespace Srishti.Runtime.Hud
     /// <summary>
     /// The whole map from above at the bottom right, as in the web observer (apps/web/src/ui/shell/Minimap.tsx):
     /// north, the far side of the first view, at the top, with the settlements, the selection and the
-    /// ground in view. A click or drag looks there.
+    /// ground in view. A click or drag looks there; a click on a settlement selects it.
     /// </summary>
     public sealed class Minimap
     {
         const float Width = 216;
         const float RedrawEvery = 0.2f;
+        /// <summary>A click this near to a settlement means it.</summary>
+        const float ClickPixels = 6;
         /// <summary>Ground further than this from the eye is not drawn as in view.</summary>
         const float FarthestMetres = 6000;
 
@@ -124,14 +126,15 @@ namespace Srishti.Runtime.Hud
             if (_mapWidth == 0 || _client.Store.Status is not { } status) return;
             var box = _marks.contentRect;
             var pen = context.painter2D;
-            var scale = box.width / _mapWidth;
             foreach (var s in status.Population.Settlements)
             {
                 var isChosen = _selection.Current.Equals(Pick.Settlement(s.Id));
-                pen.strokeColor = Accent;
-                pen.lineWidth = isChosen ? 2.2f : 1.3f;
+                pen.fillColor = Accent;
+                pen.strokeColor = Ink;
+                pen.lineWidth = 1;
                 pen.BeginPath();
-                pen.Arc(ToMap(s.X, s.Y, box), Mathf.Max(2, s.Radius * scale), Angle.Degrees(0), Angle.Degrees(360));
+                pen.Arc(ToMap(s.X, s.Y, box), isChosen ? 4.5f : 2.8f, Angle.Degrees(0), Angle.Degrees(360));
+                pen.Fill();
                 pen.Stroke();
             }
             if (_seesGround)
@@ -164,6 +167,7 @@ namespace Srishti.Runtime.Hud
             if (e.button != 0) return;
             _dragging = true;
             _map.CapturePointer(e.pointerId);
+            if (SettlementAt(e.localPosition) is { } place) _selection.Select(Pick.Settlement(place.Id));
             LookFrom(e.localPosition);
             e.StopPropagation();
         }
@@ -178,6 +182,20 @@ namespace Srishti.Runtime.Hud
             if (!_map.HasPointerCapture(e.pointerId)) return;
             _map.ReleasePointer(e.pointerId);
             _dragging = false;
+        }
+
+        SettlementSummary SettlementAt(Vector2 local)
+        {
+            if (_mapWidth == 0 || _client.Store.Status is not { } status) return null;
+            SettlementSummary nearest = null;
+            var within = ClickPixels;
+            foreach (var s in status.Population.Settlements)
+            {
+                var away = Vector2.Distance(ToMap(s.X, s.Y, _map.contentRect), local);
+                if (away > within) continue;
+                (nearest, within) = (s, away);
+            }
+            return nearest;
         }
 
         void LookFrom(Vector2 local)

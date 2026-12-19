@@ -9,7 +9,10 @@ using UnityEngine.UIElements;
 
 namespace Srishti.Runtime.View
 {
-    /// <summary>A ring on the ground around each settlement, and its name above it.</summary>
+    /// <summary>
+    /// A line on the ground around the selected settlement, and its name above it. Settings can show the names of
+    /// all of them.
+    /// </summary>
     [DefaultExecutionOrder(100)]
     public sealed class SettlementView : MonoBehaviour
     {
@@ -26,7 +29,21 @@ namespace Srishti.Runtime.View
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly Color Gold = new(0.95f, 0.8f, 0.45f);
 
+        const string AllNamesKey = "names.all";
+
+        /// <summary>Whether places have their names over them without being selected; kept on this computer.</summary>
+        public static bool ShowsAllNames
+        {
+            get => PlayerPrefs.GetInt(AllNamesKey, 0) != 0;
+            set
+            {
+                PlayerPrefs.SetInt(AllNamesKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
         [SerializeField] WorldClient client;
+        [SerializeField] Selection selection;
         [SerializeField] LandscapeView landscape;
         [SerializeField] Camera view;
         [SerializeField] Material material;
@@ -99,13 +116,17 @@ namespace Srishti.Runtime.View
             if (!landscape.Ready || Settlements is not { } settlements) return;
             if (_changed) Lay(settlements);
             var eye = view.transform.position;
-            foreach (var ring in _rings.Values)
+            foreach (var (id, ring) in _rings)
             {
+                ring.Line.enabled = IsChosen(id);
+                if (!ring.Line.enabled) continue;
                 // As wide on screen from far away as a thin line, and no wider than a path from close by.
                 var away = Mathf.Max(Vector3.Distance(eye, ring.Centre) - ring.Radius, 0);
                 ring.Line.widthMultiplier = Mathf.Max(LeastWidth, away * WidthPerMetre);
             }
         }
+
+        bool IsChosen(long id) => selection.Current.Equals(Pick.Settlement(id));
 
         void Lay(List<SettlementSummary> settlements)
         {
@@ -166,20 +187,23 @@ namespace Srishti.Runtime.View
             _wishes.Clear();
             var eye = view.transform.position;
             var within = NamesWithin + NamesPerMetreUp * Mathf.Max(eye.y - landscape.SurfaceAt(eye.x, eye.z), 0);
+            var all = ShowsAllNames;
             foreach (var s in settlements)
             {
+                var isChosen = IsChosen(s.Id);
+                if (!all && !isChosen) continue;
                 if (string.IsNullOrEmpty(s.Name) || !_rings.TryGetValue(s.Id, out var ring)) continue;
                 var top = ring.Centre + Vector3.up * NameHeight;
                 var away = view.WorldToScreenPoint(top).z;
                 // Someone in the middle of a village needs no sign.
-                if (away < Mathf.Min(ring.Radius * 0.6f, 60) || away > within) continue;
+                if (away < Mathf.Min(ring.Radius * 0.6f, 60) || !isChosen && away > within) continue;
                 var label = NameOf(s);
                 var at = RuntimePanelUtils.CameraTransformWorldToPanel(panel, top, view);
                 var size = label.MeasureTextSize(s.Name, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
                 // A name half off the screen is no help.
                 var room = _names.layout;
                 if (at.x - size.x / 2 < 0 || at.x + size.x / 2 > room.width || at.y - size.y / 2 < 0 || at.y + size.y / 2 > room.height) continue;
-                _wishes.Add(new LabelWish { Id = s.Id, X = Mathf.Round(at.x), Y = Mathf.Round(at.y), Width = size.x, Height = size.y, Weight = s.Residents });
+                _wishes.Add(new LabelWish { Id = s.Id, X = Mathf.Round(at.x), Y = Mathf.Round(at.y), Width = size.x, Height = size.y, Weight = isChosen ? float.MaxValue : s.Residents });
             }
             LabelLayout.Choose(_wishes, _shown);
             foreach (var label in _labels.Values) label.style.display = DisplayStyle.None;
