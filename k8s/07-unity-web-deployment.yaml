@@ -1,0 +1,68 @@
+# The Unity client (WebGPU build) as static files at /live2/. It talks to the world at /live/
+# on the same site, so it needs no secrets. Image: apps/unity/web (built on the Windows PC).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: srishti-unity-web
+  namespace: srishti
+  labels:
+    app: srishti-unity-web
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: srishti-unity-web
+  template:
+    metadata:
+      labels:
+        app: srishti-unity-web
+    spec:
+      imagePullSecrets:
+      - name: ghcr-pull-secret
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: web
+        image: ghcr.io/bkrajendra/srishti-unity-web:0.1.0
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+        # nginx writes its pid and temp files here.
+        - name: tmp
+          mountPath: /tmp
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 500m
+            memory: 64Mi
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 30
+          failureThreshold: 3
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi

@@ -8,3 +8,6 @@ resources:
   - 04-deployment.yaml
   - 05-service.yaml
   - 06-ingress.yaml
+  - 07-unity-web-deployment.yaml
+  - 08-unity-web-service.yaml
+  - 09-unity-web-ingress.yaml
