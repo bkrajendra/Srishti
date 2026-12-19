@@ -107,5 +107,18 @@ namespace Srishti.Core.Tests
                 Assert.That(line.All(p => p.X >= 0 && p.Y >= 0 && p.X <= 96 && p.Y <= 96));
             }
         }
+
+        [Test]
+        public void From_the_line_there_is_room_to_the_middle_between_two_sides()
+        {
+            // A strip 20 wide and 200 long, counter-clockwise.
+            var strip = new List<System.Numerics.Vector2>();
+            for (var x = 0; x < 200; x += 5) strip.Add(new(x, 0));
+            for (var y = 0; y < 20; y += 5) strip.Add(new(200, y));
+            for (var x = 200; x > 0; x -= 5) strip.Add(new(x, 20));
+            for (var y = 20; y > 0; y -= 5) strip.Add(new(0, y));
+            Assert.That(Territory.Room(strip, 20, new(0, 1), 50, 5), Is.EqualTo(10).Within(0.01f));
+            Assert.That(Territory.Room(strip, 20, new(0, 1), 6, 5), Is.EqualTo(6));
+        }
     }
 }
