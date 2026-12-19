@@ -149,7 +149,7 @@ namespace Srishti.Runtime.Hud
                 foreach (var name in new[] { "exit", "quit", "loader-exit" }) Parts.Show(_root.Q(name), false);
                 _root.Q<Label>("token-note").text = "Only needed to change the world or its clock, when the host has a token. It is saved for this host in this browser as plain, unencrypted text. Leave it empty and save to remove it.";
             }
-            _loader = new Loader(_hud, client, () =>
+            _loader = new Loader(_hud, client, rig, () =>
             {
                 _flyout.Show(PanelId.Settings);
                 _host.Focus();
