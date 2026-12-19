@@ -12,6 +12,7 @@ Own work or CC0 only; anything else needs owner approval per asset.
 | Coast Sand 01, by Rob Tuytel | https://polyhaven.com/a/coast_sand_01 | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
 | Ganges River Pebbles, by Amal Kumar | https://polyhaven.com/a/ganges_river_pebbles | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
 | Snow 02, by Rob Tuytel | https://polyhaven.com/a/snow_02 | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
+| MakeHuman base mesh, targets and game_engine rig, as shipped in MPFB 2.0.18 | https://extensions.blender.org/add-ons/mpfb/ | CC0 (the add-on's code is GPL and is not included) | 2026-12-19 | `Models/Spike/HumanMPFB.fbx` (trial only) |
 
 ## Ground textures
 
@@ -65,3 +66,8 @@ the same ones. No outside images or fonts are used.
 `Models/Figures/Human.fbx` is exported from the project owner's own Blender file by
 `assets/blender/human/export_fbx.py`. The animals beside it are made from nothing by
 `assets/blender/animals/build.py`.
+
+## MPFB trial
+
+`Models/Spike/HumanMPFB.fbx` is made by `assets/blender/human-mpfb/spike.py`: the body is MakeHuman's CC0 base
+mesh, the loincloth, belt, hair and brows are our own, and the movements are our own human's. The client does not use it.
