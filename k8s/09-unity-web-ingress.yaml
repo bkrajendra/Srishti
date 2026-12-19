@@ -1,0 +1,29 @@
+# /live2 goes to the Unity web build; everything else stays on srishti-ingress (06). ingress-nginx
+# merges the two for the same host and the longer prefix wins. The certificate comes from 06
+# (same secret), so this one has no cert-manager annotation.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: srishti-unity-web-ingress
+  namespace: srishti
+  labels:
+    app: srishti-unity-web
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - srishti.rajendrakhope.com
+    secretName: tls-2048-srishti
+  rules:
+  - host: srishti.rajendrakhope.com
+    http:
+      paths:
+      - path: /live2
+        pathType: Prefix
+        backend:
+          service:
+            name: srishti-unity-web
+            port:
+              name: http

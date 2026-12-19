@@ -12,6 +12,9 @@ pod. The host runs one world in SQLite on a hostPath volume (`/apps/srishti` on 
 | `04-deployment.yaml` | One replica, `Recreate`; init steps fix volume ownership and create the world on first start |
 | `05-service.yaml` | ClusterIP on 8080 |
 | `06-ingress.yaml` | ingress-nginx + cert-manager `letsencrypt-prod`, TLS secret `tls-2048-srishti`, 1 h WebSocket timeouts |
+| `07-unity-web-deployment.yaml` | Unity client (WebGPU build) as static files, nginx-unprivileged, read-only root |
+| `08-unity-web-service.yaml` | ClusterIP on 8080 for it |
+| `09-unity-web-ingress.yaml` | `/live2` to the Unity web build (same host and certificate as 06) |
 | `srishti-secret.example.yaml` | Template for `srishti-secrets` (admin token, optional model keys) |
 
 ## Prerequisites
@@ -99,3 +102,28 @@ panel shows spend and can change the cap with the admin token. More OpenRouter m
 - Local check of the same image: `docker run --rm -p 8080:8080 -e SRISHTI_ADMIN_TOKEN=dev
   -e SRISHTI_BASE_PATH=/live ghcr.io/bkrajendra/srishti:0.1.0 run` needs a world first; run the
   same image with `init --if-empty` against a mounted `/var/lib/srishti/data`.
+
+## Unity client at /live2
+
+`https://srishti.rajendrakhope.com/live2/` serves the Unity client's WebGPU build. It is static
+(no secrets) and talks to the world at `/live/` on the same site. Visitors need a browser with
+WebGPU (recent Chrome or Edge on desktop); others can use the observer at `/live/`.
+
+Unity needs a licence, so this image is built on the Windows PC, not in GitHub Actions:
+
+```powershell
+# 1. In Unity, build the Web (WebGPU) profile to apps/unity/Builds/web
+# 2. Docker Desktop running, logged in to ghcr once:
+gh auth token | docker login ghcr.io -u bkrajendra --password-stdin
+# 3. Build and push ghcr.io/bkrajendra/srishti-unity-web:<Cargo version>, sha-<commit>, latest
+pwsh apps/unity/web/publish.ps1
+```
+
+First time: `kubectl apply -k k8s/` (adds 07 to 09; nothing else changes). After each new push:
+
+```sh
+kubectl -n srishti rollout restart deployment/srishti-unity-web
+```
+
+`publish.ps1` refuses to publish a build folder that contains `.pem`, `.key`, `.pfx`, `.p12` or
+`.env` files. The ghcr package starts private; the existing `ghcr-pull-secret` covers it.
