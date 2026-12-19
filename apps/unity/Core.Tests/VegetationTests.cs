@@ -110,7 +110,7 @@ namespace Srishti.Core.Tests
         [Test]
         public void The_map_finds_a_tiles_trees_in_the_order_they_were_grown()
         {
-            var map = new ScatterMap<Plant>(new PlantScatter(_grid, _field, Seed).Fill, _field, CancellationToken.None);
+            var map = ScatterMap<Plant>.Build(new PlantScatter(_grid, _field, Seed).Fill, _field, CancellationToken.None).Result;
             var found = new List<int>();
             for (var i = 0; i < _plants.Length; i++)
             {
@@ -123,7 +123,7 @@ namespace Srishti.Core.Tests
         [Test]
         public void The_map_holds_every_plant_and_finds_those_around_a_place()
         {
-            var map = new ScatterMap<Plant>(new PlantScatter(_grid, _field, Seed).Fill, _field, CancellationToken.None);
+            var map = ScatterMap<Plant>.Build(new PlantScatter(_grid, _field, Seed).Fill, _field, CancellationToken.None).Result;
             Assert.That(map.All.Length, Is.EqualTo(_plants.Sum(p => p.Count)));
             Assert.That(map.All.ToHashSet().SetEquals(_plants.SelectMany(p => p)));
             for (var i = 0; i < map.All.Length; i++)

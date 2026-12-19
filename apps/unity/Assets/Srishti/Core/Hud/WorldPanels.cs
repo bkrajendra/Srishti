@@ -116,20 +116,25 @@ namespace Srishti.Core.Hud
             return blocks;
         }
 
-        public static List<Block> Keys() => new()
+        /// <param name="canExit">Not in a browser, where a tab is closed instead.</param>
+        public static List<Block> Keys(bool canExit)
         {
-            Block.Fact("1 to 7", "open a panel"),
-            Block.Fact("Esc", "close the panel, then the selection"),
-            Block.Fact("H", "hide everything, or show it again"),
-            Block.Fact("Space", "play or pause"),
-            Block.Fact("W A S D", "move; so do the arrows, faster with Shift"),
-            Block.Fact("Right drag", "turn"),
-            Block.Fact("Wheel", "nearer or further"),
-            Block.Fact("C, F", "go to the selection, follow it"),
-            Block.Fact("G", "walk on the ground, or look from above"),
-            Block.Fact("Home", "the whole world"),
-            Block.Fact("Ctrl + Q", "exit"),
-        };
+            var keys = new List<Block>
+            {
+                Block.Fact("1 to 7", "open a panel"),
+                Block.Fact("Esc", "close the panel, then the selection"),
+                Block.Fact("H", "hide everything, or show it again"),
+                Block.Fact("Space", "play or pause"),
+                Block.Fact("W A S D", "move; so do the arrows, faster with Shift"),
+                Block.Fact("Right drag", "turn"),
+                Block.Fact("Wheel", "nearer or further"),
+                Block.Fact("C, F", "go to the selection, follow it"),
+                Block.Fact("G", "walk on the ground, or look from above"),
+                Block.Fact("Home", "the whole world"),
+            };
+            if (canExit) keys.Add(Block.Fact("Ctrl + Q", "exit"));
+            return keys;
+        }
 
         /// <param name="history">Newest first.</param>
         public static List<Block> Events(IEnumerable<HistoryEvent> history, WorldStatus status, Func<long, string> who, string whenEmpty)

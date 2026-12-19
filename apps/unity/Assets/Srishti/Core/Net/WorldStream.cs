@@ -56,7 +56,7 @@ namespace Srishti.Core.Net
     }
 
     /// <summary>
-    /// Observer connection to the host. Receives and parses on a background task; call
+    /// Observer connection to the host. Receives and parses on a background task (in a browser, between frames); call
     /// <see cref="Drain"/> every frame to take the results. Reconnects by itself, and every
     /// connection starts with a full snapshot, so a lost link never leaves the world inconsistent.
     /// Use one instance per connection to a host: start it once, dispose it when done.
@@ -74,6 +74,9 @@ namespace Srishti.Core.Net
                 : base($"host speaks protocol v{version}, this client understands v{ProtocolInfo.PROTOCOL_VERSION}") { }
         }
 
+        /// <summary>Makes sockets where .NET has none that work, in a browser; null elsewhere.</summary>
+        public static Func<IStreamSocket> NewSocket { get; set; }
+
         readonly Uri _uri;
         readonly StreamOptions _options;
         readonly Func<IStreamSocket> _connect;
@@ -90,7 +93,7 @@ namespace Srishti.Core.Net
         {
             _uri = uri;
             _options = options ?? new StreamOptions();
-            _connect = connect ?? (() => new ClientStreamSocket());
+            _connect = connect ?? NewSocket ?? (() => new ClientStreamSocket());
         }
 
         /// <summary>Messages that could not be read and were skipped.</summary>
@@ -98,7 +101,7 @@ namespace Srishti.Core.Net
 
         public void Start()
         {
-            if (_running == null) _running = Task.Run(() => RunAsync(_stop.Token));
+            if (_running == null) _running = Work.Start(() => RunAsync(_stop.Token));
         }
 
         /// <summary>Closes the connection in the background.</summary>
@@ -141,16 +144,17 @@ namespace Srishti.Core.Net
                 using (var link = CancellationTokenSource.CreateLinkedTokenSource(stop))
                 {
                     var sender = Task.CompletedTask;
+                    var deadline = new Deadline(link);
                     try
                     {
-                        link.CancelAfter(_options.ConnectTimeout);
-                        await socket.ConnectAsync(_uri, link.Token).ConfigureAwait(false);
+                        deadline.Set(_options.ConnectTimeout);
+                        await socket.ConnectAsync(_uri, link.Token).ConfigureAwait(!Work.HasThreads);
                         attempt = 0;
                         // The new connection begins with a snapshot anyway.
                         _resync = false;
                         _inbox.Enqueue(new ConnectionState { Phase = ConnectionPhase.Connected });
                         sender = SendLoopAsync(socket, link.Token);
-                        await ReceiveLoopAsync(socket, link).ConfigureAwait(false);
+                        await ReceiveLoopAsync(socket, deadline, link.Token).ConfigureAwait(!Work.HasThreads);
                         reason = socket.CloseReason;
                     }
                     catch (IncompatibleHostException e)
@@ -169,8 +173,8 @@ namespace Srishti.Core.Net
                     finally
                     {
                         link.Cancel();
-                        await sender.ConfigureAwait(false);
-                        await CloseQuietlyAsync(socket).ConfigureAwait(false);
+                        await sender.ConfigureAwait(!Work.HasThreads);
+                        await CloseQuietlyAsync(socket).ConfigureAwait(!Work.HasThreads);
                     }
                 }
                 if (stop.IsCancellationRequested) return;
@@ -180,7 +184,7 @@ namespace Srishti.Core.Net
                 _inbox.Enqueue(new ConnectionState { Phase = ConnectionPhase.Disconnected, Attempt = attempt, RetryIn = wait, Reason = reason });
                 try
                 {
-                    await Task.Delay(wait, stop).ConfigureAwait(false);
+                    await Work.Delay(wait, stop).ConfigureAwait(!Work.HasThreads);
                 }
                 catch (OperationCanceledException)
                 {
@@ -190,15 +194,16 @@ namespace Srishti.Core.Net
         }
 
         /// <summary>Returns when the host closes the connection.</summary>
-        async Task ReceiveLoopAsync(IStreamSocket socket, CancellationTokenSource link)
+        async Task ReceiveLoopAsync(IStreamSocket socket, Deadline deadline, CancellationToken link)
         {
             using var buffer = new MemoryStream();
             long lastSeq = 0;
             var skipToSnapshot = false;
             while (true)
             {
-                link.CancelAfter(_options.SilenceTimeout);
-                if (!await socket.ReceiveAsync(buffer, link.Token).ConfigureAwait(false)) return;
+                deadline.Set(_options.SilenceTimeout);
+                if (!await socket.ReceiveAsync(buffer, link).ConfigureAwait(!Work.HasThreads)) return;
+                await Work.Pause(link).ConfigureAwait(!Work.HasThreads);
 
                 ServerEnvelope envelope;
                 try
@@ -247,21 +252,21 @@ namespace Srishti.Core.Net
                     if (_resync)
                     {
                         _resync = false;
-                        await socket.SendAsync("{\"type\":\"resync\"}", link).ConfigureAwait(false);
+                        await socket.SendAsync("{\"type\":\"resync\"}", link).ConfigureAwait(!Work.HasThreads);
                     }
                     var view = _view;
                     if (view != sent && clock.Elapsed >= viewAt)
                     {
-                        await socket.SendAsync(ViewJson(view), link).ConfigureAwait(false);
+                        await socket.SendAsync(ViewJson(view), link).ConfigureAwait(!Work.HasThreads);
                         sent = view;
                         viewAt = clock.Elapsed + _options.ViewEvery;
                     }
                     if (clock.Elapsed >= pingAt)
                     {
-                        await socket.SendAsync("{\"type\":\"ping\"}", link).ConfigureAwait(false);
+                        await socket.SendAsync("{\"type\":\"ping\"}", link).ConfigureAwait(!Work.HasThreads);
                         pingAt = clock.Elapsed + _options.PingEvery;
                     }
-                    await Task.Delay(_options.SendCheck, link).ConfigureAwait(false);
+                    await Work.Delay(_options.SendCheck, link).ConfigureAwait(!Work.HasThreads);
                 }
             }
             catch (Exception)
@@ -279,8 +284,9 @@ namespace Srishti.Core.Net
         {
             try
             {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-                await socket.CloseAsync(timeout.Token).ConfigureAwait(false);
+                using var timeout = new CancellationTokenSource();
+                new Deadline(timeout).Set(TimeSpan.FromSeconds(1));
+                await socket.CloseAsync(timeout.Token).ConfigureAwait(!Work.HasThreads);
             }
             catch (Exception)
             {

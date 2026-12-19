@@ -1,4 +1,5 @@
 using System;
+using Srishti.Core;
 using Srishti.Core.Hud;
 using Srishti.Runtime.View;
 using Srishti.Runtime.World;
@@ -93,6 +94,8 @@ namespace Srishti.Runtime.Hud
 
         public void Update()
         {
+            Work.SliceMs = IsUp ? 25 : 8;
+            WebGraphics.IsLoading = IsUp;
             if (_state == State.Gone)
             {
                 // The host may come back with another land.

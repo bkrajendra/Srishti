@@ -37,7 +37,7 @@ namespace Srishti.Runtime.World
         {
             var args = Environment.GetCommandLineArgs();
             var at = Array.IndexOf(args, HostArgument);
-            Connect(at >= 0 && at + 1 < args.Length ? args[at + 1] : SavedHost.Address ?? host);
+            Connect(at >= 0 && at + 1 < args.Length ? args[at + 1] : SavedHost.Address ?? WebPage.Host ?? host);
         }
 
         /// <summary>The host as it was asked for; null before that.</summary>

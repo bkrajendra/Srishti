@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.IO;
+using Srishti.Runtime.Audio;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -25,6 +27,7 @@ namespace Srishti.Editor
                 return;
             }
             if (Directory.Exists(to)) Directory.Delete(to, true);
+            var files = new List<string>();
             foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
             {
                 var ext = Path.GetExtension(file).ToLowerInvariant();
@@ -32,7 +35,11 @@ namespace Srishti.Editor
                 var target = Path.Combine(to, Path.GetRelativePath(from, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(file, target, true);
+                files.Add(Path.GetRelativePath(from, file).Replace('\\', '/'));
             }
+            // A browser can't look into a folder.
+            Directory.CreateDirectory(to);
+            File.WriteAllText(Path.Combine(to, SoundFiles.ListFile), string.Join("\n", files));
             AssetDatabase.Refresh();
         }
     }

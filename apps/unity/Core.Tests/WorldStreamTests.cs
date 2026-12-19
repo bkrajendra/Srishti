@@ -13,8 +13,16 @@ using Srishti.Core.Protocol;
 
 namespace Srishti.Core.Tests
 {
+    /// <summary>Once with threads, as a program, and once on one thread only, as in a browser.</summary>
+    [TestFixture(false)]
+    [TestFixture(true)]
     public class WorldStreamTests
     {
+        readonly bool _alone;
+        OneThread _thread;
+
+        public WorldStreamTests(bool alone) => _alone = alone;
+
         const string Snapshot =
             @"""type"":""snapshot"",""status"":{""tick"":1},""terrain"":{""width"":1,""height"":1,""tiles"":[""grass""],""elevation"":[0.0]},""entities"":[]";
 
@@ -29,10 +37,16 @@ namespace Srishti.Core.Tests
             _messages.Clear();
             _states.Clear();
             _sockets.Clear();
+            _stream = null;
+            _thread = _alone ? new OneThread() : null;
         }
 
         [TearDown]
-        public void TearDown() => _stream?.Dispose();
+        public void TearDown()
+        {
+            _stream?.Dispose();
+            _thread?.Dispose();
+        }
 
         [Test]
         public void RetriesDoubleFromHalfASecondToTen()
@@ -99,7 +113,7 @@ namespace Srishti.Core.Tests
             socket.Raw(@"{""v"":3,""world_id"":""w"",""seq"":1,""type"":""snapshot""}");
             WaitFor(() => _states.Any(s => s.Phase == ConnectionPhase.Incompatible));
             Assert.That(_states.Last().Reason, Is.EqualTo("host speaks protocol v3, this client understands v2"));
-            Thread.Sleep(50);
+            Rest(50);
             Assert.That(_sockets, Has.Count.EqualTo(1));
             Assert.That(_messages, Is.Empty);
         }
@@ -113,7 +127,7 @@ namespace Srishti.Core.Tests
             socket.Host(3, Frame(3));
             WaitFor(() => _messages.Count == 2);
             Assert.That(_stream.Unreadable, Is.EqualTo(1));
-            Thread.Sleep(30);
+            Rest(30);
             Assert.That(socket.Sent, Is.Empty, "no resync for it");
         }
 
@@ -157,7 +171,7 @@ namespace Srishti.Core.Tests
             socket.Host(1, Snapshot);
             socket.Host(2, Frame(2));
             WaitWithoutDraining(() => socket.Waiting == 0);
-            Thread.Sleep(30);
+            Rest(30);
             _stream.Drain(TimeSpan.Zero, _messages.Add, _states.Add);
             Assert.That(_messages, Has.Count.EqualTo(1));
             _stream.Drain(TimeSpan.Zero, _messages.Add, _states.Add);
@@ -205,6 +219,12 @@ namespace Srishti.Core.Tests
             Assert.That(root.Key, Is.Not.EqualTo(live.Key));
         }
 
+        [TestCase("https://srishti.rajendrakhope.com/live2/", "https://srishti.rajendrakhope.com/live")]
+        [TestCase("http://localhost:18400/index.html?a=b", "http://localhost:18400/live")]
+        [TestCase("file:///C:/web/index.html", null)]
+        [TestCase("", null)]
+        public void APageLooksForItsHostOnItsOwnSite(string page, string host) => Assert.That(HostAddress.BesidePage(page), Is.EqualTo(host));
+
         [TestCase(null)]
         [TestCase("  ")]
         [TestCase("ftp://host")]
@@ -244,11 +264,18 @@ namespace Srishti.Core.Tests
             return done();
         });
 
-        static void WaitWithoutDraining(Func<bool> done)
+        void Rest(int ms)
+        {
+            var clock = Stopwatch.StartNew();
+            WaitWithoutDraining(() => clock.ElapsedMilliseconds >= ms);
+        }
+
+        void WaitWithoutDraining(Func<bool> done)
         {
             var clock = Stopwatch.StartNew();
             while (!done())
             {
+                _thread?.Frame();
                 if (clock.Elapsed > TimeSpan.FromSeconds(5)) Assert.Fail("timed out");
                 Thread.Sleep(2);
             }

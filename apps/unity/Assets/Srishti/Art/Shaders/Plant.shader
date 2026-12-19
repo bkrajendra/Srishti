@@ -31,6 +31,21 @@ Shader "Srishti/Plant"
             ENDHLSL
         }
 
+        // Without ambient occlusion URP fills in the depth with this pass, and draws nothing that lacks it.
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex PlantVertex
+            #pragma fragment PlantDepth
+            #pragma shader_feature_local _LEAVES
+            #include "PlantNear.hlsl"
+            ENDHLSL
+        }
+
         Pass
         {
             Name "DepthNormals"

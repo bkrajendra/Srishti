@@ -53,7 +53,7 @@
                     </ui:Button>
                 </ui:VisualElement>
                 <ui:VisualElement name="history-tabs" class="chips" />
-                <ui:ScrollView name="page" class="page">
+                <ui:ScrollView name="page" class="page" horizontal-scroller-visibility="Hidden">
                     <ui:VisualElement name="blocks" />
                     <ui:Button name="older" text="Older events" focusable="false" class="pill" />
                     <ui:VisualElement name="spend-form" class="hidden">
@@ -87,7 +87,7 @@
                         <ui:TextField name="host" />
                         <ui:Label text="Admin token" class="field-name" />
                         <ui:TextField name="token" password="true" />
-                        <ui:Label text="Only needed to change the world or its clock, when the host has a token. It is saved for this host on this computer as plain, unencrypted text in your user profile. Leave it empty and save to remove it." class="note" />
+                        <ui:Label name="token-note" text="Only needed to change the world or its clock, when the host has a token. It is saved for this host on this computer as plain, unencrypted text in your user profile. Leave it empty and save to remove it." class="note" />
                         <ui:VisualElement class="chips">
                             <ui:Button name="save" text="Save" class="pill chosen" />
                         </ui:VisualElement>
@@ -137,7 +137,7 @@
                     </ui:Button>
                 </ui:VisualElement>
                 <ui:VisualElement name="card-tabs" class="tabs" />
-                <ui:ScrollView name="card-page" class="page">
+                <ui:ScrollView name="card-page" class="page" horizontal-scroller-visibility="Hidden">
                     <ui:VisualElement name="card-blocks" />
                     <ui:VisualElement name="card-model" class="hidden">
                         <ui:VisualElement class="form-row">

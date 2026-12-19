@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Srishti.Core.Landscape;
 using Srishti.Core.Protocol;
 using Srishti.Core.World;
+using Srishti.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -158,11 +159,11 @@ namespace Srishti.Runtime.World
 
         async Awaitable Strew(TerrainGrid grid, HeightField heights, ulong seed, CancellationToken stop)
         {
-            var (map, places) = await Task.Run(() => Arrange(grid, heights, seed, share =>
+            var (map, places) = await Arrange(grid, heights, seed, share =>
             {
                 // What another land still strews does not count.
                 if (!stop.IsCancellationRequested) _loaded = share;
-            }, stop), stop);
+            }, stop);
             stop.ThrowIfCancellationRequested();
             _stones?.Dispose();
             _stones = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Mathf.Max(places.Length, 1), Marshal.SizeOf<Place>());
@@ -174,11 +175,11 @@ namespace Srishti.Runtime.World
             _buildingsChanged = true;
         }
 
-        static (ScatterMap<Stone>, Place[]) Arrange(TerrainGrid grid, HeightField heights, ulong seed, Action<float> strewn, CancellationToken stop)
+        static async Task<(ScatterMap<Stone>, Place[])> Arrange(TerrainGrid grid, HeightField heights, ulong seed, Action<float> strewn, CancellationToken stop)
         {
-            var map = new ScatterMap<Stone>(new StoneScatter(grid, heights, seed).Fill, heights, stop, strewn);
+            var map = await ScatterMap<Stone>.Build(new StoneScatter(grid, heights, seed).Fill, heights, stop, strewn);
             var places = new Place[map.All.Length];
-            for (var i = 0; i < places.Length; i++)
+            await Work.For(places.Length, i =>
             {
                 var stone = map.All[i];
                 var step = Mathf.Max(TileSpace.ToTiles(stone.Radius), 0.05f);
@@ -195,7 +196,7 @@ namespace Srishti.Runtime.World
                     Turn = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, normal), leans)
                         * Quaternion.AngleAxis(stone.Turn * Mathf.Rad2Deg, Vector3.up),
                 };
-            }
+            }, stop);
             return (map, places);
         }
 

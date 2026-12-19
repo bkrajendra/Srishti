@@ -112,7 +112,7 @@ WebGPU (recent Chrome or Edge on desktop); others can use the observer at `/live
 Unity needs a licence, so this image is built on the Windows PC, not in GitHub Actions:
 
 ```powershell
-# 1. In Unity, build the Web (WebGPU) profile to apps/unity/Builds/web
+# 1. In Unity, choose Srishti > Build for the web (to apps/unity/Builds/web)
 # 2. Docker Desktop running, logged in to ghcr once:
 gh auth token | docker login ghcr.io -u bkrajendra --password-stdin
 # 3. Build and push ghcr.io/bkrajendra/srishti-unity-web:<Cargo version>, sha-<commit>, latest

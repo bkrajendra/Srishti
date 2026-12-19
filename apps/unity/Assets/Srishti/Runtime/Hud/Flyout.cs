@@ -83,7 +83,7 @@ namespace Srishti.Runtime.Hud
                 _chronicleShown += ChroniclePage;
                 Refresh();
             };
-            new BlockList(_root.Q("keys"), go).Show(WorldPanels.Keys());
+            new BlockList(_root.Q("keys"), go).Show(WorldPanels.Keys(canExit: !WebPage.IsOne));
 
             _search = _root.Q<TextField>("search");
             _search.textEdition.placeholder = "Search by name";

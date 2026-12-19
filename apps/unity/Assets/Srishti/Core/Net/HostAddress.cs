@@ -50,6 +50,10 @@ namespace Srishti.Core.Net
             return true;
         }
 
+        /// <summary>The host that belongs to a web page: on the same site, under <c>/live</c>. Null for a page that is on none.</summary>
+        public static string BesidePage(string page) =>
+            Uri.TryCreate(page, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.GetLeftPart(UriPartial.Authority) + "/live" : null;
+
         /// <summary>The path a host is served under, starting and ending with a slash.</summary>
         static string BasePath(string path)
         {

@@ -7,6 +7,7 @@ using Srishti.Core.Landscape;
 using Srishti.Core.Props;
 using Srishti.Core.Protocol;
 using Srishti.Core.World;
+using Srishti.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -206,11 +207,11 @@ namespace Srishti.Runtime.World
 
         async Awaitable Grow(TerrainGrid grid, HeightField heights, ulong seed, CancellationToken stop)
         {
-            var (map, places) = await Task.Run(() => Arrange(grid, heights, seed, share =>
+            var (map, places) = await Arrange(grid, heights, seed, share =>
             {
                 // What another land still strews does not count.
                 if (!stop.IsCancellationRequested) _loaded = share;
-            }, stop), stop);
+            }, stop);
             stop.ThrowIfCancellationRequested();
             _hidden.Clear();
             _map = map;
@@ -261,11 +262,11 @@ namespace Srishti.Runtime.World
             _plants.SetData(_places, 0, 0, Mathf.Max(before, _planted.Length));
         }
 
-        static (ScatterMap<Plant>, Place[]) Arrange(TerrainGrid grid, HeightField heights, ulong seed, Action<float> strewn, CancellationToken stop)
+        static async Task<(ScatterMap<Plant>, Place[])> Arrange(TerrainGrid grid, HeightField heights, ulong seed, Action<float> strewn, CancellationToken stop)
         {
-            var map = new ScatterMap<Plant>(new PlantScatter(grid, heights, seed).Fill, heights, stop, strewn);
+            var map = await ScatterMap<Plant>.Build(new PlantScatter(grid, heights, seed).Fill, heights, stop, strewn);
             var places = new Place[map.All.Length];
-            for (var i = 0; i < places.Length; i++)
+            await Work.For(places.Length, i =>
             {
                 var plant = map.All[i];
                 places[i] = new Place
@@ -276,7 +277,7 @@ namespace Srishti.Runtime.World
                     Tint = plant.Tint,
                     Model = (int)plant.Kind * 2 + (plant.Kind == PlantKind.Fern ? 0 : plant.Shape),
                 };
-            }
+            }, stop);
             return (map, places);
         }
 

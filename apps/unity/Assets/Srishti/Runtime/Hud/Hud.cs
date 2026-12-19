@@ -143,6 +143,12 @@ namespace Srishti.Runtime.Hud
             _exit = new ExitPrompt(_hud);
             _root.Q<Button>("exit").clicked += _exit.Open;
             _root.Q<Button>("quit").clicked += _exit.Open;
+            if (WebPage.IsOne)
+            {
+                // A page is left by closing its tab.
+                foreach (var name in new[] { "exit", "quit", "loader-exit" }) Parts.Show(_root.Q(name), false);
+                _root.Q<Label>("token-note").text = "Only needed to change the world or its clock, when the host has a token. It is saved for this host in this browser as plain, unencrypted text. Leave it empty and save to remove it.";
+            }
             _loader = new Loader(_hud, client, () =>
             {
                 _flyout.Show(PanelId.Settings);
@@ -299,7 +305,7 @@ namespace Srishti.Runtime.Hud
                 _exit.ReadKeys(keys);
                 return;
             }
-            if (keys.ctrlKey.isPressed && keys.qKey.wasPressedThisFrame)
+            if (!WebPage.IsOne && keys.ctrlKey.isPressed && keys.qKey.wasPressedThisFrame)
             {
                 // The question must be seen even when the interface is hidden.
                 Parts.Show(_hud, true);

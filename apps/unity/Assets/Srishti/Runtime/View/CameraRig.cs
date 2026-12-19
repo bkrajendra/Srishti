@@ -1,6 +1,7 @@
 using System;
 using Srishti.Core.Landscape;
 using Srishti.Core.View;
+using Srishti.Runtime.Net;
 using Srishti.Runtime.World;
 using Unity.Cinemachine;
 using UnityEngine;
@@ -224,7 +225,8 @@ namespace Srishti.Runtime.View
                     if (Mode == CameraMode.Ground) _ground.Turn(by.x, -by.y);
                     else _overview.Turn(by.x, -by.y);
                 }
-                else if (inside && Application.isFocused && Mode == CameraMode.Overview && move == Vector2.zero)
+                // A pointer that has left a web page stays at its edge for the program, which would pan on and on.
+                else if (inside && !WebPage.IsOne && Application.isFocused && Mode == CameraMode.Overview && move == Vector2.zero)
                     move = new Vector2(
                         at.x < EdgePixels ? -1 : at.x >= Screen.width - EdgePixels ? 1 : 0,
                         at.y < EdgePixels ? -1 : at.y >= Screen.height - EdgePixels ? 1 : 0);

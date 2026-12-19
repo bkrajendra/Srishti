@@ -23,6 +23,13 @@ StructuredBuffer<PlantPlace> _Plants;
 
 static const float2 WindWay = float2(0.91, 0.41);
 
+// Of length 1, or 0 for nothing at all. normalize() gives no number then: Direct3D drops such a dot when it
+// clamps the colour, but WebGPU keeps it, and bloom spreads it into a white patch.
+float3 Unit(float3 v)
+{
+    return v * rsqrt(max(dot(v, v), 1e-20));
+}
+
 float3 Turned(float3 v, float2 turn)
 {
     return float3(v.x * turn.x + v.z * turn.y, v.y, v.z * turn.x - v.x * turn.y);

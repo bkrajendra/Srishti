@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Srishti.Core.Landscape;
 using Srishti.Core.Protocol;
+using Srishti.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -68,6 +69,8 @@ namespace Srishti.Runtime.World
         {
             public int X, Y;
             public float[,] Heights;
+            /// <summary>The same with a margin of one sample, while it is worked out.</summary>
+            public float[,] Around;
             /// <summary>Shares of ground layers 0 to 3, and 4 to 7.</summary>
             public Color32[] CoverA, CoverB;
             public WaterSurface Water;
@@ -142,10 +145,10 @@ namespace Srishti.Runtime.World
         {
             var columns = Mathf.CeilToInt(grid.Width / (float)BlockTiles);
             var rows = Mathf.CeilToInt(grid.Height / (float)BlockTiles);
-            var (heights, blocks) = await Task.Run(() => Shape(grid, seed, columns, rows, share =>
+            var (heights, blocks) = await Shape(grid, seed, columns, rows, share =>
             {
                 if (!stop.IsCancellationRequested) _shaped = share;
-            }, stop), stop);
+            }, stop);
             _shaped = 1;
             // The await returns to the main thread, where this object may be gone by now.
             stop.ThrowIfCancellationRequested();
@@ -180,58 +183,72 @@ namespace Srishti.Runtime.World
             Built?.Invoke();
         }
 
-        static (HeightField, Block[]) Shape(TerrainGrid grid, ulong seed, int columns, int rows, Action<float> shaped, CancellationToken stop)
+        static async Task<(HeightField, Block[])> Shape(TerrainGrid grid, ulong seed, int columns, int rows, Action<float> shaped, CancellationToken stop)
         {
-            var heights = new HeightField(grid, seed);
-            shaped(0.2f);
-            var cover = new GroundCover(grid, heights, seed);
-            var flow = new WaterFlow(heights.Water, grid.Width, grid.Height);
-            shaped(0.3f);
-            var done = 0;
+            var heights = await Work.Run(() => new HeightField(grid, seed), stop);
+            shaped(0.05f);
+            var cover = await Work.Run(() => new GroundCover(grid, heights, seed), stop);
+            var flow = await Work.Run(() => new WaterFlow(heights.Water, grid.Width, grid.Height), stop);
+            shaped(0.1f);
             var range = heights.Highest - heights.Lowest;
             var tilesX = grid.Width / (float)columns;
             var tilesY = grid.Height / (float)rows;
+            const int steps = HeightSamples - 1;
+            // One sample more on every side, so neighbours find the same slope on their shared edge.
+            const int aroundRows = HeightSamples + 2;
+            float stepX = tilesX / steps, stepY = tilesY / steps;
             var blocks = new Block[columns * rows];
-            // Leave a core for drawing.
-            var options = new ParallelOptions { CancellationToken = stop, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) };
-            Parallel.For(0, blocks.Length, options, i =>
+            for (var i = 0; i < blocks.Length; i++)
+                blocks[i] = new Block
+                {
+                    X = i % columns, Y = i / columns,
+                    Around = new float[aroundRows, aroundRows],
+                    CoverA = new Color32[CoverSamples * CoverSamples],
+                    CoverB = new Color32[CoverSamples * CoverSamples],
+                };
+
+            // Row by row, so that a browser can draw in between.
+            await Work.For(blocks.Length * aroundRows, i =>
             {
-                var block = blocks[i] = new Block { X = i % columns, Y = i / columns };
-                const int steps = HeightSamples - 1;
-                float stepX = tilesX / steps, stepY = tilesY / steps;
-                // One sample more on every side, so neighbours find the same slope on their shared edge.
-                var around = new float[HeightSamples + 2, HeightSamples + 2];
-                heights.Fill(around, block.X * steps - 1, block.Y * steps - 1, stepX, stepY, heights.Lowest, range);
+                var block = blocks[i / aroundRows];
+                heights.FillRow(block.Around, i % aroundRows, block.X * steps - 1, block.Y * steps - 1, stepX, stepY, heights.Lowest, range);
+            }, stop, share => shaped(0.1f + 0.4f * share));
+
+            await Work.For(blocks.Length * CoverSamples, i =>
+            {
+                var block = blocks[i / CoverSamples];
+                var around = block.Around;
+                var y = i % CoverSamples;
+                var weights = new float[GroundCover.LayerCount];
+                for (var x = 0; x < CoverSamples; x++)
+                {
+                    // The outer samples lie on the block's edges, so neighbours agree there.
+                    float u = x / (CoverSamples - 1f), v = y / (CoverSamples - 1f);
+                    int hx = 1 + Mathf.RoundToInt(u * steps), hy = 1 + Mathf.RoundToInt(v * steps);
+                    var east = (around[hy, hx + 1] - around[hy, hx - 1]) * range / TileSpace.ToMetres(2 * stepX);
+                    var north = (around[hy + 1, hx] - around[hy - 1, hx]) * range / TileSpace.ToMetres(2 * stepY);
+                    cover.WeightsAt((block.X + u) * tilesX, (block.Y + v) * tilesY,
+                        heights.Lowest + around[hy, hx] * range, Mathf.Sqrt(east * east + north * north), weights);
+                    var at = y * CoverSamples + x;
+                    block.CoverA[at] = new Color(weights[0], weights[1], weights[2], weights[3]);
+                    block.CoverB[at] = new Color(weights[4], weights[5], weights[6], weights[7]);
+                }
+            }, stop, share => shaped(0.5f + 0.4f * share));
+
+            await Work.For(blocks.Length, i =>
+            {
+                var block = blocks[i];
                 block.Heights = new float[HeightSamples, HeightSamples];
                 for (var y = 0; y < HeightSamples; y++)
                     for (var x = 0; x < HeightSamples; x++)
-                        block.Heights[y, x] = around[y + 1, x + 1];
-
-                block.CoverA = new Color32[CoverSamples * CoverSamples];
-                block.CoverB = new Color32[CoverSamples * CoverSamples];
-                var weights = new float[GroundCover.LayerCount];
-                for (var y = 0; y < CoverSamples; y++)
-                    for (var x = 0; x < CoverSamples; x++)
-                    {
-                        // The outer samples lie on the block's edges, so neighbours agree there.
-                        float u = x / (CoverSamples - 1f), v = y / (CoverSamples - 1f);
-                        int hx = 1 + Mathf.RoundToInt(u * steps), hy = 1 + Mathf.RoundToInt(v * steps);
-                        var east = (around[hy, hx + 1] - around[hy, hx - 1]) * range / TileSpace.ToMetres(2 * stepX);
-                        var north = (around[hy + 1, hx] - around[hy - 1, hx]) * range / TileSpace.ToMetres(2 * stepY);
-                        cover.WeightsAt((block.X + u) * tilesX, (block.Y + v) * tilesY,
-                            heights.Lowest + around[hy, hx] * range, Mathf.Sqrt(east * east + north * north), weights);
-                        var i0 = y * CoverSamples + x;
-                        block.CoverA[i0] = new Color(weights[0], weights[1], weights[2], weights[3]);
-                        block.CoverB[i0] = new Color(weights[4], weights[5], weights[6], weights[7]);
-                    }
-
+                        block.Heights[y, x] = block.Around[y + 1, x + 1];
+                block.Around = null;
                 // Cells run from -1, half a tile before the first centre.
                 int Cell(int b, int count, int size) => b == 0 ? -1 : b == count ? size : b * size / count;
                 block.Water = WaterSurface.Build(heights, flow,
                     Cell(block.X, columns, grid.Width), Cell(block.Y, rows, grid.Height),
                     Cell(block.X + 1, columns, grid.Width), Cell(block.Y + 1, rows, grid.Height));
-                shaped(0.3f + 0.7f * Interlocked.Increment(ref done) / blocks.Length);
-            });
+            }, stop, share => shaped(0.9f + 0.1f * share));
             return (heights, blocks);
         }
 

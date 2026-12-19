@@ -47,6 +47,18 @@ float2 LandUV(float2 uv, float samples)
     return (uv * (samples - 1) + 0.5) / samples;
 }
 
+/// Between the four nearest samples. WebGPU does not filter 16 bit heights by itself.
+float LandHeight(float2 uv)
+{
+    float2 at = saturate(uv) * 256;
+    int2 low = min((int2)at, 255);
+    float2 t = at - low;
+    float2 south = float2(LOAD_TEXTURE2D_LOD(_LandHeights, low, 0).r, LOAD_TEXTURE2D_LOD(_LandHeights, low + int2(1, 0), 0).r);
+    float2 north = float2(LOAD_TEXTURE2D_LOD(_LandHeights, low + int2(0, 1), 0).r, LOAD_TEXTURE2D_LOD(_LandHeights, low + int2(1, 1), 0).r);
+    float2 across = lerp(south, north, t.y);
+    return lerp(across.x, across.y, t.x);
+}
+
 GrassOut GrassVertex(GrassIn v)
 {
     GrassOut o = (GrassOut)0;
@@ -75,7 +87,7 @@ GrassOut GrassVertex(GrassIn v)
     float clump = ValueNoise(place * 0.35) * 0.6 + ValueNoise(place * 1.3 + 9) * 0.4;
     if (v.blade.w > grows * (0.55 + 0.75 * clump)) return o;
 
-    float ground = _LandCorner.y + SAMPLE_TEXTURE2D_LOD(_LandHeights, sampler_linear_clamp, LandUV(uv, 257), 0).r * _LandSize.y;
+    float ground = _LandCorner.y + LandHeight(uv) * _LandSize.y;
     float meadow = ValueNoise(place / 23 + 5);
     float tall = v.blade.y * (0.45 + 0.75 * clump) * (0.55 + 0.8 * meadow) * lerp(0.55, 1, saturate(grows * 1.2));
     tall *= 1 - 0.35 * _SeasonLook.w;

@@ -102,7 +102,7 @@ void Cut(PropOut o)
 half4 PropDepth(PropOut o) : SV_Target
 {
     Cut(o);
-    return half4(PackNormalWSToTexture(normalize(o.normal)), 0);
+    return half4(PackNormalWSToTexture(Unit(o.normal)), 0);
 }
 
 // A pattern of this many metres fades out before it gets finer than the screen's dots.
@@ -117,7 +117,8 @@ half3 Roughened(half3 normal, float3 p, half height)
     float3 a = cross(py, normal), b = cross(normal, px);
     float det = dot(px, a);
     float3 slope = sign(det) * (ddx(height) * a + ddy(height) * b);
-    return normalize(abs(det) * normal - slope);
+    // Seen from its edge a face has no area to take a slope from.
+    return Unit(max(abs(det), 1e-9) * normal - slope);
 }
 
 // The ground's own texture from the side that faces most, as a share of its mean colour.
@@ -134,7 +135,7 @@ half4 PropColour(PropOut o) : SV_Target
 {
     Cut(o);
     float3 p = o.world;
-    half3 normal = normalize(o.normal);
+    half3 normal = Unit(o.normal);
     half3 albedo = o.colour.rgb * lerp(0.88, 1.12, o.look.x);
     float2 at = o.across.xy, dots = fwidth(o.across.xy);
     uint surface = (uint)(o.across.z + 0.5);

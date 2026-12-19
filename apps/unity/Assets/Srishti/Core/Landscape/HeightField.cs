@@ -175,11 +175,14 @@ namespace Srishti.Core.Landscape
         /// </summary>
         public void Fill(float[,] into, int firstX, int firstY, float stepX, float stepY, float floor, float range)
         {
-            var rows = into.GetLength(0);
-            var columns = into.GetLength(1);
-            for (var j = 0; j < rows; j++)
-                for (var i = 0; i < columns; i++)
-                    into[j, i] = (At((firstX + i) * stepX, (firstY + j) * stepY) - floor) / range;
+            for (var j = 0; j < into.GetLength(0); j++) FillRow(into, j, firstX, firstY, stepX, stepY, floor, range);
+        }
+
+        /// <summary>Row <paramref name="j"/> of what <see cref="Fill"/> fills.</summary>
+        public void FillRow(float[,] into, int j, int firstX, int firstY, float stepX, float stepY, float floor, float range)
+        {
+            for (var i = 0; i < into.GetLength(1); i++)
+                into[j, i] = (At((firstX + i) * stepX, (firstY + j) * stepY) - floor) / range;
         }
 
         /// <summary>The four tile centres around a place, and how near each is.</summary>

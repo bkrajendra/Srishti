@@ -30,25 +30,9 @@ namespace Srishti.Core.Landscape
         public readonly int SmallFrom;
         public readonly int Columns, Rows;
 
-        /// <param name="fill">Adds what lies on one tile. Called from several threads.</param>
-        /// <param name="strewn">Told how much of the world is done, from 0 to 1. Called from several threads.</param>
-        public ScatterMap(Action<int, int, ICollection<T>> fill, HeightField heights, CancellationToken stop, Action<float> strewn = null)
+        ScatterMap(HeightField heights, List<T>[] cells)
         {
-            Columns = (heights.Width + CellTiles - 1) / CellTiles;
-            Rows = (heights.Height + CellTiles - 1) / CellTiles;
-            var cells = new List<T>[Columns * Rows];
-            var done = 0;
-            var options = new ParallelOptions { CancellationToken = stop, MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) };
-            Parallel.For(0, cells.Length, options, i =>
-            {
-                var cell = cells[i] = new List<T>();
-                int x0 = i % Columns * CellTiles, y0 = i / Columns * CellTiles;
-                for (var y = y0; y < Math.Min(y0 + CellTiles, heights.Height); y++)
-                    for (var x = x0; x < Math.Min(x0 + CellTiles, heights.Width); x++)
-                        fill(x, y, cell);
-                strewn?.Invoke(Interlocked.Increment(ref done) / (float)cells.Length);
-            });
-
+            (Columns, Rows) = Grid(heights);
             var all = new List<T>();
             _starts = new int[cells.Length * 2 + 1];
             for (var part = 0; part < 2; part++)
@@ -62,7 +46,28 @@ namespace Srishti.Core.Landscape
             SmallFrom = _starts[cells.Length];
             All = all.ToArray();
             Ground = new float[All.Length];
-            Parallel.For(0, All.Length, options, i => Ground[i] = heights.At(All[i].X, All[i].Y));
+        }
+
+        static (int Columns, int Rows) Grid(HeightField heights) =>
+            ((heights.Width + CellTiles - 1) / CellTiles, (heights.Height + CellTiles - 1) / CellTiles);
+
+        /// <param name="fill">Adds what lies on one tile. Called from several threads.</param>
+        /// <param name="strewn">Told how much of the world is done, from 0 to 1. Called from several threads.</param>
+        public static async Task<ScatterMap<T>> Build(Action<int, int, ICollection<T>> fill, HeightField heights, CancellationToken stop, Action<float> strewn = null)
+        {
+            var (columns, rows) = Grid(heights);
+            var cells = new List<T>[columns * rows];
+            await Work.For(cells.Length, i =>
+            {
+                var cell = cells[i] = new List<T>();
+                int x0 = i % columns * CellTiles, y0 = i / columns * CellTiles;
+                for (var y = y0; y < Math.Min(y0 + CellTiles, heights.Height); y++)
+                    for (var x = x0; x < Math.Min(x0 + CellTiles, heights.Width); x++)
+                        fill(x, y, cell);
+            }, stop, strewn);
+            var map = await Work.Run(() => new ScatterMap<T>(heights, cells), stop);
+            await Work.For(map.All.Length, i => map.Ground[i] = heights.At(map.All[i].X, map.All[i].Y), stop);
+            return map;
         }
 
         /// <summary>The large or the small ones of a cell: those from Start up to, but not including, End.</summary>

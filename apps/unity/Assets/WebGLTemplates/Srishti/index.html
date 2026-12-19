@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{{ PRODUCT_NAME }}}</title>
+<meta name="theme-color" content="#141712">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23141712'/%3E%3Cpath d='M32 12c6 10 14 14 14 24a14 14 0 0 1-28 0c0-10 8-14 14-24z' fill='%23f7cf4a'/%3E%3C/svg%3E">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0e110d; color: #f5f5f4; }
+body { font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+.cover { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; text-align: center; padding: 24px; background: #0e110d; transition: opacity .5s; }
+.cover.gone { opacity: 0; pointer-events: none; }
+h1 { margin: 0; font-weight: 300; font-size: 34px; letter-spacing: .14em; }
+.bar { width: min(320px, 70vw); height: 3px; margin: 0 auto; border-radius: 3px; background: rgb(255 255 255 / .14); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: #f7cf4a; transition: width .2s; }
+p { margin: 0 auto; max-width: 46ch; color: #c9cbc4; }
+a { color: #f7cf4a; }
+@media (prefers-reduced-motion: reduce) { .cover, .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<main class="cover" id="cover">
+  <h1>{{{ PRODUCT_NAME }}}</h1>
+  <div class="bar" id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <p id="line" role="status">Fetching the world…</p>
+</main>
+<script>
+const cover = document.getElementById('cover'), bar = document.getElementById('bar'), line = document.getElementById('line');
+
+function fail(text, detail) {
+  if (detail) console.error(detail);
+  bar.remove();
+  cover.classList.remove('gone');
+  line.textContent = text + ' ';
+  const other = document.createElement('a');
+  other.href = '../live/';
+  other.textContent = 'Open the lighter view instead.';
+  line.append(other);
+}
+
+async function start() {
+  // Unity draws this world with WebGPU only, which browsers offer on https pages and on this computer itself.
+  if (!navigator.gpu || !await navigator.gpu.requestAdapter()) {
+    fail('This view needs a browser with WebGPU, such as a current Chrome or Edge on a computer.');
+    return;
+  }
+  const loader = document.createElement('script');
+  loader.src = 'Build/{{{ LOADER_FILENAME }}}';
+  await new Promise((done, failed) => { loader.onload = done; loader.onerror = failed; document.body.append(loader); });
+  await createUnityInstance(document.getElementById('unity-canvas'), {
+    dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+    frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+    codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+    productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+    productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    // Very fine screens would cost more than they show.
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+    showBanner: (text, type) => (type === 'error' ? console.error : console.warn)(text),
+  }, share => {
+    bar.firstElementChild.style.width = share * 100 + '%';
+    bar.setAttribute('aria-valuenow', Math.round(share * 100));
+    if (share >= 0.9) line.textContent = 'Waking it up…';
+  });
+  cover.classList.add('gone');
+}
+
+start().catch(e => fail('The world could not be started.', e));
+</script>
+</body>
+</html>

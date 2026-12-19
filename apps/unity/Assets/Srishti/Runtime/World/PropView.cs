@@ -8,6 +8,7 @@ using Srishti.Core.Landscape;
 using Srishti.Core.Props;
 using Srishti.Core.Protocol;
 using Srishti.Core.World;
+using Srishti.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -292,10 +293,14 @@ namespace Srishti.Runtime.World
             var (heights, scatter) = (landscape.Heights, _scatter);
             try
             {
-                var made = await Task.Run(() => ask.AsParallel().WithCancellation(stop)
-                    .Select(a => LayOut(heights, scatter, a.Id, a.Body, a.X, a.Y, a.Look)).ToList(), stop);
+                var made = new Site[ask.Count];
+                await Work.For(made.Length, i =>
+                {
+                    var a = ask[i];
+                    made[i] = LayOut(heights, scatter, a.Id, a.Body, a.X, a.Y, a.Look);
+                }, stop);
                 stop.ThrowIfCancellationRequested();
-                Take(made);
+                Take(made.ToList());
                 _busy = false;
             }
             catch (OperationCanceledException) { }

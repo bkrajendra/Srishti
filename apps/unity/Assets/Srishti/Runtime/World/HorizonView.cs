@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using Srishti.Core.Landscape;
+using Srishti.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -43,7 +44,7 @@ namespace Srishti.Runtime.World
         {
             var heights = landscape.Heights;
             var seed = landscape.Seed;
-            var around = await Task.Run(() => new Surroundings(heights, seed));
+            var around = await Work.Run(() => new Surroundings(heights, seed));
             // Another land may have come, or this object gone, in the meantime.
             if (this == null || landscape.Heights != heights) return;
             var points = new Vector3[around.Positions.Length / 3];

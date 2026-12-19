@@ -28,6 +28,20 @@ Shader "Srishti/Prop"
             ENDHLSL
         }
 
+        // Without ambient occlusion URP fills in the depth with this pass, and draws nothing that lacks it.
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex PropVertex
+            #pragma fragment PropDepth
+            #include "Prop.hlsl"
+            ENDHLSL
+        }
+
         Pass
         {
             Name "DepthNormals"

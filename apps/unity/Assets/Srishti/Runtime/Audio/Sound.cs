@@ -5,6 +5,8 @@ using Srishti.Core.Hud;
 using Srishti.Core.Landscape;
 using Srishti.Core.Protocol;
 using Srishti.Runtime.World;
+using Srishti.Core;
+using Srishti.Runtime.Net;
 using UnityEngine;
 
 namespace Srishti.Runtime.Audio
@@ -48,6 +50,7 @@ namespace Srishti.Runtime.Audio
         // World: one looping source for each slot.
         readonly Dictionary<AmbienceSlot, AudioSource> _world = new();
         readonly Dictionary<AmbienceSlot, float> _worldGain = new();
+        readonly HashSet<AmbienceSlot> _unfetched = new();
         readonly Dictionary<AmbienceSlot, string> _worldSource = new();
         Nearby _near;
         Vector3 _countedAt = new(float.NaN, 0, 0);
@@ -82,9 +85,7 @@ namespace Srishti.Runtime.Audio
                 _world[slot] = source;
                 _worldGain[slot] = 0;
             }
-            _ = LoadMusic();
-            _ = LoadAlerts();
-            _ = LoadWorld();
+            _ = LoadAll();
         }
 
         public SoundLevels Levels => _levels;
@@ -118,10 +119,19 @@ namespace Srishti.Runtime.Audio
             return source;
         }
 
+        async Awaitable LoadAll()
+        {
+            await SoundFiles.Find();
+            if (_root == null) return;
+            _ = LoadMusic();
+            _ = LoadAlerts();
+            _ = LoadWorld();
+        }
+
         async Awaitable LoadMusic()
         {
             _loading = true;
-            _tracks = Music.Parse(SoundFiles.Text(SoundFiles.PathOf(MusicFolder, "playlist.json")));
+            _tracks = Music.Parse(await SoundFiles.Text(SoundFiles.PathOf(MusicFolder, "playlist.json")));
             _loading = false;
             if (_tracks.Count == 0) return;
             await Start(_active, Music.Next(_tracks.Count - 1, _tracks.Count, _failed), Music.FadeSeconds);
@@ -168,32 +178,39 @@ namespace Srishti.Runtime.Audio
         {
             foreach (var slot in Ambience.Slots)
             {
-                _worldSource[slot] = "silent";
                 var files = SoundFiles.Variants(WorldFolder, Ambience.FileName(slot));
-                AudioClip clip = null;
-                if (files.Length > 0)
-                {
-                    clip = await SoundFiles.Load(files[0], stream: true);
-                    if (_root == null) return;
-                    if (clip != null) _worldSource[slot] = System.IO.Path.GetFileName(files[0]);
-                }
-                if (clip == null && slot is AmbienceSlot.Wind or AmbienceSlot.Water)
-                {
-                    await Awaitable.BackgroundThreadAsync();
-                    var made = NoiseLoop.Make(slot, slot == AmbienceSlot.Wind ? 11 : 23);
-                    await Awaitable.MainThreadAsync();
-                    if (_root == null) return;
-                    clip = AudioClip.Create($"made-up {slot}", made.Length / 2, 2, NoiseLoop.SampleRate, false);
-                    clip.SetData(made, 0);
-                    _worldSource[slot] = "made up";
-                }
-                if (clip == null) continue;
-                var source = _world[slot];
-                source.clip = clip;
-                // Start each loop at a different place, so two players never hear the same moment.
-                source.timeSamples = UnityEngine.Random.Range(0, Math.Max(1, clip.samples - 1));
-                source.Play();
+                _worldSource[slot] = files.Length > 0 ? System.IO.Path.GetFileName(files[0]) : "silent";
+                // Over the network, what is never heard is never fetched.
+                if (WebPage.IsOne) _unfetched.Add(slot);
+                else await LoadWorld(slot);
+                if (_root == null) return;
             }
+        }
+
+        async Awaitable LoadWorld(AmbienceSlot slot)
+        {
+            var files = SoundFiles.Variants(WorldFolder, Ambience.FileName(slot));
+            AudioClip clip = null;
+            if (files.Length > 0)
+            {
+                clip = await SoundFiles.Load(files[0], stream: true);
+                if (_root == null) return;
+                if (clip == null) _worldSource[slot] = "silent";
+            }
+            if (clip == null && slot is AmbienceSlot.Wind or AmbienceSlot.Water)
+            {
+                var made = await Work.Run(() => NoiseLoop.Make(slot, slot == AmbienceSlot.Wind ? 11 : 23));
+                if (_root == null) return;
+                clip = AudioClip.Create($"made-up {slot}", made.Length / 2, 2, NoiseLoop.SampleRate, false);
+                clip.SetData(made, 0);
+                _worldSource[slot] = "made up";
+            }
+            if (clip == null) return;
+            var source = _world[slot];
+            source.clip = clip;
+            // Start each loop at a different place, so two players never hear the same moment.
+            source.timeSamples = UnityEngine.Random.Range(0, Math.Max(1, clip.samples - 1));
+            source.Play();
         }
 
         /// <summary>Plays a notice's sound if its group is heard, the world isn't racing and the gate lets it.</summary>
@@ -296,6 +313,7 @@ namespace Srishti.Runtime.Audio
 
         void Glide(AmbienceSlot slot, float target, float dt)
         {
+            if (target > 0 && _unfetched.Remove(slot)) _ = LoadWorld(slot);
             var gain = Mathf.MoveTowards(_worldGain[slot], target, (float)(dt / Ambience.GlideSeconds));
             _worldGain[slot] = gain;
             var source = _world[slot];
