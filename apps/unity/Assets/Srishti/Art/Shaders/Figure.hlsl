@@ -11,7 +11,7 @@ half4 _Rim;
 CBUFFER_END
 
 // What each figure's parts are multiplied by; FigureView sets them.
-half4 _Parts[5];
+half4 _Parts[6];
 
 #ifdef SHADOW_PASS
 float3 _LightDirection;
@@ -45,8 +45,8 @@ FigureOut FigureVertex(FigureIn v)
     o.world = world;
     o.clip = TransformWorldToHClip(world);
     o.normal = normal;
-    uint part = min((uint)(v.colour.a * 8 + 0.5), 4);
-    o.colour = half4(v.colour.rgb * _Parts[part].rgb, part == 0 ? _Gloss.x : part == 1 ? _Gloss.y : _Gloss.z);
+    uint part = min((uint)(v.colour.a * 8 + 0.5), 5);
+    o.colour = half4(v.colour.rgb * _Parts[part].rgb, part == 0 ? _Gloss.x : part == 1 ? _Gloss.y : part == 5 ? 0.7 : _Gloss.z);
 #endif
     return o;
 }

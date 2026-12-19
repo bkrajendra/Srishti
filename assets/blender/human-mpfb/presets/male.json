@@ -1,0 +1,9 @@
+{
+  "macro": { "gender": 1.0, "age": 0.5, "muscle": 0.62, "weight": 0.5, "proportions": 0.65 },
+  "targets": { "hands/l-hand-scale-incr": 0.5, "hands/r-hand-scale-incr": 0.5, "head/head-scale-horiz-incr": 0.35, "head/head-scale-vert-incr": 0.35, "head/head-scale-depth-incr": 0.35 },
+  "proxy": "male1591",
+  "hair": "short01",
+  "hair_triangles": 900,
+  "body_triangles": 5200,
+  "brow": 1.0
+}

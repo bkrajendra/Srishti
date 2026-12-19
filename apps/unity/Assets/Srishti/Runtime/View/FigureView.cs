@@ -38,7 +38,9 @@ namespace Srishti.Runtime.View
         [SerializeField] LandscapeView landscape;
         [SerializeField] PropView props;
         [SerializeField] Camera view;
-        [SerializeField] GameObject human, deer, boar, wolf, rabbit;
+        [SerializeField] GameObject deer, boar, wolf, rabbit;
+        [Tooltip("One for each of Outfits.Prefabs, by name.")]
+        [SerializeField] GameObject[] people;
 
         sealed class Shown
         {
@@ -60,6 +62,8 @@ namespace Srishti.Runtime.View
         readonly List<(float Away, long Id)> _wanted = new();
         readonly List<long> _gone = new();
         readonly Dictionary<string, int> _states = new();
+        /// <summary>The looks of men and women in the clothes of now.</summary>
+        GameObject[] _men, _women;
         readonly Plane[] _sides = new Plane[6];
         readonly Vector4[] _parts = new Vector4[FigureLook.Parts];
         MaterialPropertyBlock _look;
@@ -75,6 +79,8 @@ namespace Srishti.Runtime.View
         void Awake()
         {
             _look = new MaterialPropertyBlock();
+            _men = Wearing(Outfits.StoneAge, Sex.Male);
+            _women = Wearing(Outfits.StoneAge, Sex.Female);
             foreach (var clip in HumanClips.All) _states[clip] = Animator.StringToHash(clip);
             foreach (var clip in AnimalClips.All) _states[clip] = Animator.StringToHash(clip);
         }
@@ -87,7 +93,7 @@ namespace Srishti.Runtime.View
             foreach (var (away, id) in _wanted)
             {
                 var entity = client.Store.Entities[id];
-                if (!_shown.TryGetValue(id, out var figure) || figure.Prefab != ModelOf(entity.Record.Body))
+                if (!_shown.TryGetValue(id, out var figure) || figure.Prefab != ModelOf(entity))
                 {
                     if (figure != null) Hide(figure);
                     figure = Show(entity);
@@ -134,14 +140,29 @@ namespace Srishti.Runtime.View
             return false;
         }
 
-        GameObject ModelOf(Body body) => body is AnimalBody animal
-            ? animal.Species switch { Species.Boar => boar, Species.Wolf => wolf, Species.Rabbit => rabbit, _ => deer }
-            : human;
+        GameObject[] Wearing(OutfitSet set, Sex sex)
+        {
+            var looks = new GameObject[set.Looks(sex)];
+            for (var i = 0; i < looks.Length; i++)
+            {
+                var name = Outfits.Prefab(sex, set, i);
+                looks[i] = Array.Find(people, p => p.name == name) ?? throw new InvalidOperationException($"There is no {name}. Run Srishti, Build figures.");
+            }
+            return looks;
+        }
+
+        GameObject ModelOf(WorldEntity entity)
+        {
+            if (entity.Record.Body is AnimalBody animal)
+                return animal.Species switch { Species.Boar => boar, Species.Wolf => wolf, Species.Rabbit => rabbit, _ => deer };
+            var sex = (entity.Record.Body as HumanBody)?.Sex ?? Sex.Unknown;
+            return (sex == Sex.Female ? _women : _men)[Outfits.LookOf(entity.Id, sex, Outfits.StoneAge)];
+        }
 
         Shown Show(WorldEntity entity)
         {
             var body = entity.Record.Body;
-            var prefab = ModelOf(body);
+            var prefab = ModelOf(entity);
             if (!_spare.TryGetValue(prefab, out var spare)) _spare[prefab] = spare = new Stack<Shown>();
             if (!spare.TryPop(out var figure))
             {

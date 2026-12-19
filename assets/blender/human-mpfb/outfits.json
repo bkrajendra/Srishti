@@ -1,0 +1,6 @@
+{
+  "StoneAge": {
+    "Male": [["Loincloth", "Belt"], ["Loincloth", "Belt", "ShoulderWrap"]],
+    "Female": [["WrapSkirt", "ChestWrap", "Belt"]]
+  }
+}

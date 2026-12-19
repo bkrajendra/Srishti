@@ -592,11 +592,14 @@ MonoBehaviour:
   landscape: {fileID: 2010577817}
   props: {fileID: 2010577827}
   view: {fileID: 531497156}
-  human: {fileID: 347767616621166529, guid: 641db26da1910494eba05935a5f8b554, type: 3}
   deer: {fileID: 1476955002037388953, guid: f70f94f93f1898341bd840e8f78d188f, type: 3}
   boar: {fileID: 4399228792381588062, guid: a55466811cb5e544e866d413f354a37b, type: 3}
   wolf: {fileID: 7603990985067160230, guid: ae158ce5d7f0e614180b3387489c314f, type: 3}
   rabbit: {fileID: 8726964352717399671, guid: 0b767febeacfcc746b43b5fc4f0d7e42, type: 3}
+  people:
+  - {fileID: 410418905695657102, guid: 1d74a5e739dc97b47b727bf00614d0f7, type: 3}
+  - {fileID: 274510840951444027, guid: 5afd326c474469349be4a78bb11c58ac, type: 3}
+  - {fileID: 8686865686041824741, guid: 2faa44514e9e87e4cb85b8153b44a3ce, type: 3}
 --- !u!1 &939842018
 GameObject:
   m_ObjectHideFlags: 0

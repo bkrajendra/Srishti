@@ -10,8 +10,8 @@ namespace Srishti.Core.Figures
     /// </summary>
     public readonly struct FigureLook
     {
-        /// <summary>Parts of the human: skin, hair, tunic, skirt, belt. Of an animal: coat, underside, the rest.</summary>
-        public const int Parts = 5;
+        /// <summary>Parts of the human: skin, hair, chest or shoulder wrap, skirt, belt, eyes. Of an animal: coat, underside, the rest.</summary>
+        public const int Parts = 6;
         const float YearsGrown = 16, YearsGreying = 45, YearsGrey = 70;
 
         public readonly float Size;
@@ -37,7 +37,7 @@ namespace Srishti.Core.Figures
             var hair = Vector3.Lerp(new Vector3(0.7f), new Vector3(2.6f, 1.9f, 1.5f), Dice(id, 2) * Dice(id, 3));
             var grey = Math.Clamp((years - YearsGreying - 10 * Dice(id, 4)) / (YearsGrey - YearsGreying), 0, 0.9f);
             hair = Vector3.Lerp(hair, new Vector3(16, 25, 34), grey);
-            return new FigureLook(size, new[] { skin, hair, Cloth(5), Cloth(7), new Vector3(0.7f + 0.6f * Dice(id, 9)) });
+            return new FigureLook(size, new[] { skin, hair, Cloth(5), Cloth(7), new Vector3(0.7f + 0.6f * Dice(id, 9)), Vector3.One });
 
             // Hide and plant fibre, pale to dark, some reddened with ochre.
             Vector3 Cloth(int dice) => Vector3.Lerp(new Vector3(0.55f), new Vector3(1.9f, 1.8f, 1.7f), Dice(id, dice))
@@ -50,11 +50,11 @@ namespace Srishti.Core.Figures
             var shade = 0.7f + 0.6f * Dice(id, 1);
             // Reddish to greyish.
             var coat = new Vector3(shade) * Vector3.Lerp(new Vector3(0.95f, 1, 1.05f), new Vector3(0.75f, 0.98f, 1.15f), Dice(id, 2));
-            return new FigureLook(size, new[] { coat, new Vector3((shade + 1) / 2), Vector3.One, Vector3.One, Vector3.One });
+            return new FigureLook(size, new[] { coat, new Vector3((shade + 1) / 2), Vector3.One, Vector3.One, Vector3.One, Vector3.One });
         }
 
         /// <summary>0 to 1, always the same for one entity and question.</summary>
-        static float Dice(long id, int question)
+        internal static float Dice(long id, int question)
         {
             var h = (ulong)id * 0x9E3779B97F4A7C15UL + (ulong)(question + 1) * 0xD1B54A32D192ED03UL;
             h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9UL;

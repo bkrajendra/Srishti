@@ -141,6 +141,43 @@ namespace Srishti.Core.Tests
         }
 
         [Test]
+        public void Men_and_women_have_bodies_of_their_own()
+        {
+            Assert.That(Outfits.Body(Sex.Female), Is.EqualTo("HumanFemale"));
+            Assert.That(Outfits.Body(Sex.Male), Is.EqualTo("HumanMale"));
+            Assert.That(Outfits.Body(Sex.Unknown), Is.EqualTo("HumanMale"));
+            Assert.That(Outfits.StoneAge.Looks(Sex.Unknown), Is.EqualTo(Outfits.StoneAge.Looks(Sex.Male)));
+        }
+
+        [Test]
+        public void Everyone_wears_one_look_for_life_and_every_look_is_worn()
+        {
+            foreach (var set in Outfits.All)
+                foreach (var sex in new[] { Sex.Unknown, Sex.Male, Sex.Female })
+                {
+                    var worn = Enumerable.Range(1, 300).Select(id => Outfits.LookOf(id, sex, set)).ToList();
+                    Assert.That(worn.Distinct().OrderBy(x => x), Is.EqualTo(Enumerable.Range(0, set.Looks(sex))));
+                    Assert.That(Outfits.LookOf(7, sex, set), Is.EqualTo(worn[6]));
+                    Assert.That(Outfits.Prefabs(sex), Does.Contain(Outfits.Prefab(sex, set, worn[6])));
+                }
+        }
+
+        [Test]
+        public void The_looks_are_those_that_are_modelled()
+        {
+            var folder = new System.IO.DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+            while (folder != null && !System.IO.Directory.Exists(System.IO.Path.Combine(folder.FullName, "assets", "blender"))) folder = folder.Parent;
+            Assert.That(folder, Is.Not.Null, "the repository");
+            var made = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(folder.FullName, "assets", "blender", "human-mpfb", "outfits.json")));
+            Assert.That(made.Properties().Select(p => p.Name), Is.EqualTo(Outfits.All.Select(s => s.Name)));
+            foreach (var set in Outfits.All)
+            {
+                Assert.That(made[set.Name]["Male"].Count(), Is.EqualTo(set.MaleLooks));
+                Assert.That(made[set.Name]["Female"].Count(), Is.EqualTo(set.FemaleLooks));
+            }
+        }
+
+        [Test]
         public void Drawn_speed_is_how_fast_the_drawn_place_moves()
         {
             var store = new WorldStore();

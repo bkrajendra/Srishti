@@ -1,0 +1,9 @@
+{
+  "macro": { "gender": 0.0, "age": 0.5, "muscle": 0.52, "weight": 0.5, "proportions": 0.65 },
+  "targets": { "hands/l-hand-scale-incr": 0.45, "hands/r-hand-scale-incr": 0.45, "head/head-scale-horiz-incr": 0.3, "head/head-scale-vert-incr": 0.3, "head/head-scale-depth-incr": 0.3 },
+  "proxy": "female1605",
+  "hair": "ponytail01",
+  "hair_triangles": 1200,
+  "body_triangles": 5200,
+  "brow": 0.75
+}

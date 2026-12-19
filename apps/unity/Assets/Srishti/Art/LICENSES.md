@@ -12,7 +12,8 @@ Own work or CC0 only; anything else needs owner approval per asset.
 | Coast Sand 01, by Rob Tuytel | https://polyhaven.com/a/coast_sand_01 | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
 | Ganges River Pebbles, by Amal Kumar | https://polyhaven.com/a/ganges_river_pebbles | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
 | Snow 02, by Rob Tuytel | https://polyhaven.com/a/snow_02 | CC0 | 2026-12-16 | `Terrain/GroundColour.jpg`, `Terrain/GroundSurface.jpg` |
-| MakeHuman base mesh, targets and game_engine rig, as shipped in MPFB 2.0.18 | https://extensions.blender.org/add-ons/mpfb/ | CC0 (the add-on's code is GPL and is not included) | 2026-12-19 | `Models/Spike/HumanMPFB.fbx` (trial only) |
+| MakeHuman base mesh, targets and game_engine rig, as shipped in MPFB 2.0.18 | https://extensions.blender.org/add-ons/mpfb/ | CC0 (the add-on's code is GPL and is not included) | 2026-12-19 | `Models/Figures/HumanMale.fbx`, `Models/Figures/HumanFemale.fbx` |
+| MakeHuman system assets: bodies male1591, female1605; hair short01, ponytail01 | https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip | CC0 | 2026-12-19 | `Models/Figures/HumanMale.fbx`, `Models/Figures/HumanFemale.fbx` |
 
 ## Ground textures
 
@@ -61,13 +62,15 @@ The Srishti mark, seven leaves around the drop of the web icon, is our own drawi
 from numbers (`Core/Hud/Logo.cs`), and `assets/logo/build.py` makes the program icon `Logo/Icon.png` from
 the same ones. No outside images or fonts are used.
 
-## Our own people and animals
+## People
 
-`Models/Figures/Human.fbx` is exported from the project owner's own Blender file by
-`assets/blender/human/export_fbx.py`. The animals beside it are made from nothing by
-`assets/blender/animals/build.py`.
+`Models/Figures/HumanMale.fbx` and `HumanFemale.fbx` are made by `assets/blender/human-mpfb`: `build.py` makes the
+bodies from the CC0 MakeHuman files above and the presets beside it, and `export_fbx.py` joins and exports them.
+The pack's files are not in the repository; MPFB reads them from its own data folder, into which the zip is
+unpacked (sha256 `b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107`). Nothing of the pack's CC-BY
+sister packs is used. The brows, the clothes and the colours are our own, and the movements are those of the
+project owner's own human, from their Blender file.
 
-## MPFB trial
+## Our own animals
 
-`Models/Spike/HumanMPFB.fbx` is made by `assets/blender/human-mpfb/spike.py`: the body is MakeHuman's CC0 base
-mesh, the loincloth, belt, hair and brows are our own, and the movements are our own human's. The client does not use it.
+The animals beside them are made from nothing by `assets/blender/animals/build.py`.
