@@ -245,6 +245,8 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 .unity-base-dropdown__checkmark { -unity-background-image-tint-color: rgb(247, 207, 74); }
 
 /* While a world loads */
+/* The light out of which the world comes when one arrives. */
+.arrival { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(255, 244, 214); }
 .loader { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(20, 23, 18); align-items: center; justify-content: center; }
 .loader-logo { width: 340px; height: 340px; flex-shrink: 0; }
 .loader-word { font-size: 46px; -unity-font-style: bold; letter-spacing: 6px; position: absolute; top: 18px; opacity: 0; }

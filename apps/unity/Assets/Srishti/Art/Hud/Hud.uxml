@@ -208,6 +208,7 @@
         <ui:VisualElement class="message-place" picking-mode="Ignore">
             <ui:Label name="message" class="panel message hidden" />
         </ui:VisualElement>
+        <ui:VisualElement name="arrival" class="arrival hidden" picking-mode="Ignore" />
         <ui:VisualElement name="loader" class="loader">
             <s:LogoView name="loader-logo" class="loader-logo" />
             <ui:VisualElement class="loader-foot" picking-mode="Ignore">

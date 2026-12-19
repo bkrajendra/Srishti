@@ -360,5 +360,26 @@ namespace Srishti.Core.Tests
         [TestCase(0.3f, HealthBand.Weak)]
         [TestCase(0.29f, HealthBand.Poor)]
         public void Health_falls_into_the_webs_bands(float health, HealthBand band) => Assert.That(HealthBands.Of(health), Is.EqualTo(band));
+
+        [Test]
+        public void One_who_arrives_hangs_over_the_place_and_comes_down_gently()
+        {
+            var rig = new GroundRig(1000, 1000, (_, _) => 20);
+            rig.Hover(300, 400, 90, 3, 4.5f);
+            Assert.That(rig.Advance(0.5f).Eye.Y, Is.EqualTo(20 + GroundRig.EyeHeight + 4.5f).Within(0.01f));
+            rig.Settle(2);
+            float before = float.MaxValue, fastest = 0;
+            for (var i = 0; i < 40; i++)
+            {
+                var y = rig.Advance(0.05f).Eye.Y;
+                Assert.That(y, Is.LessThanOrEqualTo(before + 0.001f));
+                if (i > 0) fastest = Math.Max(fastest, (before - y) / 0.05f);
+                before = y;
+            }
+            Assert.That(before, Is.EqualTo(20 + GroundRig.EyeHeight).Within(0.01f));
+            Assert.That(fastest, Is.LessThan(8));
+            rig.Enter(1, 1, 0);
+            Assert.That(rig.Advance(0.1f).Eye.Y, Is.EqualTo(20 + GroundRig.EyeHeight).Within(0.01f));
+        }
     }
 }

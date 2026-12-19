@@ -127,7 +127,7 @@ namespace Srishti.Runtime.Hud
             _sound = new Sound(client, rig.View, FindAnyObjectByType<LandscapeView>());
             _notices.Announced += _sound.Play;
             _soundSettings = new SoundSettings(_root, _sound);
-            _minimap = new Minimap(_hud, client, FindAnyObjectByType<LandscapeView>(), selection, rig);
+            _minimap = new Minimap(_hud, client, FindAnyObjectByType<LandscapeView>(), selection, rig, FindAnyObjectByType<SettlementView>());
             foreach (var shown in NoticeBoard.ShownChoices)
                 _shownChoices.Add(Parts.Pill(_root.Q("notices-shown"), shown == 0 ? "Off" : $"{shown}", () => ChooseShown(shown)));
             ChooseShown(_notices.MostShown);
@@ -149,7 +149,7 @@ namespace Srishti.Runtime.Hud
                 foreach (var name in new[] { "exit", "quit", "loader-exit" }) Parts.Show(_root.Q(name), false);
                 _root.Q<Label>("token-note").text = "Only needed to change the world or its clock, when the host has a token. It is saved for this host in this browser as plain, unencrypted text. Leave it empty and save to remove it.";
             }
-            _loader = new Loader(_hud, client, () =>
+            _loader = new Loader(_hud, client, rig, () =>
             {
                 _flyout.Show(PanelId.Settings);
                 _host.Focus();
