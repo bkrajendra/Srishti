@@ -105,6 +105,8 @@ namespace Srishti.Core.World
                 entity.Y = mover.Y;
                 entity.Target = mover.Tx is float tx && mover.Ty is float ty ? new Position { X = tx, Y = ty } : (Position?)null;
                 if (mover.A is ActivityKind activity) entity.Activity = activity;
+                entity.Held = mover.H;
+                entity.Tool = mover.T;
             }
             foreach (var level in m.Resources)
             {

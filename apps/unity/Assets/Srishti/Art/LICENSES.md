@@ -69,7 +69,12 @@ bodies from the CC0 MakeHuman files above and the presets beside it, and `export
 The pack's files are not in the repository; MPFB reads them from its own data folder, into which the zip is
 unpacked (sha256 `b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107`). Nothing of the pack's CC-BY
 sister packs is used. The brows, the clothes and the colours are our own, and the movements are those of the
-project owner's own human, from their Blender file.
+project owner's own human, from their Blender file, with those of `actions.py` in the same folder, which is our own
+(lifting, carrying, chopping, digging, gathering, building, making tools, sleeping and resting).
+
+`Models/Props/Props.fbx`, the sixteen things that people carry and work with (logs, stone, ore, clay, pot, bundle,
+hammerstone, core, stone tool, stone and copper axe, digging stick, pole, berries, fibre, cord), is our own work,
+made from nothing by `assets/blender/human-mpfb/props.py`. No outside model or texture is used.
 
 ## Our own animals
 

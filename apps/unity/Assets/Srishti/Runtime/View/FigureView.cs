@@ -24,7 +24,9 @@ namespace Srishti.Runtime.View
         /// <summary>How quickly legs take up another pace.</summary>
         const float PaceSeconds = 0.25f;
         const float TiltSeconds = 0.3f;
-        static readonly string[] Gaits = { "walk", "run", "walk_carry", "injured" };
+        /// <summary>Turns a haft that stands in the left hand to the right, over the lap.</summary>
+        static readonly Quaternion Across = Quaternion.Euler(0, 78, 0);
+        static readonly string[] Places = { "thing_r", "thing_l", "thing_head" };
         /// <summary>Between two frames from the host someone who walks on may wait a moment; legs keep going.</summary>
         const float WaitSeconds = 0.2f;
         const float DegreesPerSecond = 540, ClimbPerSecond = 6;
@@ -41,6 +43,9 @@ namespace Srishti.Runtime.View
         [SerializeField] GameObject deer, boar, wolf, rabbit;
         [Tooltip("One for each of Outfits.Prefabs, by name.")]
         [SerializeField] GameObject[] people;
+        [Tooltip("Props.fbx: a mesh for each Prop, by name.")]
+        [SerializeField] GameObject things;
+        [SerializeField] Material thingLook;
 
         sealed class Shown
         {
@@ -48,6 +53,8 @@ namespace Srishti.Runtime.View
             public Transform Place;
             public Animator Animator;
             public SkinnedMeshRenderer[] Skins;
+            /// <summary>In the right hand, the left hand and on the head; empty for animals.</summary>
+            public Thing[] Things;
             public long Id;
             /// <summary>Counts up with every frame in which it is wanted.</summary>
             public int Seen;
@@ -57,7 +64,16 @@ namespace Srishti.Runtime.View
             public float Size, Height, Yaw, Feet, Speed, Waited, Rate;
         }
 
+        sealed class Thing
+        {
+            public Prop Is;
+            public MeshFilter Shape;
+            public MeshRenderer Skin;
+        }
+
         readonly Dictionary<long, Shown> _shown = new();
+        readonly Mesh[] _meshes = new Mesh[Enum.GetValues(typeof(Prop)).Length];
+        MaterialPropertyBlock _plain;
         readonly Dictionary<GameObject, Stack<Shown>> _spare = new();
         readonly List<(float Away, long Id)> _wanted = new();
         readonly List<long> _gone = new();
@@ -81,6 +97,13 @@ namespace Srishti.Runtime.View
             _look = new MaterialPropertyBlock();
             _men = Wearing(Outfits.StoneAge, Sex.Male);
             _women = Wearing(Outfits.StoneAge, Sex.Female);
+            foreach (var shape in things.GetComponentsInChildren<MeshFilter>(true))
+                if (Enum.TryParse<Prop>(shape.name, out var prop)) _meshes[(int)prop] = shape.sharedMesh;
+            for (var i = 1; i < _meshes.Length; i++)
+                if (_meshes[i] == null) throw new InvalidOperationException($"Props.fbx has no {(Prop)i}.");
+            _plain = new MaterialPropertyBlock();
+            Array.Fill(_parts, Vector4.one);
+            _plain.SetVectorArray(PartsId, _parts);
             foreach (var clip in HumanClips.All) _states[clip] = Animator.StringToHash(clip);
             foreach (var clip in AnimalClips.All) _states[clip] = Animator.StringToHash(clip);
         }
@@ -167,7 +190,7 @@ namespace Srishti.Runtime.View
             if (!spare.TryPop(out var figure))
             {
                 var made = Instantiate(prefab, transform);
-                figure = new Shown { Prefab = prefab, Place = made.transform, Animator = made.GetComponentInChildren<Animator>(), Skins = made.GetComponentsInChildren<SkinnedMeshRenderer>() };
+                figure = new Shown { Prefab = prefab, Place = made.transform, Animator = made.GetComponentInChildren<Animator>(), Skins = made.GetComponentsInChildren<SkinnedMeshRenderer>(), Things = ThingsOf(made) };
             }
 
             var born = body switch { HumanBody h => h.BirthTick, AnimalBody a => a.BirthTick, _ => 0 };
@@ -195,12 +218,40 @@ namespace Srishti.Runtime.View
             return _shown[entity.Id] = figure;
         }
 
+        Thing[] ThingsOf(GameObject figure)
+        {
+            var found = new List<Thing>();
+            foreach (var name in Places)
+                foreach (var place in figure.GetComponentsInChildren<Transform>())
+                {
+                    if (place.name != name) continue;
+                    var thing = new Thing { Shape = place.gameObject.AddComponent<MeshFilter>(), Skin = place.gameObject.AddComponent<MeshRenderer>() };
+                    thing.Skin.sharedMaterial = thingLook;
+                    thing.Skin.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                    thing.Skin.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                    thing.Skin.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+                    thing.Skin.SetPropertyBlock(_plain);
+                    thing.Skin.enabled = false;
+                    found.Add(thing);
+                }
+            return found.ToArray();
+        }
+
+        void Give(Thing thing, Prop prop)
+        {
+            if (thing.Is == prop) return;
+            thing.Is = prop;
+            thing.Shape.sharedMesh = _meshes[(int)prop];
+            thing.Skin.enabled = prop != Prop.None;
+        }
+
         void Hide(Shown figure)
         {
             _shown.Remove(figure.Id);
             // Switched off rather than inactive: waking an animator up again is slow.
             figure.Animator.enabled = false;
             foreach (var skin in figure.Skins) skin.enabled = false;
+            foreach (var thing in figure.Things) Give(thing, Prop.None);
             _spare[figure.Prefab].Push(figure);
         }
 
@@ -247,7 +298,14 @@ namespace Srishti.Runtime.View
             var person = entity.Record.Human;
             var choice = entity.Record.Body is AnimalBody animal
                 ? AnimalClips.Of(animal.Species).Choose(entity.Activity, figure.Speed)
-                : HumanClips.Choose(entity.Activity, figure.Speed, person?.Vitals?.Health < 0.4f, person?.Needs?.Fatigue > 0.8f, entity.Id);
+                : HumanClips.Choose(entity.Activity, figure.Speed, person?.Vitals?.Health < 0.4f, person?.Needs?.Fatigue > 0.8f, entity.Id, entity.Held, entity.Tool);
+            if (figure.Things.Length > 0)
+            {
+                Give(figure.Things[0], choice.Right);
+                Give(figure.Things[1], choice.Left);
+                figure.Things[1].Shape.transform.localRotation = choice.Across ? Across : Quaternion.identity;
+                Give(figure.Things[2], choice.Head);
+            }
             // Legs speed up and slow down rather than jump to another pace.
             var isFirst = figure.Clip == null;
             figure.Rate = isFirst ? choice.Rate : Mathf.Lerp(figure.Rate, choice.Rate, 1 - Mathf.Exp(-Time.deltaTime / PaceSeconds));
@@ -256,7 +314,7 @@ namespace Srishti.Runtime.View
             var state = _states[choice.Clip];
             // Nobody moves in step with another.
             if (isFirst) figure.Animator.Play(state, 0, entity.Id * 0.618f % 1);
-            else if (Array.IndexOf(Gaits, choice.Clip) >= 0 && Array.IndexOf(Gaits, figure.Clip) >= 0)
+            else if (Array.IndexOf(HumanClips.Gaits, choice.Clip) >= 0 && Array.IndexOf(HumanClips.Gaits, figure.Clip) >= 0)
             {
                 // From one gait to another the step goes on where it is.
                 var now = figure.Animator.GetCurrentAnimatorStateInfo(0);

@@ -20,6 +20,10 @@ namespace Srishti.Core.World
         /// <summary>What a person or animal is doing; Unknown for everything else.</summary>
         public ActivityKind Activity { get; internal set; }
 
+        /// <summary>What a person has in hand or carries, and the tool they work with; null from older hosts.</summary>
+        public ResourceKind? Held { get; internal set; }
+        public ResourceKind? Tool { get; internal set; }
+
         /// <summary>Units left in a resource; 0 for everything else.</summary>
         public float Quantity { get; internal set; }
 

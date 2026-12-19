@@ -9,3 +9,4 @@ dist
 .env
 srishti.toml
 k8s/srishti-secret.yaml
+__pycache__

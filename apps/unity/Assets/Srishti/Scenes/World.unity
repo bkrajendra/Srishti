@@ -600,6 +600,8 @@ MonoBehaviour:
   - {fileID: 410418905695657102, guid: 1d74a5e739dc97b47b727bf00614d0f7, type: 3}
   - {fileID: 274510840951444027, guid: 5afd326c474469349be4a78bb11c58ac, type: 3}
   - {fileID: 8686865686041824741, guid: 2faa44514e9e87e4cb85b8153b44a3ce, type: 3}
+  things: {fileID: -927199367670048503, guid: ae1095aaf53c4cf4871d9b9ffd4ee79c, type: 3}
+  thingLook: {fileID: 2100000, guid: 5383852e564b281449eb9ddefc3d18a7, type: 2}
 --- !u!1 &939842018
 GameObject:
   m_ObjectHideFlags: 0

@@ -1,6 +1,6 @@
 """Move our own human's clips over to the MPFB man and woman, and export them for the Unity client.
 
-    blender -b <humans.blend from build.py> --python export_fbx.py -- <srishti-human.blend> <out_dir> Male|Female [<preview_dir>]
+    blender -b <humans.blend from build.py> --python export_fbx.py -- <srishti-human.blend> <out_dir> Male|Female [<preview_dir> [<clip>,<clip>...]]
 
 The clips come from Srishti_Rig in the project owner's own Blender file, which is only read. The two rigs rest in
 other poses and have other lengths, so each clip is
@@ -8,26 +8,36 @@ other poses and have other lengths, so each clip is
   2. set on the ground by what touches it there: seat and back, or else the feet,
   3. given back its planted feet, hands that meet, and hands at the face,
   4. cleared of hands that go into the body, the clothes or the ground.
+The work clips are made anew by actions.py, and cloth.py lets skirts fall in all of them. Besides its own bones the rig
+gets hold_r, hold_l and hold_head, which go where the things are that people carry, and cloth_0 to cloth_7.
 One FBX comes out for each sex: one skinned mesh for each set of clothes in outfits.json, near (LOD0) and far (LOD1).
 """
 import json
 import math
 import os
 import sys
+import time
 
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import actions
+import cloth
+
 SOURCE, OUT, SEX, *REST = sys.argv[sys.argv.index("--") + 1:]
 PREVIEW = REST[0] if REST else None
+# Only these, and no file: to try out an action.
+ONLY = REST[1].split(",") if len(REST) > 1 else None
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAR_TRIANGLES = 1500
 SKIN = 0
 # The clips the client plays (HumanClips in Srishti.Core).
-CLIPS = ["idle", "walk", "run", "walk_carry", "injured", "talk", "listen", "talk_expressive", "comfort", "seated_idle", "craft", "sleeping",
-         "mourn", "forage", "gather", "eat", "drink", "chop", "build", "hunt_ready", "curious", "frightened", "tired", "think"]
+OLD = ["idle", "walk", "run", "walk_carry", "injured", "talk", "listen", "talk_expressive", "comfort", "sleeping",
+       "mourn", "forage", "eat", "drink", "hunt_ready", "curious", "frightened", "tired", "think"]
+CLIPS = [*OLD, *(c for c in actions.ACTIONS if c not in OLD)]
 GAITS = ["walk", "run", "walk_carry", "injured"]
 
 scene = bpy.context.scene
@@ -38,6 +48,61 @@ with bpy.data.libraries.load(SOURCE, link=False) as (there, here):
 ours, our_body = here.objects
 for o in here.objects:
     scene.collection.objects.link(o)
+
+
+
+def add_bones():
+    """Bones for things and cloth. They rest along Y, so that they turn as the world does."""
+    scene.collection.objects.link(rig) if rig.name not in scene.collection.all_objects else None
+    bpy.context.view_layer.objects.active = rig
+    waist = [v.co for v in SKIRT.data.vertices[:cloth.AROUND]]
+    z, y = waist[0].z, sum(v.y for v in waist) / len(waist)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bones = rig.data.edit_bones
+    places = {"hold_r": ("hand_r", bones["middle_01_r"].head), "hold_l": ("hand_l", bones["middle_01_l"].head), "hold_head": ("head", bones["head"].tail)}
+    for k, name in enumerate(cloth.NAMES):
+        angle = 2 * math.pi * k / cloth.BONES
+        places[name] = "pelvis", Vector((0.16 * math.sin(angle), y - 0.16 * math.cos(angle), z - 0.05))
+    for name, (parent, at) in places.items():
+        b = bones.new(name)
+        b.head, b.tail, b.roll = at, at + Vector((0, 0.05, 0)), 0
+        b.parent, b.use_deform = bones[parent], True
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def slim(body):
+    """What the skirt hides stands back a little, so that it stays beneath."""
+    top, hem = max(v.co.z for v in SKIRT.data.vertices[:cloth.AROUND]) - 0.02, rig.data.bones["thigh_l"].head_local.z - 0.2
+    legs = {g.index for g in body.vertex_groups if g.name.startswith(("pelvis", "thigh", "spine_01", "spine_02"))}
+    normals = [v.normal.copy() for v in body.data.vertices]
+    for v, n in zip(body.data.vertices, normals):
+        own = sum(g.weight for g in v.groups if g.group in legs)
+        share = own * min(max((top - v.co.z) / 0.05, 0), 1) * min(max((v.co.z - hem) / 0.08, 0), 1)
+        v.co -= n * 0.007 * share
+
+
+def cloth_groups(obj):
+    """The skirt's points go with the cloth bones instead of the legs."""
+    count = len(obj.data.vertices) // 2
+    rows = count // cloth.AROUND - 1
+    assert (rows + 1) * cloth.AROUND == count, "the skirt is not the grid that build.py makes"
+    shares = cloth.shares(rows)
+    obj.vertex_groups.clear()
+    for k, name in enumerate(["pelvis", *cloth.NAMES]):
+        group = obj.vertex_groups.new(name=name)
+        for i in range(2 * count):
+            w = shares[i % count][k - 1] if k else 1 - shares[i % count].sum()
+            if w > 0.002:
+                group.add([i], float(w), "REPLACE")
+
+
+SKIRT = bpy.data.objects.get(f"{SEX}_Loincloth") or bpy.data.objects.get(f"{SEX}_WrapSkirt")
+add_bones()
+slim(bpy.data.objects[f"{SEX}_Body"])
+# As it was made, held by the bones of the skin beneath.
+HANGING = SKIRT.copy()
+HANGING.data = SKIRT.data.copy()
+cloth_groups(SKIRT)
 
 BONES = {"Root": "Root", "pelvis": "Pelvis", "spine_01": "Spine", "spine_02": "Spine.001", "spine_03": "Chest", "neck_01": "Neck", "head": "Head"}
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
@@ -97,7 +162,8 @@ NAMES = [b.name for b in ORDER]
 AT = {n: i for i, n in enumerate(NAMES)}
 PARENT = [AT[b.parent.name] if b.parent else -1 for b in ORDER]
 HEADS = np.array([b.head_local[:] for b in ORDER])
-ALIGN = np.array([alignments()[n] for n in NAMES])
+_align = alignments()
+ALIGN = np.array([_align.get(n, Matrix.Identity(3)) for n in NAMES])
 OUR_NAMES = [b.name for b in ours.data.bones]
 OUR_AT = {n: i for i, n in enumerate(OUR_NAMES)}
 OUR_REST = np.array([b.matrix_local for b in ours.data.bones])
@@ -170,8 +236,33 @@ class Skin:
         return out
 
 
+LOOSE = {}
+
+
+class Surface:
+    """Points spread over the faces between some points of a skin; its own lie far apart on the legs."""
+    def __init__(self, skin, faces, apart):
+        self.skin, spots = skin, []
+        for f in faces:
+            a, b, c = (skin.points[i] for i in f)
+            n = max(1, int(np.ceil(max(np.linalg.norm(a - b), np.linalg.norm(b - c), np.linalg.norm(c - a)) / apart)))
+            spots += [(*f, (i + 1 / 3) / n, (j + 1 / 3) / n) for i in range(n) for j in range(n - i)]
+        spots = np.array(spots)
+        self.faces, u, v = spots[:, :3].astype(int), spots[:, 3], spots[:, 4]
+        self.shares = np.stack([1 - u - v, u, v], -1)
+        self.points = self.mix(skin.points[None])[0]
+
+    def mix(self, values):
+        return np.einsum("fski,sk->fsi", values[:, self.faces], self.shares)
+
+    def posed(self, turns, heads, normals=True):
+        points, facing = self.skin.posed(turns, heads, True)
+        facing = self.mix(facing)
+        return self.mix(points), facing / (np.linalg.norm(facing, axis=-1, keepdims=True) + 1e-9)
+
+
 def chain(turns, start):
-    """Where every bone's head is, when the pelvis is there."""
+    """Where every bone's head is, when the pelvis is there. Those in LOOSE go their own way."""
     heads = np.zeros((len(turns), len(NAMES), 3))
     for i, p in enumerate(PARENT):
         if NAMES[i] == "pelvis":
@@ -180,6 +271,8 @@ def chain(turns, start):
             heads[:, i] = heads[:, p] + np.einsum("fij,j->fi", turns[:, p], HEADS[i] - HEADS[p])
         else:
             heads[:, i] = HEADS[i]
+        if i in LOOSE and len(LOOSE[i]) == len(turns):
+            heads[:, i] = LOOSE[i]
     return heads
 
 
@@ -248,7 +341,7 @@ def mouths():
 LIMBS = ("upperarm", "lowerarm", "hand", *FINGERS)
 with open(os.path.join(HERE, "outfits.json")) as f:
     SETS = {name: sexes[SEX] for name, sexes in json.load(f).items()}
-PIECES = {o.name.split("_", 1)[1]: o for o in bpy.data.objects if o.parent == rig}
+PIECES = {o.name.split("_", 1)[1]: o for o in bpy.data.objects if o.parent == rig and o != HANGING}
 WORN = sorted({p for looks in SETS.values() for look in looks for p in look})
 
 mine = Skin([PIECES["Body"]], NAMES, HEADS)
@@ -272,6 +365,11 @@ for o in [PIECES[p] for p in WORN if p != "ShoulderWrap"]:
 UNDER = np.flatnonzero(starts(mine, ("thigh", "pelvis", "spine")))
 PIECES["Body"].data.calc_loop_triangles()
 UNDER_FACES = np.array([t.vertices[:] for t in PIECES["Body"].data.loop_triangles if set(t.vertices) <= set(UNDER.tolist())])
+# Bare skin below the belt; the plain cloth beneath may show.
+_colours = PIECES["Body"].data.color_attributes["Col"].data
+_waist = min(v.co.z for v in PIECES["Belt"].data.vertices)
+UNDER_FACES = np.array([t.vertices[:] for t in PIECES["Body"].data.loop_triangles if set(t.vertices) <= set(UNDER.tolist())
+                        and round(_colours[t.loops[0]].color[3] * 8) == SKIN and all(PIECES["Body"].data.vertices[i].co.z < _waist for i in t.vertices)])
 HANDS = []
 for s in "lr":
     hand = mine.some(np.array([n.endswith(f"_{s}") and n.startswith(("hand", *FINGERS)) for n in mine.main]))
@@ -337,7 +435,9 @@ def clear(turns, heads, start, rounds):
 def move_over(clip):
     their_turns, their_heads = our_pose(clip)
     frames = len(their_turns)
-    turns = np.array([np.einsum("fij,jk->fik", their_turns[:, OUR_AT[BONES[n]]], ALIGN[i]) for i, n in enumerate(NAMES)]).transpose(1, 0, 2, 3)
+    LOOSE.clear()
+    source = [BONES.get(n) or BONES[rig.data.bones[n].parent.name] for n in NAMES]
+    turns = np.array([np.einsum("fij,jk->fik", their_turns[:, OUR_AT[o]], ALIGN[i]) for i, o in enumerate(source)]).transpose(1, 0, 2, 3)
     pelvis, their_pelvis = HEADS[AT["pelvis"]], OUR_REST[OUR_AT["Pelvis"]][:3, 3]
     start = pelvis + (their_heads[:, OUR_AT["Pelvis"]] - their_pelvis) * RATIO
     heads = chain(turns, start)
@@ -386,10 +486,108 @@ def move_over(clip):
         move = calm(to_face[i] * face[i] + (fix if i == 0 else -fix) * (1 - np.maximum(face[0], face[1])), 1)
         heads = reach(turns, heads, start, f"upperarm_{s}", f"lowerarm_{s}", f"hand_{s}", heads[:, AT[f"hand_{s}"]] + move)
 
+    if clip in actions.ACTIONS:
+        # Its arms are laid anew, and it is dressed after that.
+        return turns, start
+    heads = fall(turns, start)
     before = clear(turns.copy(), heads, start, 0)[1]
     heads, after = clear(turns, heads, start, 6)
     report(clip, raw, before, after, turns, heads, their_turns, their_heads)
     return turns, start
+
+
+def fall(turns, start):
+    """Lets the skirt fall for these poses."""
+    for n in cloth.NAMES:
+        LOOSE.pop(AT[n], None)
+    heads = chain(turns, start)
+    grid, rigid = CLOTHES.drape(turns, heads, AT["pelvis"], HEADS)
+    grid = calm(grid, 1)
+    R, P, centres = CLOTHES.fit(grid, rigid, turns[:, AT["pelvis"]])
+    for k, n in enumerate(cloth.NAMES):
+        turns[:, AT[n]] = R[:, k]
+        LOOSE[AT[n]] = P[:, k] + np.einsum("fij,j->fi", R[:, k], HEADS[AT[n]] - centres[k])
+    return chain(turns, start)
+
+
+def between(a, b, share):
+    """Part of the way from some turns to others."""
+    step = np.swapaxes(a, -1, -2) @ b
+    cos = np.clip((np.trace(step, axis1=-2, axis2=-1) - 1) / 2, -1, 1)
+    angle = np.arccos(cos)
+    axis = np.stack([step[..., 2, 1] - step[..., 1, 2], step[..., 0, 2] - step[..., 2, 0], step[..., 1, 0] - step[..., 0, 1]], -1)
+    axis = axis / np.maximum(np.linalg.norm(axis, axis=-1, keepdims=True), 1e-9)
+    k = np.zeros(step.shape)
+    k[..., 0, 1], k[..., 0, 2], k[..., 1, 0], k[..., 1, 2], k[..., 2, 0], k[..., 2, 1] = -axis[..., 2], axis[..., 1], axis[..., 2], -axis[..., 0], -axis[..., 1], axis[..., 0]
+    t = (angle * share)[..., None, None]
+    return a @ (np.eye(3) + np.sin(t) * k + (1 - np.cos(t)) * (k @ k))
+
+
+class Body:
+    """What actions.py has to know of this one."""
+    HEADS, AT, NAMES = HEADS, AT, NAMES
+    chain, between = staticmethod(chain), staticmethod(between)
+    PALMS, ELBOW, BELLY = {}, {}, 0
+
+
+def know_body():
+    unit = actions.unit
+    for s in "lr":
+        at = lambda n: HEADS[AT[f"{n}_{s}"]]
+        along = unit(at("middle_01") - at("hand"))
+        across = at("index_01") - at("pinky_01")
+        across = unit(across - along * across.dot(along))
+        palm = np.cross(along, across)
+        bend = unit(at("middle_03") - at("middle_02")) - unit(at("middle_02") - at("middle_01"))
+        side = 1 if palm.dot(bend) > 0 else -1
+        Body.PALMS[s] = np.stack([along, across, palm * side], -1), side, (at("index_01") + at("middle_01") + at("pinky_01")) / 3 - along * 0.012
+        Body.ELBOW[s] = np.cross(at("lowerarm") - at("upperarm"), at("hand") - at("lowerarm"))
+    hair = np.array([v.co[:] for v in PIECES["Hair"].data.vertices])
+    top = hair[hair[:, 2] > hair[:, 2].max() - 0.02]
+    Body.CROWN = np.array([0, top[:, 1].mean(), hair[:, 2].max() - 0.008])
+    tree = BVHTree.FromPolygons([v.co for v in PIECES["Body"].data.vertices], [p.vertices for p in PIECES["Body"].data.polygons])
+    Body.SHOULDER = np.array(tree.ray_cast(Vector((-0.125, HEADS[AT["upperarm_r"]][1], 1.7)), Vector((0, 0, -1)))[0])
+
+
+def act(clip, base):
+    """An action of actions.py, on the ground and dressed."""
+    LOOSE.clear()
+    if clip == "sleeping":
+        turns, start = base
+        trunk = MY_SEAT.posed(turns[:1], chain(turns, start)[:1])[0]
+        middle = chain(turns, start)[0, AT["spine_02"]]
+        Body.BELLY = trunk[np.linalg.norm((trunk - middle)[:, :2], axis=-1) < 0.11][:, 2].max()
+    pose = actions.ACTIONS[clip](Body, base) if clip in actions.BASES else actions.ACTIONS[clip](Body)
+    turns, start = pose.turns, pose.start
+    raw = lowest(mine, turns, chain(turns, start))
+    heads = fall(turns, start)
+    before = after = clear(turns.copy(), heads, start, 0)[1]
+    if not pose.holds:
+        # Empty hands may give way, those at work are where the work is.
+        eased = turns.copy()
+        there, depths = clear(eased, heads, start, 6)
+        if max(d.max() for d in depths) < max(d.max() for d in before):
+            turns, heads, after = eased, there, depths
+    report(clip, raw, before, after, turns, heads, None, None)
+    print("HANDS", SEX, clip, "out of reach by mm", {k: round(v * 1000) for k, v in pose.missed.items() if v > 0.001}, "wrist bent, turned, elbow aside", getattr(pose, "wrists", {}), "deepest at", [round(float(d[0].argmax() / len(turns)), 2) for d in after])
+    return pose
+
+
+def finish(pose):
+    """Puts the bones for things where the things are, or else in the palms."""
+    heads = chain(pose.turns, pose.start)
+    sizes = {}
+    for socket in actions.SOCKETS:
+        if socket in pose.holds:
+            at, turn, size = pose.holds[socket]
+        elif socket == "hold_head":
+            at, turn, size = heads[:, AT["head"]] + np.einsum("fij,j->fi", pose.turn("head"), Body.CROWN - HEADS[AT["head"]]), pose.turn("head"), None
+        else:
+            (at, turn), size = pose.in_palm(socket[-1]), None
+        pose.turns[:, AT[socket]], LOOSE[AT[socket]] = turn, np.array(at)
+        if size is not None and size.min() < 1:
+            sizes[AT[socket]] = size
+    return pose.turns, chain(pose.turns, pose.start), sizes
 
 
 def slide(feet, height):
@@ -411,6 +609,18 @@ def slide(feet, height):
 RESULTS = {}
 
 
+def inside_out(turns, heads):
+    """The share of the skirt whose outer side is beneath its inner one, in percent."""
+    sheets = WHOLE.posed(turns, heads)
+    inner, outer = (x.reshape(len(turns), -1, cloth.AROUND, 3) for x in np.split(sheets, 2, 1))
+    face = np.cross(np.gradient(inner, axis=1), np.roll(inner, -1, 2) - np.roll(inner, 1, 2))
+    over = np.sum((outer - inner) * face, -1)
+    return round(float(100 * (over * np.sign(np.median(over)) < 0).mean((1, 2)).max()), 1)
+
+
+WHOLE = Skin([SKIRT], NAMES, HEADS)
+
+
 def report(clip, raw, before, after, turns, heads, their_turns, their_heads):
     body, (cloth, out) = mine.posed(turns, heads), CLOTH.posed(turns, heads, True)
     # Skin that shows: cloth right behind it and none before it.
@@ -423,6 +633,9 @@ def report(clip, raw, before, after, turns, heads, their_turns, their_heads):
         tree = BVHTree.FromPolygons(dressed[f].tolist(), FULL_FACES)
         shown = 0
         for spot, normal in zip(spots[f], normals[f]):
+            # What lies on the ground nobody sees.
+            if spot[2] < 0.03 and normal[2] < -0.3:
+                continue
             spot, normal = Vector(spot), Vector(normal)
             inner, outer = tree.ray_cast(spot, -normal, 0.03), tree.ray_cast(spot, normal, 0.08)
             shown += inner[0] is not None and outer[0] is None and inner[3] > 0.002
@@ -430,15 +643,17 @@ def report(clip, raw, before, after, turns, heads, their_turns, their_heads):
     deep = lambda d: [int(round(d[:, k].max() * 1000)) for k in range(3)]
     low = body[..., 2].min(1)
     RESULTS[clip] = dict(frames=len(turns), low_before=round(float(raw.min()) * 1000, 1), low=[round(float(x) * 1000, 1) for x in (low.min(), low.max())],
-                         hands_before=deep(before), hands=deep(after), skin_through_cloth=round(float(100 * max(poke)), 1))
-    if clip in GAITS:
+                         hands_before=deep(before), hands=deep(after), skin_through_cloth=round(float(100 * max(poke)), 1), cloth_inside_out=inside_out(turns, heads))
+    if their_turns is None and clip in ("carry_wood", "carry_head"):
+        RESULTS[clip]["pace"] = [slide([heads[:, AT[f"ball_{s}"]] for s in "lr"], 0.015)]
+    elif clip in GAITS:
         feet = [heads[:, AT[f"ball_{s}"]] for s in "lr"]
         their_feet = [their_heads[:, OUR_AT[f"Toe.{S}"]] for S in "LR"]
         RESULTS[clip]["pace"] = [slide(their_feet, 0.015), slide(feet, 0.015)]
-    print("CLIP", SEX, clip, RESULTS[clip])
+    print("CLIP", SEX, clip, RESULTS[clip], round(time.process_time()), "s", flush=True)
 
 
-def bake(clip, turns, start):
+def bake(clip, turns, heads, sizes):
     """Writes the pose as the turns of each bone against its parent."""
     action = bpy.data.actions.new(f"{SEX}_{clip}")
     play(rig, action)
@@ -467,10 +682,14 @@ def bake(clip, turns, start):
         rig.pose.bones[b.name].rotation_mode = "QUATERNION"
         for k in range(4):
             curve(f'pose.bones["{b.name}"].rotation_quaternion', k, q[:, k])
-        if b.name == "pelvis":
-            off = np.einsum("fji,fj->fi", base, start - HEADS[i])
+        if b.name == "pelvis" or i in LOOSE:
+            due = heads[:, p] + np.einsum("fij,j->fi", turns[:, p], HEADS[i] - HEADS[p])
+            off = np.einsum("fji,fj->fi", base, heads[:, i] - due)
             for k in range(3):
                 curve(f'pose.bones["{b.name}"].location', k, off[:, k])
+        if i in sizes:
+            for k in range(3):
+                curve(f'pose.bones["{b.name}"].scale', k, sizes[i])
     return action
 
 
@@ -506,35 +725,73 @@ play(ours, None)
 for t in ours.animation_data.nla_tracks:
     t.mute = True
 our_body.hide_viewport = True
-made = {}
+know_body()
+# The grid is the first half of the skirt's points, its outside the second.
+_points = np.array([v.co[:] for v in SKIRT.data.vertices])
+_hips = set(np.flatnonzero(starts(mine, ("pelvis", "spine_01", "spine_02", "thigh", "calf"))).tolist())
+_legs = Surface(mine, [t.vertices[:] for t in PIECES["Body"].data.loop_triangles if set(t.vertices) <= _hips], 0.028)
+CLOTHES = cloth.Cloth(_points[:len(_points) // 2], _points[len(_points) // 2:], _legs, Skin([HANGING], NAMES, HEADS).some(np.arange(len(_points) // 2)), AT, HEADS)
+made, moved, things = {}, {}, {}
 for clip in CLIPS:
-    turns, start = move_over(clip)
-    made[clip] = bake(clip, turns, start), len(turns)
+    if ONLY and clip not in ONLY and clip not in [actions.BASES.get(c) for c in ONLY]:
+        continue
+    if clip in OLD:
+        moved[clip] = move_over(clip)
+    if clip in actions.ACTIONS:
+        pose = act(clip, moved.get(actions.BASES.get(clip)))
+    else:
+        pose = actions.Pose.after(Body, *moved[clip])
+        if clip == "walk_carry":
+            # What is held before the body, on both lower arms.
+            chest = pose.turn("spine_03")
+            yaw = np.degrees(np.arctan2(chest[:, 1, 0], chest[:, 0, 0]))
+            pose.hold("hold_r", (pose.at("hand_l") + pose.at("hand_r")) / 2 + (0, 0.03, 0.03), actions.about((0, 0, 1), yaw))
+    turns, heads, sizes = finish(pose)
+    made[clip] = bake(clip, turns, heads, sizes), len(turns)
+    things[clip] = {n: (heads[:, AT[n]], turns[:, AT[n]], sizes.get(AT[n])) for n in actions.SOCKETS}
 meshes = {f"{era}_{i}": join(look, f"{era}_{i}") for era, looks in SETS.items() for i, look in enumerate(looks)}
 with open(os.path.join(OUT, f"{SEX}.json"), "w") as f:
     json.dump({"ratio": RATIO, "clips": RESULTS}, f, indent=1)
 
 if PREVIEW:
+    import props
     for o in bpy.data.objects:
         o.hide_render = True
     shown = list(meshes.values())[-1][0]
     shown.hide_render = False
+    shown_things = {t.name: t.finish() for t in (props.logs(), props.stone(), props.pot(), props.bundle(), props.hammerstone(), props.core(), props.flake(), props.axe("StoneAxe", props.STONE, 0.12),
+                                                 props.digging_stick(), props.pole(), props.handful("Berries", "berries"), props.cord())}
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     scene.collection.objects.link(cam)
     scene.camera = cam
     cam.data.type = "ORTHO"
     scene.render.engine = "BLENDER_WORKBENCH"
     scene.display.shading.color_type = "VERTEX"
-    scene.render.resolution_x, scene.render.resolution_y = 300, 300
-    cam.data.ortho_scale = 2.0
+    scene.render.resolution_x, scene.render.resolution_y = 400, 440
+    cam.data.ortho_scale = 2.3
+    floor = bpy.data.objects.new("floor", bpy.data.meshes.new("floor"))
+    floor.data.from_pydata([(-3, -3, 0), (3, -3, 0), (3, 3, 0), (-3, 3, 0)], [], [(0, 1, 2, 3)])
+    scene.collection.objects.link(floor)
     for clip, (action, frames) in made.items():
+        if ONLY and clip not in ONLY:
+            continue
         play(rig, action)
-        for k, (share, angle) in enumerate(((0.1, 40), (0.5, 40), (0.75, -60))):
-            scene.frame_set(1 + int(frames * share))
+        for k, (share, angle) in enumerate(((0.02, 50), (0.22, 50), (0.45, 50), (0.63, 50), (0.75, 50), (0.22, -40), (0.45, -40), (0.75, -40))):
+            f = int((frames - 1) * share)
+            scene.frame_set(1 + f)
+            for o in shown_things.values():
+                o.hide_render = True
+            for socket, name in actions.SHOWN.get(clip, {}).items():
+                at, turn, size = things[clip][socket]
+                o = shown_things[name]
+                o.hide_render = False
+                o.matrix_world = Matrix.Translation(at[f]) @ Matrix(turn[f]).to_4x4() @ Matrix.Scale(1 if size is None else size[f], 4)
             a = math.radians(angle)
-            cam.location, cam.rotation_euler = (4 * math.sin(a), -4 * math.cos(a), 0.9 + 1.0), (math.radians(76), 0, a)
+            cam.location, cam.rotation_euler = (4 * math.sin(a), -4 * math.cos(a), 0.98 + 1.0), (math.radians(76), 0, a)
             scene.render.filepath = os.path.join(PREVIEW, f"{SEX}-{clip}-{k}.png")
             bpy.ops.render.render(write_still=True)
+    if ONLY:
+        sys.exit(0)
 
 rig.animation_data.action = None
 for clip, (action, frames) in made.items():

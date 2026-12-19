@@ -64,6 +64,91 @@ namespace Srishti.Core.Tests
             Assert.That(Human(ActivityKind.Idle, tired: true).Clip, Is.EqualTo("tired"));
         }
 
+        static void Shows(ClipChoice choice, string clip, Prop right = Prop.None, Prop left = Prop.None, Prop head = Prop.None) =>
+            Assert.That((choice.Clip, choice.Right, choice.Left, choice.Head), Is.EqualTo((clip, right, left, head)));
+
+        static ClipChoice With(ActivityKind activity, ResourceKind? held, ResourceKind? tool = null, float speed = 0, long id = 2, bool injured = false) =>
+            HumanClips.Choose(activity, speed, injured, false, id, held, tool);
+
+        [Test]
+        public void What_people_carry_is_on_the_shoulder_the_head_or_before_them()
+        {
+            foreach (var kind in new[] { ActivityKind.Store, ActivityKind.Build, ActivityKind.Wander, ActivityKind.Gather })
+            {
+                Shows(With(kind, ResourceKind.Wood, speed: 0.5f), "carry_wood", right: Prop.Logs);
+                Shows(With(kind, ResourceKind.Stone, speed: 0.5f), "carry_head", head: Prop.Stone);
+                Shows(With(kind, ResourceKind.Clay, speed: 0.5f), "carry_head", head: Prop.Clay);
+                Shows(With(kind, ResourceKind.Pot, speed: 0.5f), "carry_head", head: Prop.Pot);
+                Shows(With(kind, ResourceKind.Water, speed: 0.5f), "carry_head", head: Prop.Pot);
+                Shows(With(kind, ResourceKind.Berries, speed: 0.5f), "walk_carry", right: Prop.Bundle);
+            }
+            Shows(With(ActivityKind.Idle, ResourceKind.Wood), "carry_wood_idle", right: Prop.Logs);
+            Shows(With(ActivityKind.Idle, ResourceKind.Stone), "carry_head_idle", head: Prop.Stone);
+            // Nobody runs or limps with a load.
+            Shows(With(ActivityKind.Flee, ResourceKind.Stone, speed: 2), "run");
+            Shows(With(ActivityKind.Store, ResourceKind.Stone, speed: 0.4f, injured: true), "injured");
+        }
+
+        [Test]
+        public void Work_is_done_with_the_tool_they_have()
+        {
+            Shows(With(ActivityKind.Gather, ResourceKind.Wood, ResourceKind.StoneAxe), "chop", right: Prop.StoneAxe);
+            Shows(With(ActivityKind.Gather, ResourceKind.Wood, ResourceKind.CopperAxe), "chop", right: Prop.CopperAxe);
+            Shows(With(ActivityKind.Gather, ResourceKind.Wood), "pick_up", right: Prop.Logs);
+            Shows(With(ActivityKind.Gather, ResourceKind.Stone), "pick_up", right: Prop.Stone);
+            Shows(With(ActivityKind.Store, ResourceKind.Clay), "pick_up", right: Prop.Clay);
+            Shows(With(ActivityKind.Harvest, ResourceKind.Berries, ResourceKind.DiggingStick), "dig", right: Prop.DiggingStick);
+            Shows(With(ActivityKind.Forage, ResourceKind.Berries), "gather", left: Prop.Berries);
+            Shows(With(ActivityKind.Gather, ResourceKind.Fibre), "gather", left: Prop.Fibre);
+            Shows(With(ActivityKind.Build, null), "build", right: Prop.Hammerstone, left: Prop.Pole);
+            Shows(With(ActivityKind.Build, null, ResourceKind.StoneAxe, id: 3), "chop", right: Prop.StoneAxe);
+            Shows(With(ActivityKind.Hunt, null, ResourceKind.StoneTool), "hunt_ready", right: Prop.StoneTool);
+            Shows(With(ActivityKind.Hunt, null, ResourceKind.StoneTool, speed: 2), "run", right: Prop.StoneTool);
+            // On the way to work the tool is in the hand, unless the hands are full.
+            Shows(With(ActivityKind.Gather, null, ResourceKind.StoneAxe, speed: 0.5f), "walk", right: Prop.StoneAxe);
+            Shows(With(ActivityKind.Gather, ResourceKind.Wood, ResourceKind.StoneAxe, speed: 0.5f), "carry_wood", right: Prop.Logs);
+        }
+
+        [Test]
+        public void What_is_made_is_in_the_hands_of_its_maker()
+        {
+            Shows(With(ActivityKind.Craft, null, ResourceKind.StoneTool), "knap", right: Prop.Hammerstone, left: Prop.Core);
+            Shows(With(ActivityKind.Craft, null, ResourceKind.StoneAxe), "knap", right: Prop.Hammerstone, left: Prop.StoneAxe);
+            Shows(With(ActivityKind.Craft, null, ResourceKind.DiggingStick), "craft", right: Prop.StoneTool, left: Prop.DiggingStick);
+            Shows(With(ActivityKind.Craft, null, ResourceKind.Cord), "craft", left: Prop.Cord);
+            Shows(With(ActivityKind.Craft, null, ResourceKind.Pot), "craft", left: Prop.Pot);
+            // What has a haft lies over the lap rather than before the face.
+            foreach (var made in new[] { ResourceKind.StoneAxe, ResourceKind.CopperAxe, ResourceKind.DiggingStick }) Assert.That(With(ActivityKind.Craft, null, made).Across, $"{made}");
+            Assert.That(With(ActivityKind.Craft, null, ResourceKind.Pot).Across, Is.False);
+            // It is not there yet while they walk to where they make it.
+            Shows(With(ActivityKind.Craft, null, ResourceKind.StoneAxe, speed: 0.5f), "walk");
+        }
+
+        [Test]
+        public void Hosts_that_say_nothing_of_things_show_none()
+        {
+            foreach (ActivityKind kind in Enum.GetValues(typeof(ActivityKind)))
+                foreach (var speed in new[] { 0, 0.5f })
+                {
+                    if (kind == ActivityKind.Build && speed == 0) continue;
+                    var choice = With(kind, null, speed: speed);
+                    Assert.That((choice.Right, choice.Left, choice.Head), Is.EqualTo((Prop.None, Prop.None, Prop.None)), $"{kind}");
+                }
+            Shows(With(ActivityKind.Store, null, speed: 0.5f), "walk_carry");
+        }
+
+        [Test]
+        public void Every_thing_and_tool_leads_to_a_clip_that_the_model_has()
+        {
+            var kinds = Enum.GetValues(typeof(ResourceKind)).Cast<ResourceKind?>().Append(null).ToList();
+            foreach (ActivityKind activity in Enum.GetValues(typeof(ActivityKind)))
+                foreach (var held in kinds)
+                    foreach (var tool in kinds)
+                        foreach (var speed in new[] { 0, 0.5f, 50 })
+                            Assert.That(HumanClips.All, Does.Contain(With(activity, held, tool, speed).Clip), $"{activity} {held} {tool}");
+            Assert.That(HumanClips.Gaits, Is.SubsetOf(HumanClips.All));
+        }
+
         [Test]
         public void Feet_hold_the_ground_up_to_a_brisk_pace()
         {
