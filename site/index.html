@@ -88,6 +88,30 @@ a:hover { text-decoration: underline; }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 0 rgb(229 72 77 / 0.6); animation: live-pulse 1.8s ease-out infinite; }
 @keyframes live-pulse { 70% { box-shadow: 0 0 0 7px rgb(229 72 77 / 0); } 100% { box-shadow: 0 0 0 0 rgb(229 72 77 / 0); } }
 @media (max-width: 760px) { .top nav, .top-cta .ghost { display: none; } }
+/* Viewer choice */
+.choose {
+  width: min(880px, calc(100vw - 28px)); max-height: calc(100dvh - 28px); overflow: auto;
+  padding: 26px; border-radius: var(--radius); color: var(--ink);
+  background: var(--glass-bg-strong);
+}
+.choose::backdrop { background: rgb(6 8 5 / 0.6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.choose[open] { animation: choose-in 220ms var(--ease); }
+@keyframes choose-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+.choose h2 { margin: 0 0 4px; font-size: 24px; letter-spacing: -0.01em; }
+.choose .sub { margin: 0 0 20px; color: var(--ink-2); font-size: 15px; }
+.choose .x { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; padding: 0; justify-content: center; font-size: 18px; }
+.opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.opt { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 18px; background: rgb(255 255 255 / 0.05); border: 1px solid rgb(255 255 255 / 0.1); }
+.opt.rec { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.opt h3 { margin: 0; font-size: 17px; }
+.opt p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; flex: 1; }
+.opt .tag { align-self: flex-start; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: rgb(255 255 255 / 0.08); color: var(--ink-2); }
+.opt.rec .tag { background: var(--accent); color: var(--accent-ink); }
+.opt .pill { justify-content: center; margin-top: 4px; }
+.opt .fine { font-size: 12.5px; color: var(--ink-3); flex: 0; }
+.choose .remember { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 13.5px; color: var(--ink-3); }
+@media (max-width: 760px) { .opts { grid-template-columns: 1fr; } .choose { padding: 20px; } }
+
 
 /* Hero */
 .hero {
@@ -146,6 +170,8 @@ section { width: min(var(--max), calc(100% - 40px)); margin: 0 auto; }
 .shot img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; transition: transform 1.2s var(--ease); }
 .shot:hover img { transform: scale(1.03); }
 .shot figcaption { position: absolute; left: 12px; bottom: 12px; font-size: 12px; padding: 6px 11px; border-radius: 999px; color: var(--ink-2); }
+.shot.split figcaption.l { top: 12px; bottom: auto; left: auto; right: 24%; }
+.shot.split figcaption.r { left: auto; right: 12px; color: var(--ink); }
 .quote { font-size: 15px; padding: 14px 16px; border-radius: 16px; margin-top: 14px; color: var(--ink); border-left: 3px solid var(--accent); }
 .quote small { display: block; color: var(--ink-3); font-size: 12px; margin-top: 4px; }
 @media (max-width: 860px) {
@@ -193,19 +219,19 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <a href="https://github.com/bkrajendra/Srishti">Source</a>
   </nav>
   <div class="top-cta">
-    <a class="pill" href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Live view</a>
+    <a class="pill" data-choose href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Live view</a>
   </div>
 </header>
 
 <main>
-<div class="hero" role="img" aria-label="A Srishti world of hills, forest and river, seen in the browser observer">
+<div class="hero" role="img" aria-label="People, boar, deer and wolves on a grassy plain below snowy peaks, seen in the high detail Unity client">
   <div class="hero-inner">
     <div class="hero-card glass">
       <p class="eyebrow">Seed to civilisation</p>
       <h1>A world that grows its <em>own</em> civilisation.</h1>
       <p class="lede">Srishti starts with ten founders, a river valley and nothing else. No tech tree, no quests, no script. Everything that follows, from the first stone tool to elected chiefs, rival towns and words nobody taught them, is something the people of the world worked out for themselves.</p>
       <div class="cta">
-        <a class="pill" href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Watch the world live</a>
+        <a class="pill" data-choose href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Watch the world live</a>
         <a class="pill ghost" href="https://github.com/bkrajendra/Srishti">View on GitHub</a>
         <a class="pill ghost" href="#story">Read the story</a>
       </div>
@@ -235,7 +261,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Every world grows from a seed: hills and valleys, rivers that cut through them, berry bushes, deer, boar, rabbits and wolves. A year has four seasons. Plants slow down in winter, herds wander and breed by how much the land can feed, and illness comes with the cold.</p>
       <ul><li>Seeded terrain</li><li>Seasons</li><li>Living ecology</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/land.webp" alt="Low-poly valleys, a winding river and snowy mountains" loading="lazy" width="1400" height="863"></figure>
+    <figure class="shot glass split"><img src="img/land.webp" alt="The same river valley split diagonally: the low-poly web observer on the left, the high detail Unity view on the right" loading="lazy" width="1600" height="1000"><figcaption class="l glass">Low-poly web</figcaption><figcaption class="r glass">High detail</figcaption></figure>
   </article>
 
   <article class="chapter reveal">
@@ -245,7 +271,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Each founder has hunger, thirst, tiredness, feelings and a personality of their own. They forage, hunt, drink at the river, sleep, talk, fall in love and have children who inherit something of both parents. They grow old. They die. When the last person who knew a skill dies, that skill is gone.</p>
       <ul><li>Needs and emotions</li><li>Families and genes</li><li>Birth, ageing, death</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/founders.webp" alt="A founder selected with a health ring above his head, next to the person card" loading="lazy" width="1200" height="740"></figure>
+    <figure class="shot glass"><img src="img/founders.webp" alt="Three founders in hide skirts standing in tall grass beside a lean-to" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -255,7 +281,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Nobody is given a recipe. Ideas come from handling materials or watching someone else, then from trial and error with hidden conditions. Stone tools, sun-dried bricks, lean-tos, brick huts, cord, axes, kilns and pots. Know-how spreads by watching and teaching, and every first is celebrated across the world.</p>
       <div class="quote glass">“Omde worked out how to make a stone tool, a first for this world.”<small>From a world's chronicle, day 1</small></div>
     </div>
-    <figure class="shot glass"><img src="img/firsts.webp" alt="A banner announcing the first stone tool, with a live notice below" loading="lazy" width="1200" height="740"></figure>
+    <figure class="shot glass"><img src="img/firsts.webp" alt="Three people kneeling in the grass, knapping stone into tools" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -265,7 +291,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>People take the shelter they sleep under as home. Where homes gather, a settlement is recognised and named. They dig a storage pit, plant the bushes that keep growing back, tame orphaned fawns and piglets, and build pens, workshops and kilns. Neglected buildings fall into ruin and are picked apart for bricks.</p>
       <ul><li>Settlements</li><li>Farming and herding</li><li>Property and upkeep</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/settlement.webp" alt="A ring marking a settlement of huts and a workshop beside a river" loading="lazy" width="1200" height="740"></figure>
+    <figure class="shot glass split"><img src="img/settlement.webp" alt="A settlement split diagonally: low-poly hills on the left, the Unity view of homes by a willow-lined river on the right" loading="lazy" width="1600" height="1000"><figcaption class="l glass">Low-poly web</figcaption><figcaption class="r glass">High detail</figcaption></figure>
   </article>
 
   <article class="chapter reveal">
@@ -275,7 +301,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>When a place grows crowded and quarrelsome, a respected resident proposes choosing a leader, and every adult votes from trust and reputation. A clear vote makes a chief; a split one makes a council. Leaders name heirs. A town that keeps picking the same family ends up with a ruling family for life, until trust runs out. Leaders declare rules, hold hearings and can send a repeat thief away for good.</p>
       <ul><li>Elections</li><li>Councils and heirs</li><li>Law and hearings</li><li>Schools</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/person.webp" alt="The observer's person card showing mind, feelings and personality" loading="lazy" width="1600" height="900"></figure>
+    <figure class="shot glass"><img src="img/leaders.webp" alt="The settlement card for Bhipur with its people, leaders and neighbours over a forested valley" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -285,7 +311,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Founders share a handful of words. New crafts get new ones. Children learn from their parents and sometimes mishear; towns that rarely talk drift apart over generations until they understand each other less. When drought or sickness keeps coming, people explain it with beliefs in their own words, hold rites and mournings, and grow norms such as sharing food with kin.</p>
       <ul><li>Evolving language</li><li>Beliefs and rites</li><li>Norms</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/town.webp" alt="The observer with the settlements list and a settlement card open" loading="lazy" width="1920" height="1080"></figure>
+    <figure class="shot glass"><img src="img/mind.webp" alt="A person card open on the Mind tab, showing feelings, personality and model" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -295,7 +321,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Kin share. Strangers swap, and only when both come out ahead by their own lights. A spot where trade keeps happening becomes a market. Prices are kept per season. If one good starts being taken mostly to pass on, the world recognises it as money. None is seeded; it has to be invented.</p>
       <ul><li>Barter</li><li>Markets</li><li>Money, if it emerges</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/trade.webp" alt="A settlement card with people, buildings and stock beside the minimap" loading="lazy" width="1400" height="1050"></figure>
+    <figure class="shot glass"><img src="img/store.webp" alt="A storage pit card listing what the settlement holds, beside the river" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -305,7 +331,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Factions form inside towns, and when the rift is deep the smaller side leaves to build anew. Places remember theft, killings and raids against them. A hungry town with a hostile neighbour sends its boldest to raid the store; raids back and forth become a war, and a quiet year makes peace. Wolves are driven off together, and a troubled town builds a palisade.</p>
       <ul><li>Factions and splits</li><li>Grievances</li><li>Raids and war</li><li>Alliances</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/animals.webp" alt="Wolves and boar roaming the hills" loading="lazy" width="1080" height="860"></figure>
+    <figure class="shot glass"><img src="img/palisade.webp" alt="A round wooden palisade next to brick huts at the edge of a village" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -315,7 +341,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Curious people run deliberate experiments and keep notes. That is how copper smelting is found, from ore at the foot of the mountains heated in a kiln. Wheels and carts follow, then tally sticks for full stores. Crafts marked in a record house can be learned again long after everyone who knew them has died.</p>
       <ul><li>Research</li><li>Metalwork</li><li>Records</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/ore.webp" alt="Stone and ore scattered across the mountain slopes" loading="lazy" width="1400" height="863"></figure>
+    <figure class="shot glass"><img src="img/kiln.webp" alt="A domed clay kiln on a hillside path, with pine trees behind" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
 </section>
@@ -351,8 +377,37 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
   <nav aria-label="Links">
     <a href="https://github.com/bkrajendra/Srishti">GitHub</a>
     <a href="https://github.com/bkrajendra/Srishti/blob/main/docs/spec.md">Design spec</a>
+    <a href="https://srishti.rajendrakhope.com/live/" data-choose="reset">Change viewer</a>
   </nav>
 </footer>
+
+<dialog class="choose glass" id="choose" aria-labelledby="choose-title">
+  <form method="dialog"><button class="pill ghost x" aria-label="Close">&times;</button></form>
+  <h2 id="choose-title">How do you want to watch?</h2>
+  <p class="sub">The same live world, three ways in. Pick what suits your device.</p>
+  <div class="opts">
+    <div class="opt" data-opt="hq">
+      <span class="tag">Best in browser</span>
+      <h3>High detail</h3>
+      <p>Full 3D with animated people, animals, forests and lighting. A bigger download and it wants a desktop browser with WebGPU and a decent graphics card.</p>
+      <p class="fine" id="gpu-note" hidden>WebGPU is not available in this browser, so this may not start here.</p>
+      <a class="pill" href="https://srishti.rajendrakhope.com/live2/">Open high detail</a>
+    </div>
+    <div class="opt" data-opt="lite">
+      <span class="tag">Works everywhere</span>
+      <h3>Low-poly</h3>
+      <p>The light observer. Loads fast and runs on laptops and phones, with every panel: people, settlements, minds, history and the chronicle.</p>
+      <a class="pill" href="https://srishti.rajendrakhope.com/live/">Open low-poly</a>
+    </div>
+    <div class="opt" data-opt="dl">
+      <span class="tag">Highest quality</span>
+      <h3>Desktop app</h3>
+      <p>The Windows client at full quality. To watch this world, open Settings in the app and enter <b>srishti.rajendrakhope.com/live</b>, or run your own world with the host.</p>
+      <a class="pill" href="https://github.com/bkrajendra/Srishti/releases/latest">Get it on GitHub Releases</a>
+    </div>
+  </div>
+  <label class="remember"><input type="checkbox" id="remember"> Remember my choice on this device</label>
+</dialog>
 
 <script>
 (() => {
@@ -366,6 +421,65 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
   }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
   els.forEach((e) => io.observe(e));
+})();
+</script>
+<script>
+(() => {
+  // Ask which viewer to open before leaving for the live world.
+  const dlg = document.getElementById("choose");
+  if (!dlg || typeof dlg.showModal !== "function") return; // old browsers follow the plain /live/ link
+  const KEY = "srishti.viewer";
+  const remember = document.getElementById("remember");
+  const mobile = matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  const webgpu = "gpu" in navigator;
+  const windows = /Windows/i.test(navigator.userAgent);
+
+  const recommend = (gpuOk) => {
+    const rec = !gpuOk || mobile ? "lite" : "hq";
+    dlg.querySelectorAll(".opt.rec").forEach((o) => o.classList.remove("rec"));
+    dlg.querySelector(`[data-opt="${rec}"]`).classList.add("rec");
+    dlg.querySelector('[data-opt="hq"] .tag').textContent = rec === "hq" ? "Recommended" : "Needs a strong GPU";
+    dlg.querySelector('[data-opt="lite"] .tag').textContent = rec === "lite" ? "Recommended" : "Works everywhere";
+    document.getElementById("gpu-note").hidden = gpuOk;
+  };
+  recommend(webgpu);
+  // navigator.gpu can exist with no usable adapter (blocklisted GPU, disabled flag).
+  if (webgpu) {
+    Promise.resolve()
+      .then(() => navigator.gpu.requestAdapter())
+      .then((a) => { if (!a) recommend(false); })
+      .catch(() => recommend(false));
+  }
+  if (!windows) dlg.querySelector('[data-opt="dl"] .tag').textContent = "Windows only";
+
+  const go = (opt) => {
+    const a = dlg.querySelector(`[data-opt="${opt}"] .pill`);
+    if (a) location.href = a.href;
+  };
+
+  document.querySelectorAll("[data-choose]").forEach((el) =>
+    el.addEventListener("click", (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button !== 0) return;
+      ev.preventDefault();
+      let saved = null;
+      try {
+        if (el.dataset.choose === "reset") localStorage.removeItem(KEY);
+        else saved = localStorage.getItem(KEY);
+      } catch {}
+      if (saved === "hq" || saved === "lite") return go(saved);
+      dlg.showModal();
+    }),
+  );
+
+  dlg.querySelectorAll("[data-opt] .pill").forEach((a) =>
+    a.addEventListener("click", () => {
+      const opt = a.closest("[data-opt]").dataset.opt;
+      if (remember.checked && opt !== "dl") {
+        try { localStorage.setItem(KEY, opt); } catch {}
+      }
+    }),
+  );
+  dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
 })();
 </script>
 </body>

@@ -169,7 +169,7 @@ M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): pla
 | `k8s` | Cluster deployment: landing page at `/`, live observer at `/live/` ([k8s/README.md](k8s/README.md)) |
 | `docs/brandkit` | Brand kit for videos and reels; `python docs/brandkit/build.py` rebuilds it from `assets/logo/build.py`, `palette.json` and `cards.json` |
 | `packaging` | Release launchers (`start.sh`, `start.cmd`) and the `README.txt` shipped in each archive |
-| `site` | Static landing page with the story of a world, a Live view button and a GitHub link (downloads stay on GitHub Releases) (served by the host in the cluster, and GitHub Pages) |
+| `site` | Static landing page with the story of a world and a GitHub link. Live view buttons open a viewer choice: high detail Unity web (`/live2/`), low-poly observer (`/live/`) or the Windows desktop client (links to GitHub Releases). The choice can be remembered per device; footer "Change viewer" clears it. Shots come from the Unity client, two as 45° low-poly/Unity splits, rebuilt by `docs/landing/make-shots.py` (served by the host in the cluster, and GitHub Pages) |
 | `.github/workflows` | `ci.yml` (tests, e2e), `release.yml` (binaries and GitHub Releases), `unity-release.yml` (Unity Windows client into the release), `unity-web-image.yml` (Unity web build image), `pages.yml` (landing page), `image.yml` (container image to ghcr.io) |
 
 ## First run: read this before you start
