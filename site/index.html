@@ -125,6 +125,22 @@ a:hover { text-decoration: underline; }
     linear-gradient(180deg, rgb(14 17 13 / 0.15) 0%, rgb(14 17 13 / 0) 30%, rgb(14 17 13 / 0.55) 70%, var(--bg) 100%),
     radial-gradient(120% 80% at 10% 100%, rgb(14 17 13 / 0.7), transparent 60%);
 }
+.hero-slides { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.hero-slides li {
+  position: absolute; inset: 0; background: center / cover no-repeat; opacity: 0;
+  animation: hero-fade 24s linear infinite; will-change: opacity, transform;
+}
+.hero-slides li:nth-child(1) { background-image: url("img/hero-1.webp"); animation-delay: -1.5s; }
+.hero-slides li:nth-child(2) { background-image: url("img/hero-2.webp"); animation-delay: 6.5s; }
+.hero-slides li:nth-child(3) { background-image: url("img/hero-3.webp"); animation-delay: 14.5s; }
+/* A new scene every 8 s: it fades in over 1.5 s, and the one it covers fades out only after, so there is no dip. */
+@keyframes hero-fade {
+  0% { opacity: 0; transform: scale(1.05); }
+  6.25% { opacity: 1; }
+  39.58% { opacity: 1; }
+  45.83% { opacity: 0; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
 .hero-inner { position: relative; z-index: 1; width: min(var(--max), calc(100% - 40px)); margin: 0 auto; padding: 0 0 9vh; }
 .hero-card { max-width: 640px; padding: 34px 36px 30px; border-radius: 28px; animation: rise 900ms var(--ease) both; }
 .eyebrow { font-size: 13px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--accent); font-weight: 650; margin: 0 0 12px; }
@@ -203,6 +219,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
   html { scroll-behavior: auto; }
   .reveal { opacity: 1; transform: none; transition: none; }
   .hero-card { animation: none; }
+  .hero-slides { display: none; }
   .shot img, .pill { transition: none; }
   .live-dot { animation: none; }
 }
@@ -224,7 +241,8 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 </header>
 
 <main>
-<div class="hero" role="img" aria-label="People, boar, deer and wolves on a grassy plain below snowy peaks, seen in the high detail Unity client">
+<div class="hero" role="img" aria-label="Scenes from the high detail Unity client: a forest-ringed lake, a snowy peak above green plains, and rocky spires over a valley">
+  <ul class="hero-slides" aria-hidden="true"><li></li><li></li><li></li></ul>
   <div class="hero-inner">
     <div class="hero-card glass">
       <p class="eyebrow">Seed to civilisation</p>
