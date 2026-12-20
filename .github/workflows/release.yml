@@ -201,6 +201,15 @@ jobs:
           tag="v${VERSION}"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag exists; replacing its assets"
+            # Keep checksum lines of assets other workflows add (unity-release.yml).
+            mkdir -p old
+            if gh release download "$tag" -p SHA256SUMS.txt -D old 2>/dev/null; then
+              (cd assets && ls srishti-*) > ours.txt
+              { awk 'NR==FNR {ours[$0]=1; next} !($2 in ours)' ours.txt old/SHA256SUMS.txt; cat assets/SHA256SUMS.txt; } \
+                | sort -k2 > merged.txt
+              mv merged.txt assets/SHA256SUMS.txt
+              cat assets/SHA256SUMS.txt
+            fi
             gh release upload "$tag" assets/* --clobber
             echo "Updated existing release $tag" >> "$GITHUB_STEP_SUMMARY"
           else

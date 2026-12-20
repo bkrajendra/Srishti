@@ -278,12 +278,12 @@ Estimated when each starts; listed so the architecture leaves room for them.
 
 | Option | Cost | Notes |
 |---|---|---|
-| **A. Core tests in cloud CI, Unity builds on the Windows PC** (chosen to start) | ₹0 | `dotnet test` covers protocol, state, interpolation, clip and scatter logic; releases need the PC to run a build script |
+| A. Core tests in cloud CI, Unity builds on the Windows PC (used until 2026-12-20) | ₹0 | `dotnet test` covers protocol, state, interpolation, clip and scatter logic; releases need the PC to run a build script |
 | B. Self-hosted GitHub runner on the Windows PC | ₹0 | Automatic release builds with the already activated Editor; the PC must be on; keep the repository private while the runner is attached |
-| C. GameCI on GitHub-hosted runners, Personal licence | ₹0 cash | Secrets `UNITY_LICENSE` (contents of `C:\ProgramData\Unity\Unity_lic.ulf`), `UNITY_EMAIL`, `UNITY_PASSWORD` ([GameCI activation](https://game.ci/docs/github/activation/)); the Unity password sits in repository secrets |
+| **C. GameCI on GitHub-hosted runners, Personal licence** (chosen 2026-12-20) | ₹0 cash | Secrets `UNITY_LICENSE` (contents of `C:\ProgramData\Unity\Unity_lic.ulf`), `UNITY_EMAIL`, `UNITY_PASSWORD` ([GameCI activation](https://game.ci/docs/github/activation/)); the Unity password sits in repository secrets |
 | D. Unity Pro seat | about $2,310 a year (about ₹2 lakh) ([pricing](https://unity.com/en/products/pricing-updates)) | Serial activation; required only above $200K revenue or funding |
 
-Plan: A now, B once releases carry the Unity client regularly.
+Release builds use C: `.github/workflows/unity-release.yml` builds the Windows x64 player with `game-ci/unity-builder` v4.8.2 on a Linux runner (image `unityci/editor:ubuntu-6000.7.0f1-windows-mono-4`) and uploads `srishti-unity-windows-x86_64.zip` to release `v<Cargo version>`. Core tests stay in `ci.yml`. The web build still comes from the PC (`apps/unity/web/send-build.ps1`).
 
 ## 9. Risks
 

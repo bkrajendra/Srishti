@@ -35,6 +35,7 @@ Prebuilt downloads need nothing else installed: no Rust, Node or database. Each 
 | Windows 10/11, x86_64 | [srishti-windows-x86_64.zip](https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-windows-x86_64.zip) | |
 | macOS 11+, Apple silicon and Intel (universal) | [srishti-macos-universal.tar.gz](https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-macos-universal.tar.gz) | not notarised, see below |
 | Linux x86_64 | [srishti-linux-x86_64.tar.gz](https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-linux-x86_64.tar.gz) | glibc 2.35+ (Ubuntu 22.04, Debian 12 or newer) |
+| Unity desktop client, Windows 10/11 x86_64 | [srishti-unity-windows-x86_64.zip](https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-unity-windows-x86_64.zip) | a 3D viewer only: start a host first, then `Srishti.exe` (connects to `127.0.0.1:8080`) |
 
 Checksums are in `SHA256SUMS.txt` on the [release page](https://github.com/bkrajendra/Srishti/releases/latest).
 
@@ -86,6 +87,8 @@ To change the port, database, speed or language models, copy `srishti.example.to
 
 - If tag `v<version>` does not exist, it creates the tag on the pushed commit and a GitHub Release with the three archives and `SHA256SUMS.txt`.
 - If it already exists, it re-uploads the archives to that release, replacing the old ones (`--clobber`). The tag itself stays on the commit that first had that version.
+
+`.github/workflows/unity-release.yml` builds the Unity client for Windows x64 with [GameCI unity-builder](https://github.com/game-ci/unity-builder) (v4.8.2 pinned by commit, Linux runner, editor image `unityci/editor:ubuntu-6000.7.0f1-windows-mono-4`) on pushes to `main` that touch `apps/unity` (not `web/`, `Core.Tests/` or `tools/`), the shared sounds in `apps/web/public/audio`, `packaging/unity` or `Cargo.toml`, and on demand. It pulls the Git LFS art (cached between runs to save LFS bandwidth), caches `Library`, stamps the Cargo version into the player, zips it with `packaging/unity/README.txt` as `srishti-unity-windows-x86_64.zip`, waits for release `v<version>` to exist and uploads it there (`--clobber`), adding its line to `SHA256SUMS.txt`. Both workflows keep each other's checksum lines. It needs three repository secrets from a Unity Personal licence ([GameCI activation](https://game.ci/docs/github/activation)): `UNITY_LICENSE` (contents of `C:\ProgramData\Unity\Unity_lic.ulf`), `UNITY_EMAIL` and `UNITY_PASSWORD`; without them the build is skipped with a warning.
 
 So to cut a new release, bump `version` under `[workspace.package]` (all crates inherit it) and push to `main`. Asset names carry no version, so `releases/latest/download/<asset>` links (used by the landing page) always point at the newest release.
 
@@ -165,7 +168,7 @@ M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): pla
 | `k8s` | Cluster deployment: landing page at `/`, live observer at `/live/` ([k8s/README.md](k8s/README.md)) |
 | `packaging` | Release launchers (`start.sh`, `start.cmd`) and the `README.txt` shipped in each archive |
 | `site` | Static landing page with the story of a world, a Live view button and a GitHub link (downloads stay on GitHub Releases) (served by the host in the cluster, and GitHub Pages) |
-| `.github/workflows` | `ci.yml` (tests, e2e), `release.yml` (binaries and GitHub Releases), `pages.yml` (landing page), `image.yml` (container image to ghcr.io) |
+| `.github/workflows` | `ci.yml` (tests, e2e), `release.yml` (binaries and GitHub Releases), `unity-release.yml` (Unity Windows client into the release), `unity-web-image.yml` (Unity web build image), `pages.yml` (landing page), `image.yml` (container image to ghcr.io) |
 
 ## First run: read this before you start
 

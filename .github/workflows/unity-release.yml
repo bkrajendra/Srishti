@@ -1,0 +1,205 @@
+name: unity-release
+
+# Builds the Unity client for Windows x64 with GameCI (Linux runner, Docker image for the editor
+# version in apps/unity/ProjectSettings/ProjectVersion.txt) and adds it to the GitHub Release
+# v<version> from the root Cargo.toml as srishti-unity-windows-x86_64.zip (no version in the name,
+# so releases/latest/download/srishti-unity-windows-x86_64.zip stays stable).
+#
+# Needs repository secrets UNITY_LICENSE (contents of Unity_lic.ulf), UNITY_EMAIL and UNITY_PASSWORD
+# (https://game.ci/docs/github/activation). Without them the run skips the build with a warning.
+# release.yml creates the release; this waits for it, then uploads with --clobber.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/unity/**"
+      - "!apps/unity/web/**"
+      - "!apps/unity/Core.Tests/**"
+      - "!apps/unity/tools/**"
+      - "!apps/unity/**/*.md"
+      - "apps/web/public/audio/**"
+      - "packaging/unity/**"
+      - "Cargo.toml"
+      - ".github/workflows/unity-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-release
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      licensed: ${{ steps.licence.outputs.licensed }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: licence
+        name: Check Unity licence secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ] && [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; then
+            echo "licensed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "licensed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::UNITY_LICENSE, UNITY_EMAIL or UNITY_PASSWORD secret missing; Unity build skipped (see https://game.ci/docs/github/activation)"
+          fi
+      # The repository uses SHA-256 object format, which actions/checkout cannot fetch.
+      - name: Checkout Cargo.toml (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD -- Cargo.toml
+      - id: v
+        name: Read workspace version
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version *= *"\([^"]*\)".*/\1/p}' Cargo.toml)
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
+            echo "::error::could not read [workspace.package] version from Cargo.toml (got '$version')"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.licensed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.gate.outputs.version }}
+    steps:
+      # The editor image is several GB; the runner starts with about 14 GB free.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          df -h /
+
+      - name: Checkout (SHA-256 repository, LFS pointers only)
+        env:
+          TOKEN: ${{ github.token }}
+          GIT_LFS_SKIP_SMUDGE: "1"
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+
+      # LFS objects are cached so each build doesn't spend the account's LFS bandwidth again.
+      - id: lfs
+        name: List LFS objects
+        run: |
+          git lfs install --local
+          git lfs ls-files --long --include "apps/unity/**" | cut -d' ' -f1 | sort > "$RUNNER_TEMP/lfs-ids"
+          wc -l < "$RUNNER_TEMP/lfs-ids"
+          echo "key=lfs-unity-$(sha256sum "$RUNNER_TEMP/lfs-ids" | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs/objects
+          key: ${{ steps.lfs.outputs.key }}
+          restore-keys: lfs-unity-
+      - name: Pull LFS files
+        run: |
+          git lfs pull --include "apps/unity/**"
+          # A pointer left in place would import as a broken texture or model.
+          if git lfs ls-files --include "apps/unity/**" | grep -E '^\S+ - '; then
+            echo "::error::LFS files above were not downloaded"; exit 1
+          fi
+
+      - uses: actions/cache@v4
+        with:
+          path: apps/unity/Library
+          key: unity-library-win64-${{ hashFiles('apps/unity/Assets/**', 'apps/unity/Packages/**', 'apps/unity/ProjectSettings/**') }}
+          restore-keys: unity-library-win64-
+
+      - name: Build Windows x64 player
+        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: apps/unity
+          targetPlatform: StandaloneWindows64
+          buildName: Srishti
+          buildsPath: build
+          versioning: Custom
+          version: ${{ env.VERSION }}
+          # Editor images for Unity 6.7 are published as generation 4 only.
+          containerRegistryImageVersion: "4"
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          src=build/StandaloneWindows64
+          test -f "$src/Srishti.exe"
+          dir="srishti-unity-v${VERSION}-windows-x86_64"
+          mkdir "$dir"
+          cp -R "$src"/. "$dir"/
+          # Unity leaves debug folders beside the player that must not ship.
+          find "$dir" -maxdepth 1 -type d \( -name '*_DoNotShip' -o -name '*_ButDontShipItWithYourGame' \) -exec rm -rf {} +
+          cp packaging/unity/README.txt "$dir/"
+          if find "$dir" \( -name '*.pem' -o -name '*.key' -o -name '*.pfx' -o -name '*.p12' -o -name '*.ulf' -o -name '.env' \) | grep .; then
+            echo "::error::refusing to package secret-looking files"; exit 1
+          fi
+          7z a -tzip -mx=9 -bso0 srishti-unity-windows-x86_64.zip "$dir"
+          ls -l srishti-unity-windows-x86_64.zip
+          echo "Unity Windows x64 build for v${VERSION}: $(du -h srishti-unity-windows-x86_64.zip | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unity-windows-x86_64
+          path: srishti-unity-windows-x86_64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [gate, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.gate.outputs.version }}
+      ASSET: srishti-unity-windows-x86_64.zip
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unity-windows-x86_64
+          path: assets
+      # On a version bump release.yml creates the release while this builds; give it time.
+      - name: Wait for release
+        run: |
+          for _ in $(seq 1 60); do
+            gh release view "$TAG" >/dev/null 2>&1 && exit 0
+            echo "Release $TAG not there yet"; sleep 60
+          done
+          echo "::error::release $TAG did not appear within an hour"; exit 1
+      - name: Upload to release
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" "assets/$ASSET" --clobber
+          # Keep the checksums of the other archives; replace only this one's line.
+          mkdir sums
+          gh release download "$TAG" -p SHA256SUMS.txt -D sums 2>/dev/null || touch sums/SHA256SUMS.txt
+          { grep -v "  ${ASSET}\$" sums/SHA256SUMS.txt || true; (cd assets && sha256sum "$ASSET"); } | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber
+          notes=$(gh release view "$TAG" --json body --jq .body)
+          if ! grep -q "$ASSET" <<<"$notes"; then
+            printf '%s\n\nUnity desktop client (Windows x64): `%s`. It connects to a running host (default 127.0.0.1:8080); start the host from the Windows archive first, then run `Srishti.exe`.\n' \
+              "$notes" "$ASSET" > notes.md
+            gh release edit "$TAG" --notes-file notes.md
+          fi
+          echo "Uploaded $ASSET to $TAG" >> "$GITHUB_STEP_SUMMARY"
