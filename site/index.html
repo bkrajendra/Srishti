@@ -390,7 +390,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <span class="tag">Best in browser</span>
       <h3>High detail</h3>
       <p>Full 3D with animated people, animals, forests and lighting. A bigger download and it wants a desktop browser with WebGPU and a decent graphics card.</p>
-      <p class="fine" id="gpu-note" hidden>Your browser does not report WebGPU, so this may not start here.</p>
+      <p class="fine" id="gpu-note" hidden>WebGPU is not available in this browser, so this may not start here.</p>
       <a class="pill" href="https://srishti.rajendrakhope.com/live2/">Open high detail</a>
     </div>
     <div class="opt" data-opt="lite">
@@ -434,11 +434,22 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
   const webgpu = "gpu" in navigator;
   const windows = /Windows/i.test(navigator.userAgent);
 
-  const rec = !webgpu || mobile ? "lite" : "hq";
-  dlg.querySelector(`[data-opt="${rec}"]`).classList.add("rec");
-  dlg.querySelector('[data-opt="hq"] .tag').textContent = rec === "hq" ? "Recommended" : "Needs a strong GPU";
-  if (rec === "lite") dlg.querySelector('[data-opt="lite"] .tag').textContent = "Recommended";
-  document.getElementById("gpu-note").hidden = webgpu;
+  const recommend = (gpuOk) => {
+    const rec = !gpuOk || mobile ? "lite" : "hq";
+    dlg.querySelectorAll(".opt.rec").forEach((o) => o.classList.remove("rec"));
+    dlg.querySelector(`[data-opt="${rec}"]`).classList.add("rec");
+    dlg.querySelector('[data-opt="hq"] .tag').textContent = rec === "hq" ? "Recommended" : "Needs a strong GPU";
+    dlg.querySelector('[data-opt="lite"] .tag').textContent = rec === "lite" ? "Recommended" : "Works everywhere";
+    document.getElementById("gpu-note").hidden = gpuOk;
+  };
+  recommend(webgpu);
+  // navigator.gpu can exist with no usable adapter (blocklisted GPU, disabled flag).
+  if (webgpu) {
+    Promise.resolve()
+      .then(() => navigator.gpu.requestAdapter())
+      .then((a) => { if (!a) recommend(false); })
+      .catch(() => recommend(false));
+  }
   if (!windows) dlg.querySelector('[data-opt="dl"] .tag').textContent = "Windows only";
 
   const go = (opt) => {

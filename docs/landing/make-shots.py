@@ -4,11 +4,15 @@ splits with the Babylon.js observer on the left and Unity on the right.
 usage: python3 docs/landing/make-shots.py <unity-shots-dir> <babylon-dir> <out-dir>
 Babylon sources are the previous site/img webp files (kept in docs/landing/babylon).
 """
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
-UNITY, BABYLON, OUT = (Path(a) for a in sys.argv[1:4])
+UNITY, BABYLON, DEST = (Path(a) for a in sys.argv[1:4])
+# Build the whole set in a staging folder so a failed run leaves DEST untouched.
+OUT = Path(tempfile.mkdtemp(prefix="landing-shots-"))
 ACCENT = (247, 207, 74)
 
 
@@ -60,3 +64,8 @@ save(cover(unity("phase5-test-palisade"), W, H), "palisade")
 save(cover(unity("phase5-kiln"), W, H), "kiln")
 og = split(Image.open(BABYLON / "land.webp"), unity("phase5-from-above"), 1200, 630)
 og.save(OUT / "og.jpg", "JPEG", quality=85, optimize=True)
+
+DEST.mkdir(parents=True, exist_ok=True)
+for f in OUT.iterdir():
+    shutil.move(str(f), DEST / f.name)
+OUT.rmdir()
