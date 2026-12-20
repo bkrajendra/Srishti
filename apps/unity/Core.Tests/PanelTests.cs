@@ -170,5 +170,16 @@ namespace Srishti.Core.Tests
                 at = end;
             }
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TheKeysCardListsEveryKey(bool inPage)
+        {
+            var rows = KeyHelp.Groups(inPage).SelectMany(g => g.Rows).ToList();
+            Assert.That(rows.Select(r => r.Keys), Is.Unique);
+            Assert.That(rows.Select(r => r.Keys), Does.Contain("?").And.Contain("Space").And.Contain("F1"));
+            Assert.That(rows.Any(r => r.Keys == "Ctrl+Q"), Is.EqualTo(!inPage));
+            Assert.That(IconPaths.Names, Does.Contain("help"));
+        }
     }
 }

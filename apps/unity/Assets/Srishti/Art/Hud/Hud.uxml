@@ -199,6 +199,9 @@
                     <ui:Button name="fade" focusable="false" class="round">
                         <s:Icon glyph="eyeOff" />
                     </ui:Button>
+                    <ui:Button name="help" focusable="false" class="round" tooltip="Keys and mouse (?)">
+                        <s:Icon glyph="help" />
+                    </ui:Button>
                     <ui:Button name="exit" focusable="false" class="round" tooltip="Exit (Ctrl+Q)">
                         <s:Icon glyph="exit" />
                     </ui:Button>
@@ -226,6 +229,16 @@
                         <ui:Button name="loader-settings" text="Settings" focusable="false" class="pill chosen" />
                         <ui:Button name="loader-exit" text="Exit" focusable="false" class="pill" />
                     </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="keys" class="keys-place hidden" picking-mode="Ignore">
+            <ui:VisualElement class="panel keys-box">
+                <ui:Label text="Keys and mouse" class="title" />
+                <ui:VisualElement name="keys-columns" class="keys-columns" />
+                <ui:VisualElement class="keys-foot">
+                    <ui:Label text="Press ? or the ? button at the bottom to see this again." class="note" />
+                    <ui:Button name="keys-close" text="Got it" focusable="false" class="pill chosen" />
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>

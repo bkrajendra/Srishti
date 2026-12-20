@@ -97,7 +97,7 @@ Project settings: Linear colour space, Forward+ renderer, HDR, SRP Batcher and G
 - **JSON:** Newtonsoft (`com.unity.nuget.newtonsoft-json`) with converters for the protocol's tagged unions (`type`, `kind`, `act`).
 - **Large messages:** a 500-person snapshot is about 3.6 MB; parse it off the main thread and apply it in slices.
 - **Stream behaviour** (same as `apps/web/src/net/stream.ts`): reconnect with capped exponential backoff and jitter (0.5 s doubling to 10 s), ping every 20 s, accept only `v == 2`, resync on a `seq` gap, start from the snapshot the host sends first, send `{"type":"view",...}` about once a second when the camera moves.
-- **Host address:** default `ws://127.0.0.1:8080/v1/world/stream`, editable in Settings. Watching needs no token; commands need the admin token when the host has one.
+- **Host address:** default `https://srishti.rajendrakhope.com/live` (the public world; a page build uses the host beside it), editable in Settings; a local host is `127.0.0.1:8080`. Watching needs no token; commands need the admin token when the host has one.
 
 ### 2.5 Assets and formats
 

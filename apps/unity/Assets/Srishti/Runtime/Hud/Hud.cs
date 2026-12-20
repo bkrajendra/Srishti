@@ -54,6 +54,7 @@ namespace Srishti.Runtime.Hud
         Fader _fader;
         Loader _loader;
         ExitPrompt _exit;
+        KeysCard _keys;
         Tips _tips;
         float _messageUntil;
         bool _asking;
@@ -141,6 +142,7 @@ namespace Srishti.Runtime.Hud
             };
             LendStyles();
             _exit = new ExitPrompt(_hud);
+            _keys = new KeysCard(_hud, _root.Q<Button>("help"), WebPage.IsOne);
             _root.Q<Button>("exit").clicked += _exit.Open;
             _root.Q<Button>("quit").clicked += _exit.Open;
             if (WebPage.IsOne)
@@ -287,6 +289,7 @@ namespace Srishti.Runtime.Hud
             _minimap.Update();
             _tips.Update();
             _loader.Update();
+            _keys.OfferOnce(!_loader.IsUp && client.Store.Status != null);
             _backdrop.IsCovered = _loader.IsUp;
             _backdrop.Update();
         }
@@ -315,6 +318,7 @@ namespace Srishti.Runtime.Hud
                 return;
             }
             if (MenuOpen) return;
+            if (!Typing && !_loader.IsUp && _keys.ReadKeys(keys)) return;
             if (keys.escapeKey.wasPressedThisFrame)
             {
                 if (Parts.Shown(_more)) Parts.Show(_more, false);
@@ -527,7 +531,7 @@ namespace Srishti.Runtime.Hud
         {
             if (!HostAddress.TryParse(_host.value, out var host))
             {
-                Say($"“{_host.value}” is not a host address. It looks like {HostAddress.Default}.", true);
+                Say($"“{_host.value}” is not a host address. It looks like {HostAddress.Local} or {HostAddress.Default}.", true);
                 return;
             }
             var moves = !HostAddress.TryParse(client.Address, out var old) || old.Http != host.Http;

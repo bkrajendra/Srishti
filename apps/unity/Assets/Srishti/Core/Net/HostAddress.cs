@@ -9,7 +9,10 @@ namespace Srishti.Core.Net
     /// </summary>
     public sealed class HostAddress
     {
-        public const string Default = "127.0.0.1:8080";
+        /// <summary>The public world. A host of one's own is set in Settings, or with <c>-srishti-host</c>.</summary>
+        public const string Default = "https://srishti.rajendrakhope.com/live";
+        /// <summary>What a host started on this computer answers at.</summary>
+        public const string Local = "127.0.0.1:8080";
         const string StreamPath = "v1/world/stream";
 
         /// <summary>For API calls, with the base path; ends with a slash, so relative paths such as <c>v1/world/pause</c> stay under it.</summary>

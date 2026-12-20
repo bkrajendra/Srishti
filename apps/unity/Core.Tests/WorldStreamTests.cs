@@ -178,6 +178,14 @@ namespace Srishti.Core.Tests
             Assert.That(_messages, Has.Count.EqualTo(2));
         }
 
+        [Test]
+        public void TheDefaultHostIsThePublicWorld()
+        {
+            Assert.That(HostAddress.TryParse(HostAddress.Default, out var live));
+            Assert.That(live.Stream.AbsoluteUri, Is.EqualTo("wss://srishti.rajendrakhope.com/live/v1/world/stream"));
+            Assert.That(HostAddress.TryParse(HostAddress.Local, out _));
+        }
+
         [TestCase("127.0.0.1:8080", "http://127.0.0.1:8080/", "ws://127.0.0.1:8080/v1/world/stream")]
         [TestCase(" http://pc.local ", "http://pc.local/", "ws://pc.local/v1/world/stream")]
         [TestCase("wss://world.example/v1/world/stream", "https://world.example/", "wss://world.example/v1/world/stream")]

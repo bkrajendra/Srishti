@@ -1,0 +1,51 @@
+using System.Collections.Generic;
+
+namespace Srishti.Core.Hud
+{
+    /// <summary>The keys and mouse moves the client answers to, as the help card lists them.</summary>
+    public static class KeyHelp
+    {
+        public sealed class Group
+        {
+            public string Title;
+            public readonly List<(string Keys, string Does)> Rows = new();
+
+            public Group(string title) => Title = title;
+
+            internal Group Add(string keys, string does)
+            {
+                Rows.Add((keys, does));
+                return this;
+            }
+        }
+
+        /// <param name="inPage">Running in a web page: it has no edge panning and is closed with its tab.</param>
+        public static IReadOnlyList<Group> Groups(bool inPage)
+        {
+            var look = new Group("Look around")
+                .Add("W A S D / arrows", "Move")
+                .Add("Shift", "Move faster")
+                .Add("Right-drag", "Turn the view")
+                .Add("Wheel", "Zoom");
+            if (!inPage) look.Add("Screen edge", "Move with the pointer");
+            look.Add("G", "Map or ground view")
+                .Add("Home", "Whole world")
+                .Add("F1", "Fly camera (Q E down, up)");
+
+            var choose = new Group("People and places")
+                .Add("Click", "Select")
+                .Add("C", "Go to the selection")
+                .Add("F", "Follow the selection")
+                .Add("Esc", "Close a panel or clear the selection");
+
+            var world = new Group("World and panels")
+                .Add("Space", "Play or pause")
+                .Add("1 to 7", "Open a panel")
+                .Add("H", "Hide or show the interface")
+                .Add("?", "These keys");
+            if (!inPage) world.Add("Ctrl+Q", "Exit");
+
+            return new[] { look, choose, world };
+        }
+    }
+}

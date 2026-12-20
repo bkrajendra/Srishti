@@ -1004,7 +1004,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d10346aa00730ef4d847af3656551cb1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Srishti.Runtime::Srishti.Runtime.World.WorldClient
-  host: ws://127.0.0.1:8080
+  host: https://srishti.rajendrakhope.com/live
 --- !u!4 &2010577819
 Transform:
   m_ObjectHideFlags: 0

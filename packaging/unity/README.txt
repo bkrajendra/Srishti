@@ -1,11 +1,15 @@
 Srishti Unity client for Windows x64: a 3D window onto a running Srishti world.
 
-It does not run a world itself. Start a Srishti host first (srishti-windows-x86_64.zip,
-start.cmd), then double-click Srishti.exe. It connects to ws://127.0.0.1:8080 by default.
+It does not run a world itself. Double-click Srishti.exe and it opens the public world
+at https://srishti.rajendrakhope.com/live.
 
-Another host: open Settings (bottom left) and enter its address, or start it with
-  Srishti.exe -srishti-host 192.168.1.20:8080
-A host behind a path works too, e.g. https://srishti.rajendrakhope.com/live
+Your own world: start a Srishti host (srishti-windows-x86_64.zip, start.cmd), then open
+Settings and enter 127.0.0.1:8080, or start the client with
+  Srishti.exe -srishti-host 127.0.0.1:8080
+Any other host works the same way, e.g. 192.168.1.20:8080.
+
+Keys: press ? (or the ? button at the bottom) for the keys card. It opens by itself the
+first time a world loads.
 
 Settings keep the host address and admin token as plain, unencrypted text in your user
 profile (registry key HKCU\Software\Srishti\Srishti).

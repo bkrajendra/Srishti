@@ -18,7 +18,7 @@ namespace Srishti.Runtime.World
         static readonly TimeSpan ApplyBudget = TimeSpan.FromMilliseconds(4);
 
         [Tooltip("Where the host runs. A host saved in the settings and the -srishti-host command line option override it.")]
-        [SerializeField] string host = "ws://" + HostAddress.Default;
+        [SerializeField] string host = HostAddress.Default;
 
         WorldStream _stream;
         ViewArea? _view;

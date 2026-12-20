@@ -103,7 +103,7 @@ namespace Srishti.Core.Hud
         {
             if (!isAddress)
             {
-                (Text, Next) = ($"“{address}” is not a host address. It looks like {HostAddress.Default}.", null);
+                (Text, Next) = ($"“{address}” is not a host address. It looks like {HostAddress.Local} or {HostAddress.Default}.", null);
                 return;
             }
             if (received)
