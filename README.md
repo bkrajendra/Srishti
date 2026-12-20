@@ -22,6 +22,7 @@ Seed-to-civilization simulator: a persistent, headless world where primitive inh
 - Implementation plan and milestone status: [docs/plan.md](docs/plan.md)
 - Simulation model, clock and durability semantics: [docs/simulation-model.md](docs/simulation-model.md)
 - Music, ambience and sound effects brief and the audio roadmap: [docs/audio-plan.md](docs/audio-plan.md)
+- Brand guide and video kit (logos, palette, title cards, reel specs, shot list): [docs/brandkit/brand.md](docs/brandkit/brand.md)
 - How the land is generated, the rules it follows and their tests: [docs/terrain-generation.md](docs/terrain-generation.md)
 - Landing page: [srishti.rajendrakhope.com](https://srishti.rajendrakhope.com/) (source in [site/](site/); also on [GitHub Pages](https://bkrajendra.github.io/Srishti/))
 - Live world in the browser: [srishti.rajendrakhope.com/live](https://srishti.rajendrakhope.com/live/) (deployment in [k8s/](k8s/))
@@ -166,6 +167,7 @@ M5f big-population soaks are done (results in [docs/plan.md](docs/plan.md)): pla
 | `infra/compose` | PostgreSQL (and optional containerised host) for local use |
 | `Dockerfile` | One image: host, built observer and landing page (`ghcr.io/bkrajendra/srishti`) |
 | `k8s` | Cluster deployment: landing page at `/`, live observer at `/live/` ([k8s/README.md](k8s/README.md)) |
+| `docs/brandkit` | Brand kit for videos and reels; `python docs/brandkit/build.py` rebuilds it from `assets/logo/build.py`, `palette.json` and `cards.json` |
 | `packaging` | Release launchers (`start.sh`, `start.cmd`) and the `README.txt` shipped in each archive |
 | `site` | Static landing page with the story of a world, a Live view button and a GitHub link (downloads stay on GitHub Releases) (served by the host in the cluster, and GitHub Pages) |
 | `.github/workflows` | `ci.yml` (tests, e2e), `release.yml` (binaries and GitHub Releases), `unity-release.yml` (Unity Windows client into the release), `unity-web-image.yml` (Unity web build image), `pages.yml` (landing page), `image.yml` (container image to ghcr.io) |

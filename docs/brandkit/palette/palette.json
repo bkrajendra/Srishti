@@ -1,0 +1,19 @@
+{
+  "name": "Srishti",
+  "colours": [
+    { "id": "sun", "name": "Sun", "hex": "#f7cf4a", "use": "The accent: the drop, one key word, the button" },
+    { "id": "sun-light", "name": "Sun light", "hex": "#ffdb6b", "use": "Glow and highlights of the accent" },
+    { "id": "leaf-lime", "name": "Leaf lime", "hex": "#9cb83f", "use": "Middle leaves of the mark" },
+    { "id": "leaf", "name": "Leaf", "hex": "#8fbf5a", "use": "Life, growth, good news in charts" },
+    { "id": "leaf-deep", "name": "Leaf deep", "hex": "#2f7d4f", "use": "Lower leaves of the mark, green fields" },
+    { "id": "river", "name": "River", "hex": "#6fb3d9", "use": "Water, second data colour" },
+    { "id": "ember", "name": "Ember", "hex": "#e5484d", "use": "The live dot, loss and war. Never for text" },
+    { "id": "night-deep", "name": "Night deep", "hex": "#0e110d", "use": "Page background, letterbox" },
+    { "id": "night", "name": "Night", "hex": "#141712", "use": "Logo background, title screens" },
+    { "id": "glass", "name": "Glass tint", "hex": "#22261e", "use": "Panels: 52 % with blur, or Night at 78 % without" },
+    { "id": "ink", "name": "Ink", "hex": "#f5f5f4", "use": "Main text on dark" },
+    { "id": "ink-soft", "name": "Ink soft", "hex": "#c9cbc4", "use": "Second line of text on dark" },
+    { "id": "ink-faint", "name": "Ink faint", "hex": "#9a9d93", "use": "Small notes on solid dark only" },
+    { "id": "accent-ink", "name": "Accent ink", "hex": "#1c1a10", "use": "Text on Sun, logo on light" }
+  ]
+}

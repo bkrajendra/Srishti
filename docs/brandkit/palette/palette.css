@@ -1,0 +1,17 @@
+/* Made by build.py from palette.json. */
+:root {
+  --srishti-sun: #f7cf4a; /* The accent: the drop, one key word, the button */
+  --srishti-sun-light: #ffdb6b; /* Glow and highlights of the accent */
+  --srishti-leaf-lime: #9cb83f; /* Middle leaves of the mark */
+  --srishti-leaf: #8fbf5a; /* Life, growth, good news in charts */
+  --srishti-leaf-deep: #2f7d4f; /* Lower leaves of the mark, green fields */
+  --srishti-river: #6fb3d9; /* Water, second data colour */
+  --srishti-ember: #e5484d; /* The live dot, loss and war. Never for text */
+  --srishti-night-deep: #0e110d; /* Page background, letterbox */
+  --srishti-night: #141712; /* Logo background, title screens */
+  --srishti-glass: #22261e; /* Panels: 52 % with blur, or Night at 78 % without */
+  --srishti-ink: #f5f5f4; /* Main text on dark */
+  --srishti-ink-soft: #c9cbc4; /* Second line of text on dark */
+  --srishti-ink-faint: #9a9d93; /* Small notes on solid dark only */
+  --srishti-accent-ink: #1c1a10; /* Text on Sun, logo on light */
+}

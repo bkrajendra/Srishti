@@ -1,0 +1,20 @@
+[
+  { "name": "title-main", "kind": "title", "eyebrow": "Srishti", "title": "A world that grows its *own* civilisation.", "preview": "docs/unity-screens/phase4e-valley.jpg" },
+  { "name": "title-no-script", "kind": "title", "title": "Ten founders.\nOne valley.\n*No script.*", "preview": "docs/unity-screens/phase4e-night.jpg" },
+  { "name": "title-watch", "kind": "title", "title": "You do not play it.\nYou *watch* it happen.", "preview": "docs/unity-screens/phase6-people-and-animals.jpg" },
+  { "name": "chapter-1-land", "kind": "chapter", "eyebrow": "Chapter 1 · The land", "title": "A valley with a river and a mountain", "preview": "docs/unity-screens/phase4d-mountains.jpg" },
+  { "name": "chapter-2-founders", "kind": "chapter", "eyebrow": "Chapter 2 · The founders", "title": "People who only know how to stay alive", "preview": "docs/unity-screens/actions-live-village.jpg" },
+  { "name": "chapter-3-ideas", "kind": "chapter", "eyebrow": "Chapter 3 · The first ideas", "title": "Someone works out how to make a stone tool", "preview": "docs/unity-screens/actions-knap.jpg" },
+  { "name": "chapter-4-settling", "kind": "chapter", "eyebrow": "Chapter 4 · Settling down", "title": "Homes cluster, and a place gets a name", "preview": "docs/unity-screens/phase5-river-homes.jpg" },
+  { "name": "chapter-5-leaders", "kind": "chapter", "eyebrow": "Chapter 5 · Leaders", "title": "A vote, a chief, and sometimes a dynasty", "preview": "site/img/town.webp" },
+  { "name": "chapter-6-words", "kind": "chapter", "eyebrow": "Chapter 6 · Words and beliefs", "title": "They name the world in their own language", "preview": "docs/unity-screens/phase4c-autumn.jpg" },
+  { "name": "chapter-7-trade", "kind": "chapter", "eyebrow": "Chapter 7 · Trade", "title": "A spare tool for a basket of berries", "preview": "docs/unity-screens/actions-live-loads.jpg" },
+  { "name": "chapter-8-rivalry", "kind": "chapter", "eyebrow": "Chapter 8 · Rivalry and war", "title": "Old grudges, raids and a hard peace", "preview": "docs/unity-screens/phase4b-dusk.jpg" },
+  { "name": "chapter-9-knowledge", "kind": "chapter", "eyebrow": "Chapter 9 · Knowledge", "title": "Craft that outlives the people who found it", "preview": "docs/unity-screens/actions-craft-pot.jpg" },
+  { "name": "lower-third-first", "kind": "lower-third", "title": "First stone tool", "sub": "Worked out by Kaviva, day 1", "preview": "docs/unity-screens/actions-knap.jpg" },
+  { "name": "lower-third-settlement", "kind": "lower-third", "title": "Harkhed is founded", "sub": "10 people, 2 buildings", "preview": "docs/unity-screens/phase5-village.jpg" },
+  { "name": "lower-third-blank", "kind": "lower-third", "title": "Name or event", "sub": "Who, and on what day", "preview": "docs/unity-screens/phase4e-forest.jpg" },
+  { "name": "caption-nobody-scripted", "kind": "caption", "title": "Nobody scripted this.", "preview": "docs/unity-screens/actions-live-loads.jpg" },
+  { "name": "caption-skill-dies", "kind": "caption", "title": "When the last person who knows a skill dies, *the skill is gone.*", "preview": "docs/unity-screens/combined-night.jpg" },
+  { "name": "end-card", "kind": "end", "title": "Watch the world live", "button": "srishti.rajendrakhope.com/live", "sub": "Source on GitHub: bkrajendra/Srishti" }
+]
