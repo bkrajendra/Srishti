@@ -170,6 +170,8 @@ section { width: min(var(--max), calc(100% - 40px)); margin: 0 auto; }
 .shot img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; transition: transform 1.2s var(--ease); }
 .shot:hover img { transform: scale(1.03); }
 .shot figcaption { position: absolute; left: 12px; bottom: 12px; font-size: 12px; padding: 6px 11px; border-radius: 999px; color: var(--ink-2); }
+.shot.split figcaption.l { top: 12px; bottom: auto; left: auto; right: 24%; }
+.shot.split figcaption.r { left: auto; right: 12px; color: var(--ink); }
 .quote { font-size: 15px; padding: 14px 16px; border-radius: 16px; margin-top: 14px; color: var(--ink); border-left: 3px solid var(--accent); }
 .quote small { display: block; color: var(--ink-3); font-size: 12px; margin-top: 4px; }
 @media (max-width: 860px) {
@@ -222,7 +224,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 </header>
 
 <main>
-<div class="hero" role="img" aria-label="A Srishti world of hills, forest and river, seen in the browser observer">
+<div class="hero" role="img" aria-label="People, boar, deer and wolves on a grassy plain below snowy peaks, seen in the high detail Unity client">
   <div class="hero-inner">
     <div class="hero-card glass">
       <p class="eyebrow">Seed to civilisation</p>
@@ -259,7 +261,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Every world grows from a seed: hills and valleys, rivers that cut through them, berry bushes, deer, boar, rabbits and wolves. A year has four seasons. Plants slow down in winter, herds wander and breed by how much the land can feed, and illness comes with the cold.</p>
       <ul><li>Seeded terrain</li><li>Seasons</li><li>Living ecology</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/land.webp" alt="Low-poly valleys, a winding river and snowy mountains" loading="lazy" width="1400" height="863"></figure>
+    <figure class="shot glass split"><img src="img/land.webp" alt="The same river valley split diagonally: the low-poly web observer on the left, the high detail Unity view on the right" loading="lazy" width="1600" height="1000"><figcaption class="l glass">Low-poly web</figcaption><figcaption class="r glass">High detail</figcaption></figure>
   </article>
 
   <article class="chapter reveal">
@@ -269,7 +271,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Each founder has hunger, thirst, tiredness, feelings and a personality of their own. They forage, hunt, drink at the river, sleep, talk, fall in love and have children who inherit something of both parents. They grow old. They die. When the last person who knew a skill dies, that skill is gone.</p>
       <ul><li>Needs and emotions</li><li>Families and genes</li><li>Birth, ageing, death</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/founders.webp" alt="A founder selected with a health ring above his head, next to the person card" loading="lazy" width="1200" height="740"></figure>
+    <figure class="shot glass"><img src="img/founders.webp" alt="Three founders in hide skirts standing in tall grass beside a lean-to" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -279,7 +281,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Nobody is given a recipe. Ideas come from handling materials or watching someone else, then from trial and error with hidden conditions. Stone tools, sun-dried bricks, lean-tos, brick huts, cord, axes, kilns and pots. Know-how spreads by watching and teaching, and every first is celebrated across the world.</p>
       <div class="quote glass">“Omde worked out how to make a stone tool, a first for this world.”<small>From a world's chronicle, day 1</small></div>
     </div>
-    <figure class="shot glass"><img src="img/firsts.webp" alt="A banner announcing the first stone tool, with a live notice below" loading="lazy" width="1200" height="740"></figure>
+    <figure class="shot glass"><img src="img/firsts.webp" alt="Three people kneeling in the grass, knapping stone into tools" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -289,7 +291,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>People take the shelter they sleep under as home. Where homes gather, a settlement is recognised and named. They dig a storage pit, plant the bushes that keep growing back, tame orphaned fawns and piglets, and build pens, workshops and kilns. Neglected buildings fall into ruin and are picked apart for bricks.</p>
       <ul><li>Settlements</li><li>Farming and herding</li><li>Property and upkeep</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/settlement.webp" alt="A ring marking a settlement of huts and a workshop beside a river" loading="lazy" width="1200" height="740"></figure>
+    <figure class="shot glass split"><img src="img/settlement.webp" alt="A settlement split diagonally: low-poly hills on the left, the Unity view of homes by a willow-lined river on the right" loading="lazy" width="1600" height="1000"><figcaption class="l glass">Low-poly web</figcaption><figcaption class="r glass">High detail</figcaption></figure>
   </article>
 
   <article class="chapter reveal">
@@ -299,7 +301,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>When a place grows crowded and quarrelsome, a respected resident proposes choosing a leader, and every adult votes from trust and reputation. A clear vote makes a chief; a split one makes a council. Leaders name heirs. A town that keeps picking the same family ends up with a ruling family for life, until trust runs out. Leaders declare rules, hold hearings and can send a repeat thief away for good.</p>
       <ul><li>Elections</li><li>Councils and heirs</li><li>Law and hearings</li><li>Schools</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/person.webp" alt="The observer's person card showing mind, feelings and personality" loading="lazy" width="1600" height="900"></figure>
+    <figure class="shot glass"><img src="img/leaders.webp" alt="The settlement card for Bhipur with its people, leaders and neighbours over a forested valley" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -309,7 +311,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Founders share a handful of words. New crafts get new ones. Children learn from their parents and sometimes mishear; towns that rarely talk drift apart over generations until they understand each other less. When drought or sickness keeps coming, people explain it with beliefs in their own words, hold rites and mournings, and grow norms such as sharing food with kin.</p>
       <ul><li>Evolving language</li><li>Beliefs and rites</li><li>Norms</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/town.webp" alt="The observer with the settlements list and a settlement card open" loading="lazy" width="1920" height="1080"></figure>
+    <figure class="shot glass"><img src="img/mind.webp" alt="A person card open on the Mind tab, showing feelings, personality and model" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -319,7 +321,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Kin share. Strangers swap, and only when both come out ahead by their own lights. A spot where trade keeps happening becomes a market. Prices are kept per season. If one good starts being taken mostly to pass on, the world recognises it as money. None is seeded; it has to be invented.</p>
       <ul><li>Barter</li><li>Markets</li><li>Money, if it emerges</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/trade.webp" alt="A settlement card with people, buildings and stock beside the minimap" loading="lazy" width="1400" height="1050"></figure>
+    <figure class="shot glass"><img src="img/store.webp" alt="A storage pit card listing what the settlement holds, beside the river" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -329,7 +331,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Factions form inside towns, and when the rift is deep the smaller side leaves to build anew. Places remember theft, killings and raids against them. A hungry town with a hostile neighbour sends its boldest to raid the store; raids back and forth become a war, and a quiet year makes peace. Wolves are driven off together, and a troubled town builds a palisade.</p>
       <ul><li>Factions and splits</li><li>Grievances</li><li>Raids and war</li><li>Alliances</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/animals.webp" alt="Wolves and boar roaming the hills" loading="lazy" width="1080" height="860"></figure>
+    <figure class="shot glass"><img src="img/palisade.webp" alt="A round wooden palisade next to brick huts at the edge of a village" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
   <article class="chapter reveal">
@@ -339,7 +341,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <p>Curious people run deliberate experiments and keep notes. That is how copper smelting is found, from ore at the foot of the mountains heated in a kiln. Wheels and carts follow, then tally sticks for full stores. Crafts marked in a record house can be learned again long after everyone who knew them has died.</p>
       <ul><li>Research</li><li>Metalwork</li><li>Records</li></ul>
     </div>
-    <figure class="shot glass"><img src="img/ore.webp" alt="Stone and ore scattered across the mountain slopes" loading="lazy" width="1400" height="863"></figure>
+    <figure class="shot glass"><img src="img/kiln.webp" alt="A domed clay kiln on a hillside path, with pine trees behind" loading="lazy" width="1600" height="1000"></figure>
   </article>
 
 </section>
@@ -401,8 +403,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <span class="tag">Highest quality</span>
       <h3>Desktop app</h3>
       <p>The Windows client at full quality. To watch this world, open Settings in the app and enter <b>srishti.rajendrakhope.com/live</b>, or run your own world with the host.</p>
-      <a class="pill" id="dl-client" href="https://github.com/bkrajendra/Srishti/releases/latest">Download for Windows</a>
-      <p class="fine" id="dl-note"><a href="https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-windows-x86_64.zip">World host (Windows zip)</a> · <a href="https://github.com/bkrajendra/Srishti/releases/latest">All downloads</a></p>
+      <a class="pill" href="https://github.com/bkrajendra/Srishti/releases/latest">Get it on GitHub Releases</a>
     </div>
   </div>
   <label class="remember"><input type="checkbox" id="remember"> Remember my choice on this device</label>
@@ -440,26 +441,6 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
   document.getElementById("gpu-note").hidden = webgpu;
   if (!windows) dlg.querySelector('[data-opt="dl"] .tag').textContent = "Windows only";
 
-  // Point the download at the desktop client once a release carries it.
-  const client = document.getElementById("dl-client");
-  let looked = false;
-  const findClient = () => {
-    if (looked) return;
-    looked = true;
-    fetch("https://api.github.com/repos/bkrajendra/Srishti/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((rel) => {
-        const a = rel && (rel.assets || []).find((x) => x.name === "srishti-unity-windows-x86_64.zip");
-        if (a) {
-          client.href = a.browser_download_url;
-          client.textContent = `Download for Windows (${Math.round(a.size / 1048576)} MB)`;
-        } else {
-          client.textContent = "See downloads";
-        }
-      })
-      .catch(() => {});
-  };
-
   const go = (opt) => {
     const a = dlg.querySelector(`[data-opt="${opt}"] .pill`);
     if (a) location.href = a.href;
@@ -475,7 +456,6 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
         else saved = localStorage.getItem(KEY);
       } catch {}
       if (saved === "hq" || saved === "lite") return go(saved);
-      findClient();
       dlg.showModal();
     }),
   );
