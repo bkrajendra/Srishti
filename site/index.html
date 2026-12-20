@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Srishti: a world that grows its own civilisation</title>
-<meta name="description" content="Srishti is a persistent world that starts with a handful of founders and nothing else. Settlements, leaders, beliefs, markets, wars and words all emerge on their own. Watch it live in your browser; the source is on GitHub.">
+<meta name="description" content="Srishti is a living world that starts with ten founders in a river valley. Settlements, leaders, beliefs, trade, war and words come from what its people do. Watch it live in your browser; the source is on GitHub.">
 <meta property="og:title" content="Srishti: a world that grows its own civilisation">
-<meta property="og:description" content="Ten founders, a valley and no script. Watch settlements, leaders, beliefs, trade, war and language emerge.">
+<meta property="og:description" content="Ten founders. One valley. No script. Watch what they build.">
 <meta property="og:image" content="img/og.jpg">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#141712">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23141712'/%3E%3Cpath d='M32 12c6 10 14 14 14 24a14 14 0 0 1-28 0c0-10 8-14 14-24z' fill='%23f7cf4a'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="img/brand/mark-color-disc.svg">
 <style>
 :root {
   --bg: #0e110d;
@@ -39,7 +39,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font: 17px/1.6 "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, "Nirmala UI", "Noto Sans Devanagari", sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -70,9 +70,10 @@ a:hover { text-decoration: underline; }
   z-index: 50; display: flex; align-items: center; gap: 6px;
   padding: 6px 6px 6px 16px; border-radius: 999px; white-space: nowrap;
 }
-.brand { display: flex; align-items: center; gap: 9px; font-weight: 650; letter-spacing: 0.01em; color: var(--ink); margin-right: 8px; }
-.brand:hover { text-decoration: none; }
-.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+.brand { display: flex; align-items: center; margin-right: 10px; }
+.brand img { height: 30px; width: auto; }
+.hero-mark { width: 64px; height: 64px; margin: 0 0 14px; filter: drop-shadow(0 4px 14px rgb(0 0 0 / 0.35)); }
+footer .lockup { height: 30px; width: auto; }
 .top nav a { color: var(--ink-2); font-size: 14px; padding: 7px 12px; border-radius: 999px; }
 .top nav a:hover { color: var(--ink); background: rgb(255 255 255 / 0.08); text-decoration: none; }
 .pill {
@@ -87,7 +88,7 @@ a:hover { text-decoration: underline; }
 .top-cta { display: flex; gap: 8px; align-items: center; }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 0 rgb(229 72 77 / 0.6); animation: live-pulse 1.8s ease-out infinite; }
 @keyframes live-pulse { 70% { box-shadow: 0 0 0 7px rgb(229 72 77 / 0); } 100% { box-shadow: 0 0 0 0 rgb(229 72 77 / 0); } }
-@media (max-width: 760px) { .top nav, .top-cta .ghost { display: none; } }
+@media (max-width: 760px) { .top nav, .top-cta .ghost { display: none; } .hero-mark { display: none; } }
 /* Viewer choice */
 .choose {
   width: min(880px, calc(100vw - 28px)); max-height: calc(100dvh - 28px); overflow: auto;
@@ -125,10 +126,26 @@ a:hover { text-decoration: underline; }
     linear-gradient(180deg, rgb(14 17 13 / 0.15) 0%, rgb(14 17 13 / 0) 30%, rgb(14 17 13 / 0.55) 70%, var(--bg) 100%),
     radial-gradient(120% 80% at 10% 100%, rgb(14 17 13 / 0.7), transparent 60%);
 }
+.hero-slides { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.hero-slides li {
+  position: absolute; inset: 0; background: center / cover no-repeat; opacity: 0;
+  animation: hero-fade 24s linear infinite; will-change: opacity, transform;
+}
+.hero-slides li:nth-child(1) { background-image: url("img/hero-1.webp"); animation-delay: -1.5s; }
+.hero-slides li:nth-child(2) { background-image: url("img/hero-2.webp"); animation-delay: 6.5s; }
+.hero-slides li:nth-child(3) { background-image: url("img/hero-3.webp"); animation-delay: 14.5s; }
+/* A new scene every 8 s: it fades in over 1.5 s, and the one it covers fades out only after, so there is no dip. */
+@keyframes hero-fade {
+  0% { opacity: 0; transform: scale(1.05); }
+  6.25% { opacity: 1; }
+  39.58% { opacity: 1; }
+  45.83% { opacity: 0; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
 .hero-inner { position: relative; z-index: 1; width: min(var(--max), calc(100% - 40px)); margin: 0 auto; padding: 0 0 9vh; }
 .hero-card { max-width: 640px; padding: 34px 36px 30px; border-radius: 28px; animation: rise 900ms var(--ease) both; }
 .eyebrow { font-size: 13px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--accent); font-weight: 650; margin: 0 0 12px; }
-h1 { font-size: clamp(40px, 6.4vw, 74px); line-height: 1.02; letter-spacing: -0.03em; margin: 0 0 16px; font-weight: 750; }
+h1 { font-size: clamp(40px, 6.4vw, 74px); line-height: 1.04; letter-spacing: -0.03em; margin: 0 0 16px; font-weight: 750; }
 h1 em { font-style: normal; color: var(--accent); }
 .lede { font-size: clamp(17px, 1.6vw, 20px); color: var(--ink-2); margin: 0 0 26px; }
 .cta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -203,6 +220,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
   html { scroll-behavior: auto; }
   .reveal { opacity: 1; transform: none; transition: none; }
   .hero-card { animation: none; }
+  .hero-slides { display: none; }
   .shot img, .pill { transition: none; }
   .live-dot { animation: none; }
 }
@@ -212,7 +230,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 <a class="skip" href="#story">Skip to the story</a>
 
 <header class="top glass" aria-label="Site">
-  <a class="brand" href="#"><span class="dot" aria-hidden="true"></span>Srishti</a>
+  <a class="brand" href="#"><img src="img/brand/lockup-horizontal-on-dark.svg" alt="Srishti" width="171" height="60"></a>
   <nav aria-label="Sections">
     <a href="#story">The story</a>
     <a href="#how">How it works</a>
@@ -224,18 +242,20 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 </header>
 
 <main>
-<div class="hero" role="img" aria-label="People, boar, deer and wolves on a grassy plain below snowy peaks, seen in the high detail Unity client">
+<div class="hero" role="img" aria-label="Scenes from the high detail Unity client: a forest-ringed lake, a snowy peak above green plains, and rocky spires over a valley">
+  <ul class="hero-slides" aria-hidden="true"><li></li><li></li><li></li></ul>
   <div class="hero-inner">
     <div class="hero-card glass">
+      <img class="hero-mark" src="img/brand/mark-color.svg" alt="" width="64" height="64">
       <p class="eyebrow">Seed to civilisation</p>
       <h1>A world that grows its <em>own</em> civilisation.</h1>
-      <p class="lede">Srishti starts with ten founders, a river valley and nothing else. No tech tree, no quests, no script. Everything that follows, from the first stone tool to elected chiefs, rival towns and words nobody taught them, is something the people of the world worked out for themselves.</p>
+      <p class="lede">Srishti starts with ten founders in a river valley. There is no tech tree and no script. The first stone tool, the first elected chief, rival towns and words nobody taught them all come from what the people of the world work out for themselves.</p>
       <div class="cta">
         <a class="pill" data-choose href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Watch the world live</a>
         <a class="pill ghost" href="https://github.com/bkrajendra/Srishti">View on GitHub</a>
         <a class="pill ghost" href="#story">Read the story</a>
       </div>
-      <p class="meta">Open source. The live world runs around the clock; anyone can watch.</p>
+      <p class="meta">Source on GitHub. The live world runs day and night, and anyone can watch.</p>
     </div>
   </div>
   <span class="scroll-hint" aria-hidden="true">Scroll</span>
@@ -243,11 +263,11 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 
 <section class="intro reveal">
   <h2>You do not play Srishti. You watch it happen.</h2>
-  <p>The world runs on your computer whether or not anyone is looking. Open the observer in a browser, follow a single life, or speed up a thousand years and read what they left behind in the chronicle.</p>
+  <p>The world keeps running whether or not anyone is looking. Open it in a browser and follow one person through their life, or speed time up and read the chronicle of what happened while you were away.</p>
   <div class="stats">
     <div class="stat glass"><b>10</b><span>founders at the start</span></div>
     <div class="stat glass"><b>0</b><span>scripted events</span></div>
-    <div class="stat glass"><b>1,000+</b><span>people in one world</span></div>
+    <div class="stat glass"><b>1,000</b><span>people in one world</span></div>
     <div class="stat glass"><b>1000x</b><span>fastest playback</span></div>
   </div>
 </section>
@@ -258,7 +278,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <div class="text">
       <span class="era">Chapter 1 · The land</span>
       <h3>A valley with a river and a mountain</h3>
-      <p>Every world grows from a seed: hills and valleys, rivers that cut through them, berry bushes, deer, boar, rabbits and wolves. A year has four seasons. Plants slow down in winter, herds wander and breed by how much the land can feed, and illness comes with the cold.</p>
+      <p>Each world grows from a seed number into hills, valleys and the rivers that cut through them, with berry bushes, deer, boar, rabbits and wolves. A year has four seasons. Plants slow down in winter, herds grow or shrink with what the land can feed, and the cold brings illness.</p>
       <ul><li>Seeded terrain</li><li>Seasons</li><li>Living ecology</li></ul>
     </div>
     <figure class="shot glass split"><img src="img/land.webp" alt="The same river valley split diagonally: the low-poly web observer on the left, the high detail Unity view on the right" loading="lazy" width="1600" height="1000"><figcaption class="l glass">Low-poly web</figcaption><figcaption class="r glass">High detail</figcaption></figure>
@@ -268,7 +288,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <div class="text">
       <span class="era">Chapter 2 · The founders</span>
       <h3>Ten people who only know how to stay alive</h3>
-      <p>Each founder has hunger, thirst, tiredness, feelings and a personality of their own. They forage, hunt, drink at the river, sleep, talk, fall in love and have children who inherit something of both parents. They grow old. They die. When the last person who knew a skill dies, that skill is gone.</p>
+      <p>Each founder gets hungry, thirsty and tired, and has feelings and a personality of their own. They forage, hunt, drink at the river, sleep, talk, fall in love and have children who take after both parents. They grow old and die, and when the last person who knew a skill dies, the skill dies with them.</p>
       <ul><li>Needs and emotions</li><li>Families and genes</li><li>Birth, ageing, death</li></ul>
     </div>
     <figure class="shot glass"><img src="img/founders.webp" alt="Three founders in hide skirts standing in tall grass beside a lean-to" loading="lazy" width="1600" height="1000"></figure>
@@ -278,7 +298,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <div class="text">
       <span class="era">Chapter 3 · The first ideas</span>
       <h3>Someone works out how to make a stone tool</h3>
-      <p>Nobody is given a recipe. Ideas come from handling materials or watching someone else, then from trial and error with hidden conditions. Stone tools, sun-dried bricks, lean-tos, brick huts, cord, axes, kilns and pots. Know-how spreads by watching and teaching, and every first is celebrated across the world.</p>
+      <p>Nobody is handed a recipe. An idea starts when someone handles a material or watches someone else, and it takes trial and error before it works. That is how stone tools, sun-dried bricks, lean-tos, brick huts, cord, axes, kilns and pots arrive. Know-how spreads by watching and teaching, and the first time anyone manages something, the whole world hears about it.</p>
       <div class="quote glass">“Omde worked out how to make a stone tool, a first for this world.”<small>From a world's chronicle, day 1</small></div>
     </div>
     <figure class="shot glass"><img src="img/firsts.webp" alt="Three people kneeling in the grass, knapping stone into tools" loading="lazy" width="1600" height="1000"></figure>
@@ -288,7 +308,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <div class="text">
       <span class="era">Chapter 4 · Settling down</span>
       <h3>Homes cluster, and a place gets a name</h3>
-      <p>People take the shelter they sleep under as home. Where homes gather, a settlement is recognised and named. They dig a storage pit, plant the bushes that keep growing back, tame orphaned fawns and piglets, and build pens, workshops and kilns. Neglected buildings fall into ruin and are picked apart for bricks.</p>
+      <p>People treat the shelter they sleep under as home. When enough homes sit close together, the place becomes a settlement and gets a name. Its people dig a storage pit, plant berry bushes, tame orphaned fawns and piglets, and build pens, workshops and kilns. A building nobody looks after falls into ruin, and others take it apart for the bricks.</p>
       <ul><li>Settlements</li><li>Farming and herding</li><li>Property and upkeep</li></ul>
     </div>
     <figure class="shot glass split"><img src="img/settlement.webp" alt="A settlement split diagonally: low-poly hills on the left, the Unity view of homes by a willow-lined river on the right" loading="lazy" width="1600" height="1000"><figcaption class="l glass">Low-poly web</figcaption><figcaption class="r glass">High detail</figcaption></figure>
@@ -298,7 +318,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <div class="text">
       <span class="era">Chapter 5 · Leaders</span>
       <h3>A vote, a chief, and sometimes a dynasty</h3>
-      <p>When a place grows crowded and quarrelsome, a respected resident proposes choosing a leader, and every adult votes from trust and reputation. A clear vote makes a chief; a split one makes a council. Leaders name heirs. A town that keeps picking the same family ends up with a ruling family for life, until trust runs out. Leaders declare rules, hold hearings and can send a repeat thief away for good.</p>
+      <p>When a place gets crowded and people start quarrelling, someone they respect suggests choosing a leader, and every adult votes for the person they trust. A clear winner becomes chief; a split vote gives a council. Leaders name heirs, and a town that keeps choosing the same family ends up ruled by it until people stop trusting them. Leaders set rules, hold hearings and can banish a thief who keeps stealing.</p>
       <ul><li>Elections</li><li>Councils and heirs</li><li>Law and hearings</li><li>Schools</li></ul>
     </div>
     <figure class="shot glass"><img src="img/leaders.webp" alt="The settlement card for Bhipur with its people, leaders and neighbours over a forested valley" loading="lazy" width="1600" height="1000"></figure>
@@ -308,7 +328,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <div class="text">
       <span class="era">Chapter 6 · Words and beliefs</span>
       <h3>They name the world in their own language</h3>
-      <p>Founders share a handful of words. New crafts get new ones. Children learn from their parents and sometimes mishear; towns that rarely talk drift apart over generations until they understand each other less. When drought or sickness keeps coming, people explain it with beliefs in their own words, hold rites and mournings, and grow norms such as sharing food with kin.</p>
+      <p>The founders share a handful of words, and each new craft adds another. Children learn words from their parents and sometimes get them wrong, so towns that rarely talk to each other drift apart over the generations until they understand each other less. When drought or sickness keeps coming back, people make up beliefs to explain it, hold rites and mourn their dead, and settle into habits such as sharing food with family.</p>
       <ul><li>Evolving language</li><li>Beliefs and rites</li><li>Norms</li></ul>
     </div>
     <figure class="shot glass"><img src="img/mind.webp" alt="A person card open on the Mind tab, showing feelings, personality and model" loading="lazy" width="1600" height="1000"></figure>
@@ -318,7 +338,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <div class="text">
       <span class="era">Chapter 7 · Trade</span>
       <h3>A spare tool for a basket of berries</h3>
-      <p>Kin share. Strangers swap, and only when both come out ahead by their own lights. A spot where trade keeps happening becomes a market. Prices are kept per season. If one good starts being taken mostly to pass on, the world recognises it as money. None is seeded; it has to be invented.</p>
+      <p>Families share. Strangers swap only when both sides think they come out ahead. A spot where people keep trading becomes a market, with prices that change by season. If people start accepting one good mainly to trade it on, it becomes money. No world starts with money, so it appears only if the people invent it.</p>
       <ul><li>Barter</li><li>Markets</li><li>Money, if it emerges</li></ul>
     </div>
     <figure class="shot glass"><img src="img/store.webp" alt="A storage pit card listing what the settlement holds, beside the river" loading="lazy" width="1600" height="1000"></figure>
@@ -328,7 +348,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <div class="text">
       <span class="era">Chapter 8 · Rivalry and war</span>
       <h3>Old grudges, raids and a hard peace</h3>
-      <p>Factions form inside towns, and when the rift is deep the smaller side leaves to build anew. Places remember theft, killings and raids against them. A hungry town with a hostile neighbour sends its boldest to raid the store; raids back and forth become a war, and a quiet year makes peace. Wolves are driven off together, and a troubled town builds a palisade.</p>
+      <p>Towns split into factions, and when the split runs deep the smaller side leaves to start again somewhere else. Towns remember theft, killings and raids. A hungry town next to one it dislikes sends its boldest people to raid the store, raids back and forth turn into war, and a year without raids brings peace. People drive off wolves together, and a town that keeps getting raided builds a palisade.</p>
       <ul><li>Factions and splits</li><li>Grievances</li><li>Raids and war</li><li>Alliances</li></ul>
     </div>
     <figure class="shot glass"><img src="img/palisade.webp" alt="A round wooden palisade next to brick huts at the edge of a village" loading="lazy" width="1600" height="1000"></figure>
@@ -338,7 +358,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <div class="text">
       <span class="era">Chapter 9 · Knowledge that outlives people</span>
       <h3>Copper, wheels and a house of records</h3>
-      <p>Curious people run deliberate experiments and keep notes. That is how copper smelting is found, from ore at the foot of the mountains heated in a kiln. Wheels and carts follow, then tally sticks for full stores. Crafts marked in a record house can be learned again long after everyone who knew them has died.</p>
+      <p>Curious people run experiments on purpose and keep notes. That is how they find copper smelting: ore from the foot of the mountains, heated in a kiln. Wheels and carts come later, then tally sticks for counting full stores. A craft written down in a record house can be learned again long after everyone who knew it has died.</p>
       <ul><li>Research</li><li>Metalwork</li><li>Records</li></ul>
     </div>
     <figure class="shot glass"><img src="img/kiln.webp" alt="A domed clay kiln on a hillside path, with pine trees behind" loading="lazy" width="1600" height="1000"></figure>
@@ -349,23 +369,23 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 <section class="principles" id="how">
   <div class="section-head reveal">
     <h2>How it works</h2>
-    <p>A real simulation runs underneath. Language models are optional, and never in charge.</p>
+    <p>The simulation runs the world. A language model is optional, and the rules check everything it suggests.</p>
   </div>
   <div class="grid3">
     <div class="card glass reveal">
       <div class="icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
-      <h4>Always on, always saved</h4>
-      <p>A Rust host runs the world on its own clock and checkpoints it to SQLite (or PostgreSQL). Stop it and it picks up exactly where it left off.</p>
+      <h4>It keeps running</h4>
+      <p>A Rust host runs the world on its own clock and saves it to SQLite or PostgreSQL. If you stop it, it picks up where it left off.</p>
     </div>
     <div class="card glass reveal">
       <div class="icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0-6 6c0 2.5 1.5 3.8 2.5 5 .6.7.5 2 .5 3h6c0-1-.1-2.3.5-3 1-1.2 2.5-2.5 2.5-5a6 6 0 0 0-6-6z"/><path d="M9 21h6"/></svg></div>
-      <h4>Minds that think, rules that check</h4>
-      <p>After a loss, a discovery or a quarrel, a person stops to think. A built-in offline mind answers by default; you can give anyone Claude, OpenAI, OpenRouter or a local Ollama model. The simulation validates every goal, and a monthly ₹ cap keeps spend in check.</p>
+      <h4>How people decide</h4>
+      <p>After a loss, a discovery or a quarrel, a person stops to think. A built-in offline mind does the thinking by default, and you can give anyone Claude, OpenAI, OpenRouter or a local Ollama model instead. The simulation checks every goal a mind picks, and a monthly ₹ cap limits what models cost.</p>
     </div>
     <div class="card glass reveal">
       <div class="icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>
-      <h4>Observer, nature or deity</h4>
-      <p>Watch in pure observer mode, raise droughts and bounties as nature, or send dreams and omens as a deity. People with faith may listen; the sceptics shrug. Every intervention is written into history.</p>
+      <h4>How much you step in</h4>
+      <p>As an observer you only watch. As nature you can bring droughts and good harvests, and as a deity you can send dreams and omens, which people with faith may act on while sceptics ignore them. Whatever you do goes into the world's history.</p>
     </div>
   </div>
 </section>
@@ -373,6 +393,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 </main>
 
 <footer class="glass">
+  <img class="lockup" src="img/brand/lockup-horizontal-on-dark.svg" alt="Srishti" width="171" height="60">
   <span>Srishti (सृष्टि) means creation.</span>
   <nav aria-label="Links">
     <a href="https://github.com/bkrajendra/Srishti">GitHub</a>
@@ -384,26 +405,27 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
 <dialog class="choose glass" id="choose" aria-labelledby="choose-title">
   <form method="dialog"><button class="pill ghost x" aria-label="Close">&times;</button></form>
   <h2 id="choose-title">How do you want to watch?</h2>
-  <p class="sub">The same live world, three ways in. Pick what suits your device.</p>
+  <p class="sub">All three show the same live world. Pick the one that suits your device.</p>
   <div class="opts">
     <div class="opt" data-opt="hq">
       <span class="tag">Best in browser</span>
       <h3>High detail</h3>
-      <p>Full 3D with animated people, animals, forests and lighting. A bigger download and it wants a desktop browser with WebGPU and a decent graphics card.</p>
+      <p>Full 3D with animated people and animals, forests and real lighting. It is a bigger download and needs a desktop browser with WebGPU and a decent graphics card.</p>
       <p class="fine" id="gpu-note" hidden>WebGPU is not available in this browser, so this may not start here.</p>
       <a class="pill" href="https://srishti.rajendrakhope.com/live2/">Open high detail</a>
     </div>
     <div class="opt" data-opt="lite">
       <span class="tag">Works everywhere</span>
       <h3>Low-poly</h3>
-      <p>The light observer. Loads fast and runs on laptops and phones, with every panel: people, settlements, minds, history and the chronicle.</p>
+      <p>The lighter viewer. It loads quickly, runs on laptops and phones, and has every panel, from people and settlements to the chronicle.</p>
       <a class="pill" href="https://srishti.rajendrakhope.com/live/">Open low-poly</a>
     </div>
     <div class="opt" data-opt="dl">
       <span class="tag">Highest quality</span>
       <h3>Desktop app</h3>
-      <p>The Windows client at full quality. To watch this world, open Settings in the app and enter <b>srishti.rajendrakhope.com/live</b>, or run your own world with the host.</p>
-      <a class="pill" href="https://github.com/bkrajendra/Srishti/releases/latest">Get it on GitHub Releases</a>
+      <p>The Windows app at full quality. To watch this world, open Settings in the app and enter <b>srishti.rajendrakhope.com/live</b>. You can also run a world of your own with the host.</p>
+      <a class="pill" href="https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-unity-windows-x86_64.zip">Download for Windows (166 MB)</a>
+      <p class="fine"><a href="https://github.com/bkrajendra/Srishti/releases/latest">All downloads and checksums</a></p>
     </div>
   </div>
   <label class="remember"><input type="checkbox" id="remember"> Remember my choice on this device</label>

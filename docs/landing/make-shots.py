@@ -18,7 +18,11 @@ ACCENT = (247, 207, 74)
 
 def unity(name):
     # Drop the bottom strip with Unity's "Development Build" watermark, keep 16:9.
-    return Image.open(UNITY / f"{name}.jpg").convert("RGB").crop((32, 0, 1888, 1044))
+    path = next(p for p in (UNITY / f"{name}.jpg", UNITY / f"{name}.png") if p.exists())
+    im = Image.open(path).convert("RGB")
+    w, h = im.size
+    dx, dy = round(w / 60), round(h / 30)
+    return im.crop((dx, 0, w - dx, h - dy))
 
 
 def cover(im, w, h):
@@ -52,7 +56,11 @@ def save(im, name, q=80):
 
 
 W, H = 1600, 1000  # .shot img renders at 16:10
-save(cover(unity("phase6-people-and-animals"), 1920, 1080), "hero", 78)
+# Hero background slideshow: scenery only, crossfaded by CSS. hero.webp = first frame (fallback).
+HERO = ("phase4-fix-lake", "phase4-fix-edge-above", "phase4e-valley")
+for i, name in enumerate(HERO, 1):
+    save(cover(unity(name), 1920, 1080), f"hero-{i}", 76)
+save(cover(unity(HERO[0]), 1920, 1080), "hero", 76)
 save(split(Image.open(BABYLON / "land.webp"), unity("phase5-from-above"), W, H), "land")
 save(cover(unity("mpfb-three-quarter"), W, H), "founders")
 save(cover(unity("actions-knap"), W, H), "firsts")
