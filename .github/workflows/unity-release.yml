@@ -5,8 +5,10 @@ name: unity-release
 # v<version> from the root Cargo.toml as srishti-unity-windows-x86_64.zip (no version in the name,
 # so releases/latest/download/srishti-unity-windows-x86_64.zip stays stable).
 #
-# Needs repository secrets UNITY_LICENSE (contents of Unity_lic.ulf), UNITY_EMAIL and UNITY_PASSWORD
-# (https://game.ci/docs/github/activation). Without them the run skips the build with a warning.
+# Needs repository secrets UNITY_EMAIL and UNITY_PASSWORD: a Unity ID login (not Google/Apple/Facebook
+# sign-in) with two-factor authentication off. GameCI's 'personal' licensing method requests a Personal
+# seat with them and returns it after the build; Unity 6 Hub no longer writes a .ulf for Personal seats.
+# Without the secrets the run skips the build with a warning.
 # release.yml creates the release; this waits for it, then uploads with --clobber.
 
 on:
@@ -29,7 +31,7 @@ permissions:
 
 concurrency:
   group: unity-release
-  cancel-in-progress: true
+  cancel-in-progress: false # a cancelled build could keep the Personal seat
 
 jobs:
   gate:
@@ -41,15 +43,14 @@ jobs:
       - id: licence
         name: Check Unity licence secrets
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
-          if [ -n "$UNITY_LICENSE" ] && [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; then
+          if [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; then
             echo "licensed=true" >> "$GITHUB_OUTPUT"
           else
             echo "licensed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::UNITY_LICENSE, UNITY_EMAIL or UNITY_PASSWORD secret missing; Unity build skipped (see https://game.ci/docs/github/activation)"
+            echo "::warning::UNITY_EMAIL or UNITY_PASSWORD secret missing; Unity build skipped (see https://game.ci/docs/github/activation)"
           fi
       # The repository uses SHA-256 object format, which actions/checkout cannot fetch.
       - name: Checkout Cargo.toml (SHA-256 repository)
@@ -123,12 +124,12 @@ jobs:
           restore-keys: unity-library-win64-
 
       - name: Build Windows x64 player
-        uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
+        uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54 # v6.0.1
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
+          cliVersion: v0.1.83
           projectPath: apps/unity
           targetPlatform: StandaloneWindows64
           buildName: Srishti
