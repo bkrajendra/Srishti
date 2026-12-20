@@ -88,6 +88,30 @@ a:hover { text-decoration: underline; }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 0 rgb(229 72 77 / 0.6); animation: live-pulse 1.8s ease-out infinite; }
 @keyframes live-pulse { 70% { box-shadow: 0 0 0 7px rgb(229 72 77 / 0); } 100% { box-shadow: 0 0 0 0 rgb(229 72 77 / 0); } }
 @media (max-width: 760px) { .top nav, .top-cta .ghost { display: none; } }
+/* Viewer choice */
+.choose {
+  width: min(880px, calc(100vw - 28px)); max-height: calc(100dvh - 28px); overflow: auto;
+  padding: 26px; border-radius: var(--radius); color: var(--ink);
+  background: var(--glass-bg-strong);
+}
+.choose::backdrop { background: rgb(6 8 5 / 0.6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.choose[open] { animation: choose-in 220ms var(--ease); }
+@keyframes choose-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+.choose h2 { margin: 0 0 4px; font-size: 24px; letter-spacing: -0.01em; }
+.choose .sub { margin: 0 0 20px; color: var(--ink-2); font-size: 15px; }
+.choose .x { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; padding: 0; justify-content: center; font-size: 18px; }
+.opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.opt { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 18px; background: rgb(255 255 255 / 0.05); border: 1px solid rgb(255 255 255 / 0.1); }
+.opt.rec { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.opt h3 { margin: 0; font-size: 17px; }
+.opt p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; flex: 1; }
+.opt .tag { align-self: flex-start; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: rgb(255 255 255 / 0.08); color: var(--ink-2); }
+.opt.rec .tag { background: var(--accent); color: var(--accent-ink); }
+.opt .pill { justify-content: center; margin-top: 4px; }
+.opt .fine { font-size: 12.5px; color: var(--ink-3); flex: 0; }
+.choose .remember { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 13.5px; color: var(--ink-3); }
+@media (max-width: 760px) { .opts { grid-template-columns: 1fr; } .choose { padding: 20px; } }
+
 
 /* Hero */
 .hero {
@@ -193,7 +217,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     <a href="https://github.com/bkrajendra/Srishti">Source</a>
   </nav>
   <div class="top-cta">
-    <a class="pill" href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Live view</a>
+    <a class="pill" data-choose href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Live view</a>
   </div>
 </header>
 
@@ -205,7 +229,7 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
       <h1>A world that grows its <em>own</em> civilisation.</h1>
       <p class="lede">Srishti starts with ten founders, a river valley and nothing else. No tech tree, no quests, no script. Everything that follows, from the first stone tool to elected chiefs, rival towns and words nobody taught them, is something the people of the world worked out for themselves.</p>
       <div class="cta">
-        <a class="pill" href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Watch the world live</a>
+        <a class="pill" data-choose href="https://srishti.rajendrakhope.com/live/"><span class="live-dot" aria-hidden="true"></span>Watch the world live</a>
         <a class="pill ghost" href="https://github.com/bkrajendra/Srishti">View on GitHub</a>
         <a class="pill ghost" href="#story">Read the story</a>
       </div>
@@ -351,8 +375,38 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
   <nav aria-label="Links">
     <a href="https://github.com/bkrajendra/Srishti">GitHub</a>
     <a href="https://github.com/bkrajendra/Srishti/blob/main/docs/spec.md">Design spec</a>
+    <a href="https://srishti.rajendrakhope.com/live/" data-choose="reset">Change viewer</a>
   </nav>
 </footer>
+
+<dialog class="choose glass" id="choose" aria-labelledby="choose-title">
+  <form method="dialog"><button class="pill ghost x" aria-label="Close">&times;</button></form>
+  <h2 id="choose-title">How do you want to watch?</h2>
+  <p class="sub">The same live world, three ways in. Pick what suits your device.</p>
+  <div class="opts">
+    <div class="opt" data-opt="hq">
+      <span class="tag">Best in browser</span>
+      <h3>High detail</h3>
+      <p>Full 3D with animated people, animals, forests and lighting. A bigger download and it wants a desktop browser with WebGPU and a decent graphics card.</p>
+      <p class="fine" id="gpu-note" hidden>Your browser does not report WebGPU, so this may not start here.</p>
+      <a class="pill" href="https://srishti.rajendrakhope.com/live2/">Open high detail</a>
+    </div>
+    <div class="opt" data-opt="lite">
+      <span class="tag">Works everywhere</span>
+      <h3>Low-poly</h3>
+      <p>The light observer. Loads fast and runs on laptops and phones, with every panel: people, settlements, minds, history and the chronicle.</p>
+      <a class="pill" href="https://srishti.rajendrakhope.com/live/">Open low-poly</a>
+    </div>
+    <div class="opt" data-opt="dl">
+      <span class="tag">Highest quality</span>
+      <h3>Desktop app</h3>
+      <p>The Windows client at full quality. To watch this world, open Settings in the app and enter <b>srishti.rajendrakhope.com/live</b>, or run your own world with the host.</p>
+      <a class="pill" id="dl-client" href="https://github.com/bkrajendra/Srishti/releases/latest">Download for Windows</a>
+      <p class="fine" id="dl-note"><a href="https://github.com/bkrajendra/Srishti/releases/latest/download/srishti-windows-x86_64.zip">World host (Windows zip)</a> · <a href="https://github.com/bkrajendra/Srishti/releases/latest">All downloads</a></p>
+    </div>
+  </div>
+  <label class="remember"><input type="checkbox" id="remember"> Remember my choice on this device</label>
+</dialog>
 
 <script>
 (() => {
@@ -366,6 +420,75 @@ footer nav { display: flex; gap: 18px; flex-wrap: wrap; }
     for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
   }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
   els.forEach((e) => io.observe(e));
+})();
+</script>
+<script>
+(() => {
+  // Ask which viewer to open before leaving for the live world.
+  const dlg = document.getElementById("choose");
+  if (!dlg || typeof dlg.showModal !== "function") return; // old browsers follow the plain /live/ link
+  const KEY = "srishti.viewer";
+  const remember = document.getElementById("remember");
+  const mobile = matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  const webgpu = "gpu" in navigator;
+  const windows = /Windows/i.test(navigator.userAgent);
+
+  const rec = !webgpu || mobile ? "lite" : "hq";
+  dlg.querySelector(`[data-opt="${rec}"]`).classList.add("rec");
+  dlg.querySelector('[data-opt="hq"] .tag').textContent = rec === "hq" ? "Recommended" : "Needs a strong GPU";
+  if (rec === "lite") dlg.querySelector('[data-opt="lite"] .tag').textContent = "Recommended";
+  document.getElementById("gpu-note").hidden = webgpu;
+  if (!windows) dlg.querySelector('[data-opt="dl"] .tag').textContent = "Windows only";
+
+  // Point the download at the desktop client once a release carries it.
+  const client = document.getElementById("dl-client");
+  let looked = false;
+  const findClient = () => {
+    if (looked) return;
+    looked = true;
+    fetch("https://api.github.com/repos/bkrajendra/Srishti/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rel) => {
+        const a = rel && (rel.assets || []).find((x) => x.name === "srishti-unity-windows-x86_64.zip");
+        if (a) {
+          client.href = a.browser_download_url;
+          client.textContent = `Download for Windows (${Math.round(a.size / 1048576)} MB)`;
+        } else {
+          client.textContent = "See downloads";
+        }
+      })
+      .catch(() => {});
+  };
+
+  const go = (opt) => {
+    const a = dlg.querySelector(`[data-opt="${opt}"] .pill`);
+    if (a) location.href = a.href;
+  };
+
+  document.querySelectorAll("[data-choose]").forEach((el) =>
+    el.addEventListener("click", (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button !== 0) return;
+      ev.preventDefault();
+      let saved = null;
+      try {
+        if (el.dataset.choose === "reset") localStorage.removeItem(KEY);
+        else saved = localStorage.getItem(KEY);
+      } catch {}
+      if (saved === "hq" || saved === "lite") return go(saved);
+      findClient();
+      dlg.showModal();
+    }),
+  );
+
+  dlg.querySelectorAll("[data-opt] .pill").forEach((a) =>
+    a.addEventListener("click", () => {
+      const opt = a.closest("[data-opt]").dataset.opt;
+      if (remember.checked && opt !== "dl") {
+        try { localStorage.setItem(KEY, opt); } catch {}
+      }
+    }),
+  );
+  dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
 })();
 </script>
 </body>
