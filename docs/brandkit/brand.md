@@ -135,6 +135,7 @@ python docs/brandkit/build.py cards previews
 | `video/guides` | Safe-area overlays for the editor. Hide them before export |
 | `previews/` | Pictures used in this guide, not for publishing (some show "Development Build") |
 | `build.py` | Makes all of the above |
+| `reel.py`, `video/reels/` | Makes a vertical reel from stills, cards, the sting and music: `python docs/brandkit/reel.py docs/brandkit/video/reels/no-script.json`, into `exports/` (not in git) |
 
 ## 10. Rights
 
