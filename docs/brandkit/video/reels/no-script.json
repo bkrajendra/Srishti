@@ -1,0 +1,26 @@
+{
+  "title": "Ten founders. One valley. No script.",
+  "description": "Reel 1 of the shot list, made from the Unity client's stills until there are recordings.",
+  "music": { "file": "apps/web/public/audio/music/generations_of_dust.mp3", "from": 40 },
+  "sounds": [
+    { "file": "apps/web/public/audio/ui/ui_alert_milestone_01.mp3", "at": 8.4, "gain_db": -4 }
+  ],
+  "shots": [
+    { "still": "docs/unity-screens/phase4e-night.jpg", "seconds": 4.5,
+      "from": { "x": 0.42, "zoom": 1.05 }, "to": { "x": 0.5, "zoom": 1.18 },
+      "cards": [ { "card": "title-no-script", "at": 0.2, "for": 4.1 } ] },
+    { "still": "docs/unity-screens/actions-live-village.jpg", "seconds": 3.8,
+      "from": { "x": 0.5, "zoom": 1.0 }, "to": { "x": 0.56, "zoom": 1.12 },
+      "cards": [ { "card": "chapter-2-founders", "at": 0.3, "for": 3.3, "slide": true } ] },
+    { "still": "docs/unity-screens/actions-knap.jpg", "seconds": 3.8,
+      "from": { "x": 0.46, "y": 0.5, "zoom": 1.0 }, "to": { "x": 0.47, "y": 0.52, "zoom": 1.14 },
+      "cards": [ { "card": "chapter-3-ideas", "at": 0.3, "for": 3.3, "slide": true } ] },
+    { "still": "docs/unity-screens/phase5-river-homes.jpg", "seconds": 3.8,
+      "from": { "x": 0.6, "zoom": 1.0 }, "to": { "x": 0.52, "zoom": 1.08 },
+      "cards": [ { "card": "chapter-4-settling", "at": 0.3, "for": 3.3, "slide": true } ] },
+    { "still": "docs/unity-screens/actions-live-loads.jpg", "seconds": 3.4,
+      "from": { "x": 0.45, "zoom": 1.15 }, "to": { "x": 0.5, "zoom": 1.0 },
+      "cards": [ { "card": "caption-nobody-scripted", "at": 0.4, "for": 2.8 } ] }
+  ],
+  "end_seconds": 2.5
+}
