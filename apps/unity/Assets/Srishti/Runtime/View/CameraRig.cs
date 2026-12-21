@@ -27,6 +27,8 @@ namespace Srishti.Runtime.View
         const float DegreesPerPixel = 0.2f;
         const float ZoomPerNotch = 0.82f;
         const float EdgePixels = 6;
+        /// <summary>Farther than a click: Selection takes shorter presses as clicks.</summary>
+        const float GrabPixels = 6;
         /// <summary>Share of its distance that the map camera moves in a second.</summary>
         const float PanPerSecond = 0.9f;
         const float WalkMetresPerSecond = 6;
@@ -50,6 +52,9 @@ namespace Srishti.Runtime.View
         ViewArea? _reported;
         float _checkViewAt;
         bool _turning;
+        /// <summary>Where the left button went down on the world; a drag from there pans, or turns.</summary>
+        Vector2? _grabbedAt;
+        bool _grabbing;
         Bed _lookedIn;
 
         public CameraMode Mode { get; private set; }
@@ -285,11 +290,28 @@ namespace Srishti.Runtime.View
                 var onWorld = inside && !hud.Covers(at);
                 // A drag that began outside the window isn't meant for the world.
                 _turning = mouse.rightButton.isPressed && (_turning || onWorld && mouse.rightButton.wasPressedThisFrame);
-                if (_turning)
+                // A trackpad has no handy right button: a left drag grabs the land, and with Alt
+                // (Option) or in the ground view it turns.
+                if (mouse.leftButton.wasPressedThisFrame) (_grabbedAt, _grabbing) = (onWorld ? at : null, false);
+                if (!mouse.leftButton.isPressed) (_grabbedAt, _grabbing) = (null, false);
+                if (_grabbedAt is { } from && !_grabbing && (at - from).magnitude > GrabPixels) _grabbing = true;
+                var turnsByLeft = _grabbing && (Mode == CameraMode.Ground || Keyboard.current is { altKey: { isPressed: true } });
+                if (_turning || turnsByLeft)
                 {
                     var by = mouse.delta.ReadValue() * DegreesPerPixel;
                     if (Mode == CameraMode.Ground) _ground.Turn(by.x, -by.y);
                     else _overview.Turn(by.x, -by.y);
+                }
+                else if (_grabbing)
+                {
+                    // The land follows the pointer: metres per pixel at the distance looked at.
+                    var metresPerPixel = 2 * _overview.Distance * Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, view.pixelHeight);
+                    var by = -mouse.delta.ReadValue() * metresPerPixel;
+                    if (by != Vector2.zero)
+                    {
+                        StopFollowing();
+                        _overview.Pan(by.x, by.y);
+                    }
                 }
                 // A pointer that has left a web page stays at its edge for the program, which would pan on and on.
                 else if (inside && !WebPage.IsOne && Application.isFocused && Mode == CameraMode.Overview && move == Vector2.zero)

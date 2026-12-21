@@ -126,7 +126,7 @@ namespace Srishti.Core.Hud
                 Block.Fact("H", "hide everything, or show it again"),
                 Block.Fact("Space", "play or pause"),
                 Block.Fact("W A S D", "move; so do the arrows, faster with Shift"),
-                Block.Fact("Right drag", "turn"),
+                Block.Fact("Drag", "move the land; with Alt, or right drag, turn"),
                 Block.Fact("Wheel", "nearer or further"),
                 Block.Fact("C, F", "go to the selection, follow it"),
                 Block.Fact("G", "walk on the ground, or look from above"),

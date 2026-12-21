@@ -25,8 +25,9 @@ namespace Srishti.Core.Hud
             var look = new Group("Look around")
                 .Add("W A S D / arrows", "Move")
                 .Add("Shift", "Move faster")
-                .Add("Right-drag", "Turn the view")
-                .Add("Wheel", "Zoom");
+                .Add("Drag", "Move the land with the pointer")
+                .Add("Right-drag / Alt+drag", "Turn the view")
+                .Add("Wheel / two fingers", "Zoom");
             if (!inPage) look.Add("Screen edge", "Move with the pointer");
             look.Add("G", "Map or ground view")
                 .Add("Home", "Whole world")
