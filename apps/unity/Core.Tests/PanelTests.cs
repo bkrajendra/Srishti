@@ -181,5 +181,16 @@ namespace Srishti.Core.Tests
             Assert.That(rows.Any(r => r.Keys == "Ctrl+Q"), Is.EqualTo(!inPage));
             Assert.That(IconPaths.Names, Does.Contain("help"));
         }
+
+        [Test]
+        public void EveryPartOfTheInterfaceHasItsOwnName()
+        {
+            // The interface finds its parts by name and takes the first; a second "keys" broke the web client.
+            var uxml = System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "../../../../Assets/Srishti/Art/Hud/Hud.uxml");
+            var names = System.Text.RegularExpressions.Regex.Matches(System.IO.File.ReadAllText(uxml), " name=\"([^\"]+)\"")
+                .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).ToList();
+            Assert.That(names, Is.Not.Empty);
+            Assert.That(names, Is.Unique);
+        }
     }
 }

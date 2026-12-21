@@ -131,6 +131,7 @@ namespace Srishti.Core.Hud
                 Block.Fact("C, F", "go to the selection, follow it"),
                 Block.Fact("G", "walk on the ground, or look from above"),
                 Block.Fact("Home", "the whole world"),
+                Block.Fact("?", "all keys and mouse moves"),
             };
             if (canExit) keys.Add(Block.Fact("Ctrl + Q", "exit"));
             return keys;

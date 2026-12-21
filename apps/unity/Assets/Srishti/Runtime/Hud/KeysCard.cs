@@ -19,7 +19,8 @@ namespace Srishti.Runtime.Hud
 
         public KeysCard(VisualElement hud, Button button, bool inPage)
         {
-            (_card, _button) = (hud.Q("keys"), button);
+            // "keys" is the short list in Settings.
+            (_card, _button) = (hud.Q("keys-card"), button);
             var columns = _card.Q("keys-columns");
             foreach (var group in KeyHelp.Groups(inPage))
             {

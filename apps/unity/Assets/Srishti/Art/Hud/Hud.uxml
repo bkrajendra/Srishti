@@ -232,7 +232,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:VisualElement name="keys" class="keys-place hidden" picking-mode="Ignore">
+        <ui:VisualElement name="keys-card" class="keys-place hidden" picking-mode="Ignore">
             <ui:VisualElement class="panel keys-box">
                 <ui:Label text="Keys and mouse" class="title" />
                 <ui:VisualElement name="keys-columns" class="keys-columns" />
