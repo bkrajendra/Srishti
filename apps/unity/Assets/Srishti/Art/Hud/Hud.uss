@@ -268,15 +268,16 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 
 /* The keys card: lighter glass than the panels, so the world shows through. */
 .keys-place { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; }
-.keys-box { padding: 22px 28px 20px 28px; max-width: 94%; background-color: rgba(24, 28, 22, 0.58); }
+.keys-box { width: 1000px; max-width: 94%; max-height: 90%; padding: 22px 28px 20px 28px; background-color: rgba(24, 28, 22, 0.58); }
 .hud.blurred .keys-box { -unity-background-image-tint-color: rgba(255, 255, 255, 0.36); }
-.keys-columns { flex-direction: row; flex-wrap: wrap; margin-top: 14px; }
-.keys-column { width: 330px; margin-right: 22px; margin-bottom: 8px; }
+/* One row of columns that share the width: a wrapped row is not counted in the card's height. */
+.keys-columns { flex-direction: row; flex-shrink: 0; margin-top: 14px; }
+.keys-column { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; margin-right: 22px; margin-bottom: 8px; }
 .keys-heading { color: var(--accent); font-size: 15px; -unity-font-style: bold; margin-bottom: 8px; }
 .keys-row { flex-direction: row; align-items: center; margin-bottom: 7px; }
-.keys-chips { flex-direction: row; flex-wrap: wrap; width: 128px; flex-shrink: 0; }
+.keys-chips { flex-direction: row; flex-wrap: wrap; width: 118px; flex-shrink: 0; }
 .key { background-color: rgba(255, 255, 255, 0.14); border-width: 1px; border-color: var(--line); border-radius: 7px; padding: 2px 8px; margin: 0 5px 3px 0; font-size: 14px; -unity-font-style: bold; }
 .keys-does { font-size: 15px; white-space: normal; flex-shrink: 1; }
-.keys-foot { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 6px; }
+.keys-foot { flex-shrink: 0; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 6px; }
 .keys-foot > .note { margin: 0 16px 0 0; flex-shrink: 1; }
 .keys-foot > .pill { margin: 0; min-width: 96px; }
