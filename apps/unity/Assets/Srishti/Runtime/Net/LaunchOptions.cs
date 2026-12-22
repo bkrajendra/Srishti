@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Srishti.Runtime.Net
 {
@@ -10,7 +11,7 @@ namespace Srishti.Runtime.Net
     /// </summary>
     public static class LaunchOptions
     {
-        const int LeastFps = 10, MostFps = 240;
+        const int LeastFps = 10, MostFps = 240, LeastLoop = 60;
 
         public static string Host => Value("-srishti-host");
         public static bool Tour => WebPage.IsOne ? HasQuery("tour") : Array.IndexOf(Environment.GetCommandLineArgs(), "-srishti-tour") >= 0;
@@ -40,7 +41,11 @@ namespace Srishti.Runtime.Net
                 return;
             }
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = fps;
+            // The game runs on at 60 or more and draws only some of its frames: held to 30 itself, it now and
+            // then waited 0.4 s for the graphics card (seen in the Editor, on a GTX 1050 Ti).
+            var every = (LeastLoop + fps - 1) / fps;
+            Application.targetFrameRate = fps * every;
+            OnDemandRendering.renderFrameInterval = every;
         }
     }
 }
