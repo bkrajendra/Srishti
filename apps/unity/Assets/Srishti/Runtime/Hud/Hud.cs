@@ -39,7 +39,7 @@ namespace Srishti.Runtime.Hud
         Button _asked;
         Button _play, _step, _store, _follow, _centre, _fade;
         Icon _sky, _playIcon;
-        TextField _host, _token;
+        TextField _host;
         BlockList _finePrint;
         Flyout _flyout;
         Inspector _inspector;
@@ -47,6 +47,7 @@ namespace Srishti.Runtime.Hud
         Sound _sound;
         SoundSettings _soundSettings;
         AdminForms _forms;
+        AdminSignIn _signIn;
         Backdrop _backdrop;
         const string BlurKey = "srishti.blur";
         Minimap _minimap;
@@ -61,7 +62,6 @@ namespace Srishti.Runtime.Hud
         ScreenFit _fit;
         float _messageUntil;
         bool _asking;
-        string _tokenShown = "";
         /// <summary>Asked for while the host had yet to answer; only the last one counts.</summary>
         Func<HostApi, Awaitable<RuntimeState>> _next;
 
@@ -155,7 +155,6 @@ namespace Srishti.Runtime.Hud
             {
                 // A page is left by closing its tab.
                 foreach (var name in new[] { "exit", "quit", "loader-exit" }) Parts.Show(_root.Q(name), false);
-                _root.Q<Label>("token-note").text = "Only needed to change the world or its clock, when the host has a token. It is saved for this host in this browser as plain, unencrypted text. Leave it empty and save to remove it.";
             }
             _loader = new Loader(_hud, client, rig, () =>
             {
@@ -164,13 +163,16 @@ namespace Srishti.Runtime.Hud
             }, () => _flyout.Open == PanelId.Settings, _exit.Open);
             _forms = new AdminForms(_hud, client, _flyout, selection, Go);
             _inspector.Forms = _forms;
+            _signIn = new AdminSignIn(_hud, client.Admin, text => Say(text));
 
+            client.Admin.Changed += OnAccess;
             client.ConnectionChanged += OnConnection;
             client.Store.StatusChanged += OnStatus;
             client.Store.SnapshotApplied += ShowStatus;
             selection.Changed += OnSelected;
             selection.Updated += _inspector.Refresh;
             selection.ClickedWorld += OnClickedWorld;
+            OnAccess();
             OnConnection(client.Connection);
             OnSelected();
             return true;
@@ -193,7 +195,6 @@ namespace Srishti.Runtime.Hud
             _notice = _root.Q<Label>("notice");
             _message = _root.Q<Label>("message");
             _host = _root.Q<TextField>("host");
-            _token = _root.Q<TextField>("token");
             _play = _root.Q<Button>("play");
             _playIcon = _play.Q<Icon>();
             _step = _root.Q<Button>("step");
@@ -244,6 +245,7 @@ namespace Srishti.Runtime.Hud
         void OnDisable()
         {
             if (_root == null) return;
+            client.Admin.Changed -= OnAccess;
             client.ConnectionChanged -= OnConnection;
             client.Store.StatusChanged -= OnStatus;
             client.Store.SnapshotApplied -= ShowStatus;
@@ -424,6 +426,26 @@ namespace Srishti.Runtime.Hud
             ShowStatus();
         }
 
+        /// <summary>What changes the world shows only while the host takes changes from this viewer.</summary>
+        void OnAccess()
+        {
+            var canRun = client.Admin.IsOpen;
+            Parts.Show(_root.Q("playback"), canRun);
+            _hud.EnableInClassList("watching", !canRun);
+            _keys.Fill(canRun);
+            _flyout.ShowKeys(canRun);
+            _signIn.Refresh();
+            ShowStatus();
+            // A field that has just gone would keep the keys to itself.
+            for (var part = Focused; part != null; part = part.parent)
+                if (!Parts.Shown(part))
+                {
+                    Focused.Blur();
+                    break;
+                }
+            if (client.Admin.Problem.Length > 0) Say(client.Admin.Problem, true);
+        }
+
         void OnStatus(WorldStatus before, WorldStatus now) => ShowStatus();
 
         void ShowStatus()
@@ -483,7 +505,7 @@ namespace Srishti.Runtime.Hud
 
         void PlayOrPause()
         {
-            if (client.Store.Status is { } status) Command(api => status.Paused ? api.Resume() : api.Pause());
+            if (client.Admin.IsOpen && client.Store.Status is { } status) Command(api => status.Paused ? api.Resume() : api.Pause());
         }
 
         /// <param name="done">What to say when the host has agreed, where nothing else shows it.</param>
@@ -519,9 +541,9 @@ namespace Srishti.Runtime.Hud
                 _next = null;
                 if (e.Status == 401)
                 {
+                    client.Admin.Refused(asked);
                     if (_flyout.Open != PanelId.Settings) _flyout.Show(PanelId.Settings);
-                    Say(string.IsNullOrEmpty(client.Api.AdminToken) ? "This host needs its admin token: enter it in Settings." : "The host did not accept the admin token.", true);
-                    _token.Focus();
+                    _signIn.Focus();
                 }
                 else Say($"The host did not do it: {e.Message}", true);
             }
@@ -550,28 +572,25 @@ namespace Srishti.Runtime.Hud
         void FillSettings()
         {
             _host.SetValueWithoutNotify(client.Address ?? "");
-            _tokenShown = client.Api?.AdminToken ?? "";
-            _token.SetValueWithoutNotify(_tokenShown);
+            _signIn.Clear();
             _soundSettings.Refresh();
         }
 
         void Save()
         {
-            if (!HostAddress.TryParse(_host.value, out var host))
+            var typed = string.IsNullOrWhiteSpace(_host.value) ? null : _host.value;
+            if (!HostAddress.TryParse(typed ?? client.DefaultAddress, out var host))
             {
                 Say($"“{_host.value}” is not a host address. It looks like {HostAddress.Local} or {HostAddress.Default}.", true);
                 return;
             }
             var moves = !HostAddress.TryParse(client.Address, out var old) || old.Http != host.Http;
-            // The token shown was the old host's; another host only gets one that was typed for it.
-            if (!moves || _token.value != _tokenShown) SavedHost.SetToken(host, _token.value);
+            SavedHost.Address = typed;
             if (moves)
             {
-                SavedHost.Address = _host.value;
                 selection.Select(Pick.None);
-                client.Connect(_host.value);
+                client.Connect(typed ?? client.DefaultAddress);
             }
-            else client.Api.AdminToken = SavedHost.Token(host);
             _flyout.Show(PanelId.None);
             Say("Saved.");
         }

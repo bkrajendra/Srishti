@@ -21,7 +21,8 @@ namespace Srishti.Core.Hud
 
         /// <param name="inPage">Running in a web page: it has no edge panning and is closed with its tab.</param>
         /// <param name="byTouch">A phone or tablet, which has fingers rather than keys.</param>
-        public static IReadOnlyList<Group> Groups(bool inPage, bool byTouch = false)
+        /// <param name="canRun">The viewer may run the world's clock.</param>
+        public static IReadOnlyList<Group> Groups(bool inPage, bool byTouch = false, bool canRun = true)
         {
             if (byTouch)
                 return new[]
@@ -55,9 +56,9 @@ namespace Srishti.Core.Hud
                 .Add("F", "Follow the selection")
                 .Add("Esc", "Close a panel or clear the selection");
 
-            var world = new Group("World and panels")
-                .Add("Space", "Play or pause")
-                .Add("1 to 7", "Open a panel")
+            var world = new Group("World and panels");
+            if (canRun) world.Add("Space", "Play or pause");
+            world.Add("1 to 7", "Open a panel")
                 .Add("H", "Hide or show the interface")
                 .Add("?", "These keys");
             if (!inPage) world.Add("Ctrl+Q", "Exit");

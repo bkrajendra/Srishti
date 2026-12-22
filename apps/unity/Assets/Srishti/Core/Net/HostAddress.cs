@@ -13,6 +13,7 @@ namespace Srishti.Core.Net
         public const string Default = "https://srishti.rajendrakhope.com/live";
         /// <summary>What a host started on this computer answers at.</summary>
         public const string Local = "127.0.0.1:8080";
+        const string PublicHost = "srishti.rajendrakhope.com";
         const string StreamPath = "v1/world/stream";
 
         /// <summary>For API calls, with the base path; ends with a slash, so relative paths such as <c>v1/world/pause</c> stay under it.</summary>
@@ -49,7 +50,10 @@ namespace Srishti.Core.Net
                 default:
                     return false;
             }
-            address = new HostAddress(scheme, uri.Host, uri.Port > 0 ? uri.Port : scheme == "https" ? 443 : 80, BasePath(uri.AbsolutePath));
+            var basePath = BasePath(uri.AbsolutePath);
+            // The public site has its landing page at the root and the world under /live, over https only.
+            if (basePath == "/" && uri.IsDefaultPort && uri.Host == PublicHost) return TryParse(Default, out address);
+            address = new HostAddress(scheme, uri.Host, uri.Port > 0 ? uri.Port : scheme == "https" ? 443 : 80, basePath);
             return true;
         }
 

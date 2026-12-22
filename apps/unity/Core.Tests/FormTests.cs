@@ -50,7 +50,7 @@ namespace Srishti.Core.Tests
         [Test]
         public void Refusals_point_to_the_token()
         {
-            Assert.That(Forms.Refusal(401, "unauthorized"), Is.EqualTo("Admin token required: enter it in Settings."));
+            Assert.That(Forms.Refusal(401, "unauthorized"), Is.EqualTo("Admin token required: sign in in Settings."));
             Assert.That(Forms.Refusal(400, "max_humans too large"), Is.EqualTo("max_humans too large"));
             Assert.That(Forms.Refusal(503, ""), Is.EqualTo("The host refused (503)."));
         }

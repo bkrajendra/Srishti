@@ -21,7 +21,7 @@ namespace Srishti.Core.Hud
     /// <summary>What the forms that change the world accept, and what they say, as in the web observer (apps/web/src/ui/Spend.tsx, Limits.tsx and Mind.tsx).</summary>
     public static class Forms
     {
-        public const string NeedsToken = "Admin token required: enter it in Settings.";
+        public const string NeedsToken = "Admin token required: sign in in Settings.";
         public const string BadCap = "Enter an amount in ₹, or 0 for no cap.";
         public const string BadLimits = "Enter whole numbers above 0; people and animals together at most 5,000.";
 
