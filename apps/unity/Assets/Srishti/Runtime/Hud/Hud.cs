@@ -56,6 +56,9 @@ namespace Srishti.Runtime.Hud
         ExitPrompt _exit;
         KeysCard _keys;
         Tips _tips;
+        VisualElement _card;
+        PanelSettings _panel;
+        ScreenFit _fit;
         float _messageUntil;
         bool _asking;
         string _tokenShown = "";
@@ -139,7 +142,10 @@ namespace Srishti.Runtime.Hud
                 else if (Typing && panel == PanelId.None) Focused.Blur();
                 _forms.Refresh();
                 _root.Q("toasts").EnableInClassList("beside-flyout", panel != PanelId.None);
+                _hud.EnableInClassList("flyout-open", panel != PanelId.None);
             };
+            _panel = GetComponent<UIDocument>().panelSettings;
+            _fit = default;
             LendStyles();
             _exit = new ExitPrompt(_hud);
             _keys = new KeysCard(_hud, _root.Q<Button>("help"), WebPage.IsOne);
@@ -183,6 +189,7 @@ namespace Srishti.Runtime.Hud
             _spend = _root.Q<Label>("spend");
             _storage = _root.Q<Label>("storage");
             _more = _root.Q("more");
+            _card = _root.Q("card");
             _notice = _root.Q<Label>("notice");
             _message = _root.Q<Label>("message");
             _host = _root.Q<TextField>("host");
@@ -243,6 +250,8 @@ namespace Srishti.Runtime.Hud
             selection.Changed -= OnSelected;
             selection.Updated -= _inspector.Refresh;
             selection.ClickedWorld -= OnClickedWorld;
+            // It is an asset, which would keep the change in the Editor.
+            _panel.scale = 1;
             _loader.Dispose();
             _flyout.Dispose();
             _inspector.Dispose();
@@ -278,6 +287,7 @@ namespace Srishti.Runtime.Hud
         void Update()
         {
             if (!Bind()) return;
+            Fit();
             if (_messageUntil > 0 && Time.unscaledTime > _messageUntil) Say(null);
             _follow.EnableInClassList("chosen", rig.Following);
             if (Keyboard.current is { } keys) ReadKeys(keys);
@@ -292,6 +302,20 @@ namespace Srishti.Runtime.Hud
             _keys.OfferOnce(!_loader.IsUp && client.Store.Status != null);
             _backdrop.IsCovered = _loader.IsUp;
             _backdrop.Update();
+        }
+
+        /// <summary>Lays the interface out for the screen as it is now; phones get turned.</summary>
+        void Fit()
+        {
+            _hud.EnableInClassList("card-open", Parts.Shown(_card));
+            var height = Comfort.PageHeight;
+            var fit = ScreenFit.Of(height * Screen.width / Mathf.Max(1, Screen.height), height, Comfort.ByTouch);
+            if (fit.Equals(_fit)) return;
+            _fit = fit;
+            _panel.scale = fit.Scale;
+            _hud.EnableInClassList("upright", fit.IsUpright);
+            _hud.EnableInClassList("low", fit.IsLow);
+            _minimap.IsSmall = fit.IsUpright || fit.IsLow;
         }
 
         /// <summary>Drop-down lists open at the top of the panel, outside the interface's own styles; they get them there too.</summary>
@@ -345,6 +369,8 @@ namespace Srishti.Runtime.Hud
                 _flyout.Show(link.Panel);
                 return;
             }
+            // Upright, the panel would lie over what it leads to.
+            if (_fit.IsUpright) _flyout.Show(PanelId.None);
             selection.Select(link.Pick);
             rig.Centre();
         }

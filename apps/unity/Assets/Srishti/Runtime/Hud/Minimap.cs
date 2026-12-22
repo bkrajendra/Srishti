@@ -17,7 +17,7 @@ namespace Srishti.Runtime.Hud
     /// </summary>
     public sealed class Minimap
     {
-        const float Width = 216;
+        const float Width = 216, SmallWidth = 150;
         const float RedrawEvery = 0.2f;
         /// <summary>A click this near to a settlement means it.</summary>
         const float ClickPixels = 6;
@@ -36,7 +36,7 @@ namespace Srishti.Runtime.Hud
         Texture2D _ground;
         int _mapWidth, _mapHeight;
         float _redrawAt;
-        bool _dragging, _seesGround;
+        bool _dragging, _seesGround, _isSmall;
 
         public Minimap(VisualElement root, WorldClient client, LandscapeView landscape, Selection selection, CameraRig rig, SettlementView places)
         {
@@ -87,8 +87,26 @@ namespace Srishti.Runtime.Hud
             _ground.SetPixels32(pixels);
             _ground.Apply(false);
             _map.style.backgroundImage = new StyleBackground(_ground);
-            _map.style.width = Width;
-            _map.style.height = Mathf.Round(Width * grid.Height / grid.Width);
+            Resize();
+        }
+
+        /// <summary>Smaller where there is little room.</summary>
+        public bool IsSmall
+        {
+            set
+            {
+                if (_isSmall == value) return;
+                _isSmall = value;
+                Resize();
+            }
+        }
+
+        void Resize()
+        {
+            if (_mapWidth == 0) return;
+            var width = _isSmall ? SmallWidth : Width;
+            _map.style.width = width;
+            _map.style.height = Mathf.Round(width * _mapHeight / _mapWidth);
             _marks.MarkDirtyRepaint();
         }
 

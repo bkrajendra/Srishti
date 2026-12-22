@@ -273,8 +273,7 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 /* One row of columns that share the width: a wrapped row is not counted in the card's height. */
 .keys-columns { flex-direction: row; flex-shrink: 0; margin-top: 14px; }
 .keys-column { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; margin-right: 22px; margin-bottom: 8px; }
-.keys-columns.stacked { flex-direction: column; }
-.keys-columns.stacked > .keys-column { flex-grow: 0; flex-shrink: 0; flex-basis: auto; margin-right: 0; }
+.by-touch .keys-chips { width: 164px; }
 .keys-heading { color: var(--accent); font-size: 15px; -unity-font-style: bold; margin-bottom: 8px; }
 .keys-row { flex-direction: row; align-items: center; margin-bottom: 7px; }
 .keys-chips { flex-direction: row; flex-wrap: wrap; width: 118px; flex-shrink: 0; }
@@ -283,3 +282,42 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 .keys-foot { flex-shrink: 0; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 6px; }
 .keys-foot > .note { margin: 0 16px 0 0; flex-shrink: 1; }
 .keys-foot > .pill { margin: 0; min-width: 96px; }
+
+/* A phone or tablet held upright, or a narrow window (Core/Hud/ScreenFit.cs): the map under the top bar, the
+   selection as a sheet over the controls, which stand in two rows. */
+.upright .top { left: 10px; right: 10px; top: 10px; flex-direction: column; }
+.upright .bar { height: 48px; font-size: 15px; padding: 0 12px; }
+.upright #world-bar { align-self: stretch; }
+.upright #host-bar { align-self: flex-end; margin-top: 8px; height: 44px; padding: 0 4px 0 8px; }
+.upright .brand, .upright .world, .upright .pace { display: none; }
+.upright .bar .chip { margin-left: 8px; padding: 4px 11px; flex-shrink: 1; overflow: hidden; }
+.upright .bar .pair-of { margin: 0 6px; flex-shrink: 0; }
+.upright #date { white-space: nowrap; }
+.upright .rail { left: 10px; top: 66px; }
+.upright .more { left: 78px; right: 10px; top: 118px; width: auto; }
+.upright .notice { left: 78px; right: 10px; top: 118px; }
+.upright .beside-rail { left: 78px; right: 10px; top: 66px; bottom: 154px; width: auto; }
+.upright .flyout { padding: 14px 6px 14px 14px; }
+.upright.flyout-open #host-bar, .upright.flyout-open .right-column, .upright.flyout-open .toasts { display: none; }
+.upright .right-column { left: 10px; right: 10px; top: 118px; bottom: 154px; width: auto; flex-direction: column-reverse; }
+.upright .card { width: 100%; max-width: 560px; max-height: 44%; padding: 14px 6px 12px 16px; }
+.upright .map-buttons { display: none; }
+.upright .map { margin-right: 0; }
+.upright .toasts { left: 10px; right: 10px; bottom: 154px; width: auto; }
+.upright .foot { left: 10px; right: 10px; bottom: 10px; align-items: stretch; }
+.upright .foot-row { flex-direction: column; align-items: center; }
+.upright .playback { margin: 0 0 8px 0; }
+.upright .foot-row > #tools { margin-bottom: 0; }
+.upright .speeds .pill { padding: 7px 8px; font-size: 15px; }
+.upright .message-place { bottom: 154px; left: 10px; right: 10px; }
+.upright .banner-place { left: 10px; right: 10px; top: 30%; }
+.upright .loader-foot { max-width: 100%; }
+.upright .loader-problem { max-width: 94%; }
+.upright .keys-box { width: 440px; padding: 18px 20px 16px 20px; }
+.upright .keys-columns { flex-direction: column; }
+.upright .keys-column { flex-grow: 0; flex-shrink: 0; flex-basis: auto; margin-right: 0; }
+
+/* A phone held across. */
+.low .toasts { bottom: 96px; }
+.low.card-open .minimap { display: none; }
+.upright.card-open .toasts, .low.card-open .toasts { display: none; }

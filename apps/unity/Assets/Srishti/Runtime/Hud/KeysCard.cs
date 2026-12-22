@@ -23,8 +23,7 @@ namespace Srishti.Runtime.Hud
             // "keys" is the short list in Settings.
             (_card, _button) = (hud.Q("keys-card"), button);
             var columns = _card.Q("keys-columns");
-            // A phone held upright has no room for them side by side.
-            columns.EnableInClassList("stacked", Comfort.ByTouch);
+            columns.EnableInClassList("by-touch", Comfort.ByTouch);
             if (Comfort.ByTouch) _card.Q<Label>("keys-title").text = "Moving around";
             foreach (var group in KeyHelp.Groups(inPage, Comfort.ByTouch))
             {
