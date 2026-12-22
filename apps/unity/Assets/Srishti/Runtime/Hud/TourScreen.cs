@@ -3,6 +3,7 @@ using Srishti.Runtime.View;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using Cursor = UnityEngine.Cursor;
 
 namespace Srishti.Runtime.Hud
 {
