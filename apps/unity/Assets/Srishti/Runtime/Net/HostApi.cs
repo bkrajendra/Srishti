@@ -84,13 +84,29 @@ namespace Srishti.Runtime.Net
         public Awaitable<OkResponse> AssignModel(long person, string model) =>
             Post<OkResponse>($"v1/agents/{person}/model", new AssignModelRequest { Model = model });
 
+        /// <summary>Whether the host takes commands with this token, or with none; Unknown when it gives no clear answer.</summary>
+        public async Awaitable<AdminAccess> Check(string token)
+        {
+            try
+            {
+                await Post<RuntimeState>("v1/world/step", new StepRequest { Ticks = 0 }, token);
+            }
+            catch (HostApiException e)
+            {
+                return Admin.Read(e.Status, !string.IsNullOrEmpty(token));
+            }
+            return AdminAccess.Unknown;
+        }
+
         async Awaitable<T> Get<T>(string path, CancellationToken cancel)
         {
             using var request = UnityWebRequest.Get(new Uri(_host.Http, path));
             return await Send<T>(request, cancel);
         }
 
-        async Awaitable<T> Post<T>(string path, object body = null)
+        Awaitable<T> Post<T>(string path, object body = null) => Post<T>(path, body, AdminToken);
+
+        async Awaitable<T> Post<T>(string path, object body, string token)
         {
             using var request = new UnityWebRequest(new Uri(_host.Http, path), UnityWebRequest.kHttpVerbPOST);
             request.downloadHandler = new DownloadHandlerBuffer();
@@ -99,7 +115,7 @@ namespace Srishti.Runtime.Net
                 request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(SrishtiJson.Write(body)));
                 request.SetRequestHeader("Content-Type", "application/json");
             }
-            if (!string.IsNullOrEmpty(AdminToken)) request.SetRequestHeader("Authorization", "Bearer " + AdminToken);
+            if (!string.IsNullOrEmpty(token)) request.SetRequestHeader("Authorization", "Bearer " + token);
             // A command may already have taken effect, so it is never abandoned halfway.
             return await Send<T>(request, CancellationToken.None);
         }

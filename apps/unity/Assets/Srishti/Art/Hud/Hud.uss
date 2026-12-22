@@ -330,6 +330,8 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 .upright .foot-row > #tools { margin-bottom: 0; }
 .upright .speeds .pill { padding: 7px 8px; font-size: 15px; }
 .upright .message-place { bottom: 154px; left: 10px; right: 10px; }
+/* No playback bar while only watching: what stands on it comes down. */
+.upright.watching .beside-rail, .upright.watching .right-column, .upright.watching .toasts, .upright.watching .message-place { bottom: 82px; }
 .upright .banner-place { left: 10px; right: 10px; top: 30%; }
 .upright .loader-foot { max-width: 100%; }
 .upright .loader-problem { max-width: 94%; }
