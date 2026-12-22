@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Srishti.Core.Figures;
 using Srishti.Core.Hud;
 using Srishti.Core.Landscape;
 using Srishti.Core.Protocol;
@@ -38,6 +39,8 @@ namespace Srishti.Core.Tour
         const float SameArea = 260;
         /// <summary>Distance at which a place is half as welcome as one close by.</summary>
         const float HalfAsGoodAt = 900;
+        /// <summary>Beyond the edge of the map there is only distant scenery: metres of map wanted behind a place, and the least share of them behind a mountain or lake.</summary>
+        const float WithinMap = 700, LeastMapBehind = 0.6f;
         /// <summary>Places looked at closely for each stop, and ways to film each.</summary>
         const int Looked = 9, Bearings = 8;
         /// <summary>Kept clear of the map's edge, beyond which there is only scenery.</summary>
@@ -45,7 +48,7 @@ namespace Srishti.Core.Tour
         /// <summary>A shot of someone must show them at least this clearly.</summary>
         const float LeastForFollow = 0.5f;
         /// <summary>Tiles a second up to which someone counts as staying where they are, and metres around in which another is found in their stead.</summary>
-        const float Still = 0.15f, Instead = 80;
+        const float Still = 0.03f, Instead = 80;
 
         /// <summary>Something that has just happened, worth going to.</summary>
         sealed class News
@@ -297,7 +300,8 @@ namespace Srishti.Core.Tour
 
         bool IsStill(long id)
         {
-            if (_scene.Store.Entities[id].Target != null) return false;
+            var entity = _scene.Store.Entities[id];
+            if (entity.Target != null || TimeLapse.Runs(entity.Activity)) return false;
             var (x, y) = _scene.Tracks.Velocity(id);
             return x * x + y * y < Still * Still;
         }
@@ -412,6 +416,7 @@ namespace Srishti.Core.Tour
             {
                 var off = 360f / Bearings * i;
                 var shot = Around(stop, kind, here + off * side, side);
+                if (stop.About is StopKind.Mountain or StopKind.Lake && MapBehind(shot) < LeastMapBehind) continue;
                 var turned = Math.Abs((float)Math.IEEERemainder(off, 360));
                 var quality = Quality(shot) * (1 - turned / 360);
                 if (best != null && quality <= most) continue;
@@ -576,8 +581,6 @@ namespace Srishti.Core.Tour
         public float Quality(Shot shot)
         {
             const int looks = 5;
-            // Beyond the edge of the map there is only distant scenery.
-            const float within = 700;
             float sum = 0;
             for (var i = 0; i < looks; i++)
             {
@@ -590,11 +593,30 @@ namespace Srishti.Core.Tour
                 var away = Vector3.Distance(eye, pose.LookAt);
                 var clear = _scene.Floor.Sight(eye, pose.LookAt);
                 var ahead = Bearing(eye, pose.LookAt);
-                float far = 50;
-                while (far < within && Inside(eye + Moves.Out(ahead, far))) far += 50;
-                sum += (0.15f + 0.85f * far / within) * clear * (1 - 0.7f * Math.Min(1, lifted / Math.Max(6, away * 0.6f))) * (0.65f + 0.35f * Kindness(ahead));
+                sum += (0.15f + 0.85f * MapAhead(eye, ahead)) * clear * (1 - 0.7f * Math.Min(1, lifted / Math.Max(6, away * 0.6f))) * (0.65f + 0.35f * Kindness(ahead));
             }
             return sum / looks;
+        }
+
+        /// <summary>The share of <see cref="WithinMap"/> that lies on the map this way.</summary>
+        float MapAhead(Vector3 eye, float bearing)
+        {
+            const float step = 50;
+            float far = step;
+            while (far < WithinMap && Inside(eye + Moves.Out(bearing, far))) far += step;
+            return far / WithinMap;
+        }
+
+        /// <summary>The least of it at the start, in the middle and at the end of a shot.</summary>
+        float MapBehind(Shot shot)
+        {
+            float least = 1;
+            for (var i = 0; i < 3; i++)
+            {
+                var pose = shot.Pose(shot.Seconds * i / 2);
+                least = Math.Min(least, MapAhead(pose.Eye, Bearing(pose.Eye, pose.LookAt)));
+            }
+            return least;
         }
 
         /// <summary>From 0, looking into a high sun, to 1 with the light from the side or behind.</summary>

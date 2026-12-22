@@ -25,6 +25,8 @@ namespace Srishti.Core.Tour
         const float LostSeconds = 2.5f, LeastFollow = 5, TooFar = 27;
         /// <summary>Whom it is about to film is looked at again so many seconds before it is there, and once more.</summary>
         const float FirstLook = 9, LastLook = 5;
+        /// <summary>A shot of someone begins when the drone is this near to where it films from, or has been waited for so long.</summary>
+        const float NearEnough = 6, LongestWait = 6;
         /// <summary>Degrees from top to bottom of the picture: for the land, and for someone, who is small. It opens again, by so many degrees for each that they are off its middle.</summary>
         public const float Wide = 55;
         const float Close = 34, OpensFrom = 6, OpensBy = 2, ZoomAgility = 0.9f;
@@ -38,7 +40,7 @@ namespace Srishti.Core.Tour
         readonly DroneFlight _drone;
         Shot _shot;
         /// <summary>Seconds on the way to the shot, and how long that takes; then seconds into the shot.</summary>
-        float _travelled, _travel, _time, _lost;
+        float _travelled, _travel, _time, _lost, _waited;
         float _view = Wide, _viewSpeed;
         int _looks;
         double _now;
@@ -96,7 +98,7 @@ namespace Srishti.Core.Tour
             var far = Flat(start, _from);
             var pace = SlowTravel + (FastTravel - SlowTravel) * Math.Min(1, far / 1200);
             _travel = Boom.Clamp(far / pace, ShortestTravel, LongestTravel);
-            (_travelled, _time, _lost) = (0, 0, 0);
+            (_travelled, _time, _lost, _waited) = (0, 0, 0, 0);
         }
 
         void Meet()
@@ -155,8 +157,9 @@ namespace Srishti.Core.Tour
             if (IsTravelling) LookAgain();
             if (IsTravelling)
             {
-                _travelled += dt;
-                var to = Begin(Math.Max(_travelled - _travel, -LeadIn));
+                var to = Begin(Math.Max(_travelled + dt - _travel, -LeadIn));
+                var isLate = _seen != null && _travelled + dt >= _travel && Vector3.Distance(_drone.Eye, to.Eye) > NearEnough && (_waited += dt) < LongestWait;
+                if (!isLate) _travelled += dt;
                 var share = Boom.Clamp(Moves.Ease(_travelled / _travel), 0, 1);
                 var eye = Vector3.Lerp(_from, to.Eye, share);
                 // Over a long way it climbs, for the view.
