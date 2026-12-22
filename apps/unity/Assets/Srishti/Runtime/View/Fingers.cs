@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Srishti.Core.View;
 using UnityEngine;
 using UnityEngine.InputSystem.EnhancedTouch;
+using Finger = Srishti.Core.View.Finger;
 using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace Srishti.Runtime.View
