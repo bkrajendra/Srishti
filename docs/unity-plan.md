@@ -147,6 +147,14 @@ UI Toolkit (UXML and USS) for its virtualised `ListView` (500-person lists), tab
 
 Cinemachine 3. Two modes: **overview** (orbit, pan, zoom from treetop height up to the whole world, terrain-aware so it never clips into hills) and **ground** (low, close camera for looking at the landscape and following a person). Follow, centre on selection, whole world and minimap jump. Picking by raycast on terrain, then the nearest entity within a screen radius.
 
+A third mode is the **drone tour** (`Core/Tour`, tested without Unity): one unbroken, endless flight.
+
+- `ShotFinder` draws stops by chance from settlements, people, animals, rivers, lakes, woods, mountains and wide views. It prefers what was not shown lately and is near, and picks the bearing with the clearest sight and the kindest light. Notable events draw it to where they happened. Above two world minutes a second it follows nobody.
+- `Moves` has the shots: orbit, approach, rise, follow, along a river, over woods, pan.
+- `FlightFloor` is the least height over land, trees and roofs, with gentle slopes, so the flight never goes through anything or climbs steeply.
+- `DroneFlight` gives the drone weight: critically damped, at most 16° of turn a second, and a long frame slows it rather than making it jump.
+- It must run unattended for days: it survives reconnects and a change of world, and keeps the computer awake. `-srishti-tour` starts it and `-srishti-fps` leaves GPU time for a streaming program. Streaming itself is left to OBS ([youtube-stream.md](youtube-stream.md)).
+
 ## 3. Project layout
 
 ```
