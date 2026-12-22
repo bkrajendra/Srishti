@@ -14,8 +14,8 @@ namespace Srishti.Runtime.Hud
 {
     /// <summary>
     /// The forms that change the world: the monthly spend cap in the Minds panel, the population
-    /// limits in Settings and the model a person thinks with on their Mind tab. Anyone can see what
-    /// they show; the host takes a change only with the admin token from Settings.
+    /// limits in Settings and the model a person thinks with on their Mind tab. They show only to a viewer
+    /// the host takes changes from (<see cref="AdminDoor"/>).
     /// </summary>
     public sealed class AdminForms
     {
@@ -67,20 +67,21 @@ namespace Srishti.Runtime.Hud
         }
 
         /// <summary>Whether a person's model can be changed here, so the card need not say it as well.</summary>
-        public bool CanChooseModel => _registry != null && _client.Store.Status?.Cognition is { Enabled: true };
+        public bool CanChooseModel => _client.Admin.IsOpen && _registry != null && _client.Store.Status?.Cognition is { Enabled: true };
 
         public void Refresh()
         {
             var status = _client.Store.Status;
             var cognition = status?.Cognition;
-            Parts.Show(_spend, _flyout.Open == PanelId.Minds && cognition is { Enabled: true });
+            var isOpen = _client.Admin.IsOpen;
+            Parts.Show(_spend, isOpen && _flyout.Open == PanelId.Minds && cognition is { Enabled: true });
             if (cognition != null)
             {
                 _cap.textEdition.placeholder = cognition.MonthlyCapInr > 0 ? cognition.MonthlyCapInr.ToString("0.##") : "none";
                 Parts.Show(_configCap, cognition.CapSource == "admin");
             }
 
-            Parts.Show(_limits, status is { MaxHumans: > 0 });
+            Parts.Show(_limits, isOpen && status is { MaxHumans: > 0 });
             if (status is { MaxHumans: > 0 })
             {
                 _limitsBlocks.Show(Forms.Limits(status));
@@ -96,7 +97,7 @@ namespace Srishti.Runtime.Hud
         public void ShowModel(bool onMindTab)
         {
             var record = _selection.Record;
-            var shown = onMindTab && record?.Human != null && _client.Store.Status?.Cognition is { Enabled: true };
+            var shown = onMindTab && _client.Admin.IsOpen && record?.Human != null && _client.Store.Status?.Cognition is { Enabled: true };
             if (shown) AskModels();
             shown &= _registry != null;
             Parts.Show(_model, shown);
@@ -186,13 +187,13 @@ namespace Srishti.Runtime.Hud
             });
         }
 
-        static void Tell(Label problem, string text)
+        internal static void Tell(Label problem, string text)
         {
             problem.text = text;
             Parts.Show(problem, !string.IsNullOrEmpty(text));
         }
 
-        static void OnEnter(KeyDownEvent e, Action act)
+        internal static void OnEnter(KeyDownEvent e, Action act)
         {
             if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
             act();
@@ -220,6 +221,7 @@ namespace Srishti.Runtime.Hud
             catch (HostApiException e)
             {
                 Tell(problem, Forms.Refusal(e.Status, e.Message));
+                if (e.Status == 401) _client.Admin.Refused(api);
             }
             finally
             {

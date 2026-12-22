@@ -30,7 +30,7 @@ namespace Srishti.Runtime.Hud
         readonly TextField _search;
         readonly ListView _names;
         readonly Button _live, _chronicle, _older;
-        readonly BlockList _blocks;
+        readonly BlockList _blocks, _keys;
         readonly CallLog _log;
         readonly Dictionary<PanelId, Button> _rail = new();
         readonly List<(long Id, string Name)> _folk = new();
@@ -83,7 +83,7 @@ namespace Srishti.Runtime.Hud
                 _chronicleShown += ChroniclePage;
                 Refresh();
             };
-            new BlockList(_root.Q("keys"), go).Show(WorldPanels.Keys(canExit: !WebPage.IsOne));
+            _keys = new BlockList(_root.Q("keys"), go);
 
             _search = _root.Q<TextField>("search");
             _search.textEdition.placeholder = "Search by name";
@@ -108,6 +108,9 @@ namespace Srishti.Runtime.Hud
             _log.Close();
             _askingChronicle?.Cancel();
         }
+
+        /// <param name="canRun">The viewer may run the world's clock.</param>
+        public void ShowKeys(bool canRun) => _keys.Show(WorldPanels.Keys(canExit: !WebPage.IsOne, canRun));
 
         public void Toggle(PanelId panel) => Show(Open == panel ? PanelId.None : panel);
 

@@ -117,14 +117,13 @@ namespace Srishti.Core.Hud
         }
 
         /// <param name="canExit">Not in a browser, where a tab is closed instead.</param>
-        public static List<Block> Keys(bool canExit)
+        public static List<Block> Keys(bool canExit, bool canRun)
         {
             var keys = new List<Block>
             {
                 Block.Fact("1 to 7", "open a panel"),
                 Block.Fact("Esc", "close the panel, then the selection"),
                 Block.Fact("H", "hide everything, or show it again"),
-                Block.Fact("Space", "play or pause"),
                 Block.Fact("W A S D", "move; so do the arrows, faster with Shift"),
                 Block.Fact("Drag", "move the land; with Alt, or right drag, turn"),
                 Block.Fact("Wheel", "nearer or further"),
@@ -133,6 +132,7 @@ namespace Srishti.Core.Hud
                 Block.Fact("Home", "the whole world"),
                 Block.Fact("?", "all keys and mouse moves"),
             };
+            if (canRun) keys.Insert(3, Block.Fact("Space", "play or pause"));
             if (canExit) keys.Add(Block.Fact("Ctrl + Q", "exit"));
             return keys;
         }

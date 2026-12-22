@@ -183,6 +183,14 @@ namespace Srishti.Core.Tests
         }
 
         [Test]
+        public void WhoOnlyWatchesIsNotToldOfThePlayKey()
+        {
+            var rows = KeyHelp.Groups(false, canRun: false).SelectMany(g => g.Rows).Select(r => r.Keys).ToList();
+            Assert.That(rows, Does.Not.Contain("Space").And.Contain("1 to 7"));
+            Assert.That(WorldPanels.Keys(canExit: true, canRun: false).Count, Is.EqualTo(WorldPanels.Keys(canExit: true, canRun: true).Count - 1));
+        }
+
+        [Test]
         public void ATouchScreenGetsTheFingerMovesInsteadOfTheKeys()
         {
             var rows = KeyHelp.Groups(true, byTouch: true).SelectMany(g => g.Rows).ToList();

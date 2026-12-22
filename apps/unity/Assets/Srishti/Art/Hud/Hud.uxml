@@ -89,11 +89,23 @@
                         <ui:Label text="Host" class="heading" />
                         <ui:Label text="Address" class="field-name" />
                         <ui:TextField name="host" />
-                        <ui:Label text="Admin token" class="field-name" />
-                        <ui:TextField name="token" password="true" />
-                        <ui:Label name="token-note" text="Only needed to change the world or its clock, when the host has a token. It is saved for this host on this computer as plain, unencrypted text in your user profile. Leave it empty and save to remove it." class="note" />
+                        <ui:Label text="Leave it empty for the public world." class="note" />
                         <ui:VisualElement class="chips">
                             <ui:Button name="save" text="Save" class="pill chosen" />
+                        </ui:VisualElement>
+                        <ui:Label text="Admin" class="heading" />
+                        <ui:Label name="admin-state" class="note" />
+                        <ui:VisualElement name="admin-form">
+                            <ui:Label text="Admin token" class="field-name" />
+                            <ui:TextField name="token" password="true" />
+                            <ui:Label name="token-note" class="note" />
+                            <ui:VisualElement class="chips">
+                                <ui:Button name="sign-in" text="Sign in" focusable="false" class="pill chosen" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label name="admin-problem" class="problem hidden" />
+                        <ui:VisualElement class="chips">
+                            <ui:Button name="sign-out" text="Sign out" focusable="false" class="pill hidden" />
                         </ui:VisualElement>
                         <ui:VisualElement name="limits" class="hidden">
                             <ui:Label text="Population limits" class="heading" />

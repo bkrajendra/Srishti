@@ -28,6 +28,8 @@ namespace Srishti.Runtime.World
         public MoverTracks Tracks { get; private set; }
         /// <summary>Single calls to the current host.</summary>
         public HostApi Api { get; private set; }
+        /// <summary>Whether this viewer may change the world there.</summary>
+        public AdminDoor Admin { get; } = new();
         public ConnectionState Connection { get; private set; } = new();
         public event Action<ConnectionState> ConnectionChanged;
 
@@ -37,8 +39,11 @@ namespace Srishti.Runtime.World
         {
             var args = Environment.GetCommandLineArgs();
             var at = Array.IndexOf(args, HostArgument);
-            Connect(at >= 0 && at + 1 < args.Length ? args[at + 1] : SavedHost.Address ?? WebPage.Host ?? host);
+            Connect(at >= 0 && at + 1 < args.Length ? args[at + 1] : SavedHost.Address ?? DefaultAddress);
         }
+
+        /// <summary>The public world, or for a web page the host on its own site.</summary>
+        public string DefaultAddress => WebPage.Host ?? host;
 
         /// <summary>The host as it was asked for; null before that.</summary>
         public string Address { get; private set; }
@@ -56,6 +61,7 @@ namespace Srishti.Runtime.World
             Address = address;
             Connection = new ConnectionState();
             HasAddress = HostAddress.TryParse(address, out _);
+            Admin.Meet(null, null);
             Leaving?.Invoke();
             if (!HostAddress.TryParse(address, out var parsed))
             {
@@ -63,6 +69,7 @@ namespace Srishti.Runtime.World
                 return;
             }
             Api = new HostApi(parsed) { AdminToken = SavedHost.Token(parsed) };
+            Admin.Meet(parsed, Api);
             _stream = new WorldStream(parsed.Stream);
             if (_view is { } view) SetView(view);
             _stream.Start();
@@ -79,12 +86,14 @@ namespace Srishti.Runtime.World
         {
             Tracks.SetTime(Time.realtimeSinceStartupAsDouble * 1000);
             _stream?.Drain(ApplyBudget, Store.Apply, OnConnection);
+            Admin.Update(Connection.Phase == ConnectionPhase.Connected);
         }
 
         void OnDestroy() => _stream?.Dispose();
 
         void OnConnection(ConnectionState state)
         {
+            if (state.Phase == ConnectionPhase.Connected && Connection.Phase != ConnectionPhase.Connected) Admin.Recheck();
             Connection = state;
             if (state.Phase == ConnectionPhase.Incompatible || state.Phase == ConnectionPhase.Disconnected && state.Attempt == 1)
                 Debug.LogWarning($"Not connected to the host: {state.Reason}", this);
