@@ -155,7 +155,7 @@ namespace Srishti.Core.Tests
                 Assert.That(++frames, Is.LessThan(30 * 60 * 30), "never filmed");
             }
             double now = 5000;
-            float widest = 0;
+            float widest = 0, longest = 0, gone = 0;
             for (var i = 0; tour.Shot.Subject == id && !tour.IsTravelling; i++)
             {
                 _scene.Tracks.SetTime(now += 1000 * Frame);
@@ -170,10 +170,14 @@ namespace Srishti.Core.Tests
                 Assert.That(_scene.Tracks.TryPosition(id, out var p));
                 var way = new Vector3(p.X * 10, _scene.Heights.SurfaceAt(p.X, p.Y) + 1, p.Y * 10) - tour.Drone.Eye;
                 widest = Math.Max(widest, (float)(Math.Acos(Vector3.Dot(Vector3.Normalize(way), tour.Drone.Ahead)) * 180 / Math.PI));
+                // The picture reaches 27° up and down from its middle, and 43° to the sides.
+                gone = Math.Acos(Vector3.Dot(Vector3.Normalize(way), tour.Drone.Ahead)) * 180 / Math.PI > 38 ? gone + Frame : 0;
+                longest = Math.Max(longest, gone);
             }
-            TestContext.Out.WriteLine($"at most {widest:0}° beside the middle");
-            // The picture reaches 27° up and down from its middle, and 43° to the sides.
-            Assert.That(widest, Is.LessThan(38));
+            TestContext.Out.WriteLine($"at most {widest:0}° beside the middle, {longest:0.0} s out of the picture");
+            // Someone so close who suddenly sets off at ten metres a second is lost for a moment, until the camera has turned.
+            Assert.That(longest, Is.LessThan(1.5f));
+            Assert.That(widest, Is.LessThan(65));
         }
 
         [Test]

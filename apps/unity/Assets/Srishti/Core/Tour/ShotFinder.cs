@@ -47,8 +47,10 @@ namespace Srishti.Core.Tour
         const float EdgeMetres = 60, StreamEdgeMetres = 20;
         /// <summary>A shot of someone must show them at least this clearly.</summary>
         const float LeastForFollow = 0.5f;
+        /// <summary>Metres that the ground rises for each across, from which it is steep; and by which a mountain is above the camera for each that it is away.</summary>
+        const float Steep = 0.45f, MountainAbove = 0.12f;
         /// <summary>Tiles a second up to which someone counts as staying where they are, and metres around in which another is found in their stead.</summary>
-        const float Still = 0.03f, Instead = 80;
+        const float Still = 0.03f, Instead = 120;
 
         /// <summary>Something that has just happened, worth going to.</summary>
         sealed class News
@@ -177,7 +179,7 @@ namespace Srishti.Core.Tour
         public Shot Next(Vector3 eye, float yaw, double now)
         {
             _news.RemoveAll(n => n.Until < now);
-            var stops = Stops().Select(s => (Stop: s, Worth: s.Weight * Fresh(s) * Near(s.Place, eye) * (0.55f + 0.9f * Chance())))
+            var stops = Stops().Select(s => (Stop: s, Worth: s.Weight * Fresh(s) * Near(s.Place, eye, s.About is StopKind.Person or StopKind.Animal) * (0.55f + 0.9f * Chance())))
                 .OrderByDescending(s => s.Worth).Take(Looked).ToList();
             Shot best = null;
             float most = 0;
@@ -247,7 +249,7 @@ namespace Srishti.Core.Tour
         /// <summary>A few finished buildings, each for itself.</summary>
         void Buildings(List<Stop> stops)
         {
-            var all = _scene.Store.Entities.Values.Where(e => e.Record.Body is StructureBody { Complete: true } b && b.Kind != "palisade").ToList();
+            var all = _scene.Store.Entities.Values.Where(e => e.Record.Body is StructureBody { Complete: true } b && b.Kind is not ("palisade" or "store_pit")).ToList();
             for (var i = 0; i < 3 && all.Count > 0; i++)
             {
                 var entity = all[_dice.Next(all.Count)];
@@ -281,7 +283,10 @@ namespace Srishti.Core.Tour
             var isPerson = entity.Record.Body is HumanBody;
             // Too small to make out from the air.
             if (entity.Record.Body is AnimalBody { Species: Species.Rabbit }) return null;
-            var weight = isPerson ? isBusy ? 5 : 2.5f : 2.2f;
+            var weight = isPerson ? isBusy ? 7 : 4 : 3.5f;
+            // On a steep slope the camera looks down at the ground, and whoever stands there seems to hang in the air.
+            float d = TileSpace.ToTiles(2), east = _scene.Heights.At(at.X + d, at.Y) - _scene.Heights.At(at.X - d, at.Y), north = _scene.Heights.At(at.X, at.Y + d) - _scene.Heights.At(at.X, at.Y - d);
+            if (MathF.Sqrt(east * east + north * north) / 4 > Steep) weight *= 0.3f;
             // Of those out of sight the host has not told lately.
             if (!isKnown) weight *= 0.5f;
             // Those in company make the better picture.
@@ -395,7 +400,8 @@ namespace Srishti.Core.Tour
             return fresh;
         }
 
-        static float Near(Vector3 place, Vector3 eye) => 1 / (1 + Flat(place, eye) / HalfAsGoodAt);
+        /// <summary>Someone far off has often left by the time the drone is there.</summary>
+        static float Near(Vector3 place, Vector3 eye, bool mayLeave) => 1 / (1 + Flat(place, eye) / (mayLeave ? HalfAsGoodAt / 3 : HalfAsGoodAt));
 
         /// <summary>The best way to show a place, and how good it is; about 1 for a clear view in fair light.</summary>
         (Shot Shot, float Quality) Film(Stop stop, Vector3 eye, float yaw)
@@ -418,11 +424,12 @@ namespace Srishti.Core.Tour
                 var shot = Around(stop, kind, here + off * side, side);
                 if (stop.About is StopKind.Mountain or StopKind.Lake && MapBehind(shot) < LeastMapBehind) continue;
                 var turned = Math.Abs((float)Math.IEEERemainder(off, 360));
-                var quality = Quality(shot) * (1 - turned / 360);
-                if (best != null && quality <= most) continue;
+                var seen = Quality(shot);
+                var quality = seen * (1 - turned / 360);
+                if (kind == ShotKind.Follow && seen < LeastForFollow || best != null && quality <= most) continue;
                 (best, most) = (shot, quality);
             }
-            return kind == ShotKind.Follow && most < LeastForFollow ? (null, 0) : (best, most);
+            return (best, most);
         }
 
         ShotKind Kind(Stop stop)
@@ -430,8 +437,8 @@ namespace Srishti.Core.Tour
             if (stop.About is StopKind.Person or StopKind.Animal) return ShotKind.Follow;
             var last = _past.Count > 0 ? _past[^1].Kind : ShotKind.Vista;
             ShotKind kind;
-            // A building is soon small when the drone rises from it.
-            do kind = (ShotKind)_dice.Next(stop.About == StopKind.Building ? 2 : 3);
+            // Houses are soon small when the drone rises from them, and from over a mountain it sees past the edge of the map.
+            do kind = (ShotKind)_dice.Next(stop.About == StopKind.Lake ? 3 : 2);
             while (kind == last);
             return kind;
         }
@@ -447,7 +454,7 @@ namespace Srishti.Core.Tour
                 case ShotKind.Follow:
                     var isSmall = stop.About == StopKind.Animal;
                     shot.Seconds = 26;
-                    shot.Pose = Moves.Orbit(place, bearing, isSmall ? 9 : 11, isSmall ? 3.2f : 4, 2.2f * side);
+                    shot.Pose = Moves.Orbit(place, bearing, isSmall ? 9 : 11, isSmall ? 2.2f : 3, 2.2f * side);
                     break;
                 case ShotKind.Orbit:
                     var away = 16 + size * 1.5f;
@@ -463,6 +470,17 @@ namespace Srishti.Core.Tour
                     shot.Seconds = 26;
                     shot.Pose = Moves.Glide(place, bearing, 30 * side, (12 + size * 0.85f, 4 + size * 0.2f), (100 + size * 1.9f, 55 + size * 0.8f), shot.Seconds);
                     break;
+            }
+            if (stop.About == StopKind.Mountain)
+            {
+                // From below, so that it stands against the sky.
+                var level = shot.Pose;
+                shot.Pose = t =>
+                {
+                    var eye = level(t).Eye;
+                    eye.Y = place.Y - MountainAbove * Flat(eye, place);
+                    return new CameraPose(eye, place);
+                };
             }
             return shot;
         }
@@ -593,7 +611,7 @@ namespace Srishti.Core.Tour
                 var away = Vector3.Distance(eye, pose.LookAt);
                 var clear = _scene.Floor.Sight(eye, pose.LookAt);
                 var ahead = Bearing(eye, pose.LookAt);
-                sum += (0.15f + 0.85f * MapAhead(eye, ahead)) * clear * (1 - 0.7f * Math.Min(1, lifted / Math.Max(6, away * 0.6f))) * (0.65f + 0.35f * Kindness(ahead));
+                sum += (shot.Kind == ShotKind.Follow ? 1 : 0.15f + 0.85f * MapAhead(eye, ahead)) * clear * (1 - 0.7f * Math.Min(1, lifted / Math.Max(6, away * 0.6f))) * (0.65f + 0.35f * Kindness(ahead));
             }
             return sum / looks;
         }

@@ -25,8 +25,10 @@ namespace Srishti.Core.Tour
         const float LostSeconds = 2.5f, LeastFollow = 5, TooFar = 27;
         /// <summary>Whom it is about to film is looked at again so many seconds before it is there, and once more.</summary>
         const float FirstLook = 9, LastLook = 5;
-        /// <summary>A shot of someone begins when the drone is this near to where it films from, or has been waited for so long.</summary>
-        const float NearEnough = 6, LongestWait = 6;
+        /// <summary>A shot of someone begins when the drone is this near to where it films from and they are within so many degrees of the middle, or has been waited for so long.</summary>
+        const float NearEnough = 6, InView = 15, LongestWait = 6;
+        /// <summary>Deep below the high floor it goes up more than on, down to this share of its pace: metres at which it is slowest.</summary>
+        const float Slowest = 0.35f, Deep = 50;
         /// <summary>Degrees from top to bottom of the picture: for the land, and for someone, who is small. It opens again, by so many degrees for each that they are off its middle.</summary>
         public const float Wide = 55;
         const float Close = 34, OpensFrom = 6, OpensBy = 2, ZoomAgility = 0.9f;
@@ -40,7 +42,7 @@ namespace Srishti.Core.Tour
         readonly DroneFlight _drone;
         Shot _shot;
         /// <summary>Seconds on the way to the shot, and how long that takes; then seconds into the shot.</summary>
-        float _travelled, _travel, _time, _lost, _waited;
+        float _travelled, _travel, _time, _lost, _waited, _flown;
         float _view = Wide, _viewSpeed;
         int _looks;
         double _now;
@@ -98,7 +100,7 @@ namespace Srishti.Core.Tour
             var far = Flat(start, _from);
             var pace = SlowTravel + (FastTravel - SlowTravel) * Math.Min(1, far / 1200);
             _travel = Boom.Clamp(far / pace, ShortestTravel, LongestTravel);
-            (_travelled, _time, _lost, _waited) = (0, 0, 0, 0);
+            (_travelled, _time, _lost, _waited, _flown) = (0, 0, 0, 0, 0);
         }
 
         void Meet()
@@ -119,7 +121,7 @@ namespace Srishti.Core.Tour
                 _shot = shot;
                 Meet();
             }
-            else Depart();
+            else if (_looks == 2) Depart();
         }
 
         /// <summary>Closer in on someone, as far as they keep to the middle.</summary>
@@ -128,9 +130,7 @@ namespace Srishti.Core.Tour
             var goal = Wide;
             if (!IsTravelling && _seen is { } at)
             {
-                var towards = Vector3.Dot(Vector3.Normalize(at - _drone.Eye), _drone.Ahead);
-                var off = MathF.Acos(Boom.Clamp(towards, -1, 1)) * 180 / MathF.PI;
-                goal = Boom.Clamp(Close + (off - OpensFrom) * OpensBy, Close, Wide);
+                goal = Boom.Clamp(Close + (Off(at) - OpensFrom) * OpensBy, Close, Wide);
             }
             DroneFlight.Pull(ref _view, ref _viewSpeed, goal, ZoomAgility, dt);
         }
@@ -157,16 +157,19 @@ namespace Srishti.Core.Tour
             if (IsTravelling) LookAgain();
             if (IsTravelling)
             {
-                var to = Begin(Math.Max(_travelled + dt - _travel, -LeadIn));
-                var isLate = _seen != null && _travelled + dt >= _travel && Vector3.Distance(_drone.Eye, to.Eye) > NearEnough && (_waited += dt) < LongestWait;
-                if (!isLate) _travelled += dt;
+                _flown += dt;
+                var on = dt;
+                if (_travel - _travelled > 2 * DescentSeconds) on *= Boom.Clamp(1 - (_scene.Floor.At(_drone.Eye.X, _drone.Eye.Z) - _drone.Eye.Y) / Deep, Slowest, 1);
+                var to = Begin(Math.Max(_travelled + on - _travel, -LeadIn));
+                var isLate = _seen != null && _travelled + on >= _travel && (Vector3.Distance(_drone.Eye, to.Eye) > NearEnough || Off(to.LookAt) > InView) && (_waited += dt) < LongestWait;
+                if (!isLate) _travelled += on;
                 var share = Boom.Clamp(Moves.Ease(_travelled / _travel), 0, 1);
                 var eye = Vector3.Lerp(_from, to.Eye, share);
                 // Over a long way it climbs, for the view.
                 var rise = Math.Min(Flat(_from, to.Eye) * 0.1f, 110);
                 eye.Y += rise * HeightField.Smooth(Math.Min(share, 1 - share) * 2.5f);
                 // It keeps an eye on what it leaves for a moment, then turns to where it goes.
-                _drone.Advance(dt, eye, share < 0.04f ? _fromLook : to.LookAt, _scene.Floor, HeightField.Smooth(Math.Max(1 - _travelled / DescentSeconds, 1 - (_travel - _travelled) / DescentSeconds)), to.Eye);
+                _drone.Advance(dt, eye, share < 0.04f ? _fromLook : to.LookAt, _scene.Floor, HeightField.Smooth(Math.Max(1 - _flown / DescentSeconds, 1 - (_travel - _travelled) / DescentSeconds)), to.Eye);
             }
             else
             {
@@ -196,6 +199,9 @@ namespace Srishti.Core.Tour
             DroneFlight.Pull(ref at, ref _seenSpeed, goal, agility, dt);
             _seen = at;
         }
+
+        /// <summary>Degrees from the middle of the picture to something.</summary>
+        float Off(Vector3 at) => MathF.Acos(Boom.Clamp(Vector3.Dot(Vector3.Normalize(at - _drone.Eye), _drone.Ahead), -1, 1)) * 180 / MathF.PI;
 
         static float Flat(Vector3 a, Vector3 b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
     }
