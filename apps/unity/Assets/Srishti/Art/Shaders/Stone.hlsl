@@ -95,7 +95,6 @@ half4 StoneDepth(StoneOut o) : SV_Target
 
 half4 StoneColour(StoneOut o) : SV_Target
 {
-    Cut(o);
     float3 p = o.world;
     half3 up = normalize(o.normal);
 
@@ -164,7 +163,10 @@ half4 StoneColour(StoneOut o) : SV_Target
     input.shadowMask = 1;
     input.preExposureMultiplier = GetPreExposureMultiplier();
     half4 lit = UniversalFragmentPBR(input, albedo, 0, half3(0, 0, 0), gloss, lerp(0.45, 1, o.look.x), half3(0, 0, 0), 1);
-    return half4(ClampExposed(Hazed(lit.rgb * input.preExposureMultiplier, p, input.preExposureMultiplier)), 1);
+    half3 seen = ClampExposed(Hazed(lit.rgb * input.preExposureMultiplier, p, input.preExposureMultiplier));
+    // Last on purpose: the driver of the Adreno 642L refuses this shader when dots are dropped before the rock is sampled.
+    Cut(o);
+    return half4(seen, 1);
 }
 #endif
 
