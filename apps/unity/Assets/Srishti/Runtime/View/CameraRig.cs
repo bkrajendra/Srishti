@@ -19,7 +19,8 @@ namespace Srishti.Runtime.View
     /// zooms to the pointer. On the ground: WASD walks, right drag looks, the wheel sets the distance to
     /// whoever is followed. G changes between the two, F follows the selected person or animal, C goes to
     /// the selection, Home shows the whole world, F1 is the debug fly camera. The rigs in Core decide where
-    /// the camera is; Cinemachine blends between them.
+    /// the camera is; Cinemachine blends between them. On a touch screen one finger drags the land, or looks
+    /// around on the ground; two pinch to zoom, twist to turn, and slide to tilt the map or walk.
     /// </summary>
     [DefaultExecutionOrder(-50)]
     public sealed class CameraRig : MonoBehaviour
@@ -32,6 +33,12 @@ namespace Srishti.Runtime.View
         /// <summary>Share of its distance that the map camera moves in a second.</summary>
         const float PanPerSecond = 0.9f;
         const float WalkMetresPerSecond = 6;
+        /// <summary>Share of the screen's shorter side that a finger may stray in a tap.</summary>
+        const float TouchSlop = 0.025f;
+        /// <summary>Degrees that one looks around on the ground for a finger drawn across the shorter side.</summary>
+        const float DegreesPerScreen = 90;
+        /// <summary>Metres walked for two fingers drawn, or pinched apart, across the shorter side.</summary>
+        const float WalkPerScreen = 25;
         const float CheckViewEvery = 0.25f;
         /// <summary>A visitor comes down from this many metres, in this many seconds.</summary>
         const float ArriveFrom = 4.5f, ArriveSeconds = 2.6f;
@@ -56,6 +63,7 @@ namespace Srishti.Runtime.View
         Vector2? _grabbedAt;
         bool _grabbing;
         Bed _lookedIn;
+        readonly TouchGesture _touch = new();
 
         public CameraMode Mode { get; private set; }
         public Camera View => view;
@@ -283,7 +291,8 @@ namespace Srishti.Runtime.View
                 move = new Vector2(Axis(Key.D, Key.RightArrow, Key.A, Key.LeftArrow), Axis(Key.W, Key.UpArrow, Key.S, Key.DownArrow));
                 if (keys.shiftKey.isPressed) move *= 3;
             }
-            if (Mouse.current is { } mouse)
+            ReadTouch();
+            if (!Fingers.SpeakForMouse && Mouse.current is { } mouse)
             {
                 var at = mouse.position.ReadValue();
                 var inside = at.x >= 0 && at.y >= 0 && at.x < Screen.width && at.y < Screen.height;
@@ -304,14 +313,7 @@ namespace Srishti.Runtime.View
                 }
                 else if (_grabbing)
                 {
-                    // The land follows the pointer: metres per pixel at the distance looked at.
-                    var metresPerPixel = 2 * _overview.Distance * Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, view.pixelHeight);
-                    var by = -mouse.delta.ReadValue() * metresPerPixel;
-                    if (by != Vector2.zero)
-                    {
-                        StopFollowing();
-                        _overview.Pan(by.x, by.y);
-                    }
+                    DragLand(mouse.delta.ReadValue());
                 }
                 // A pointer that has left a web page stays at its edge for the program, which would pan on and on.
                 else if (inside && !WebPage.IsOne && Application.isFocused && Mode == CameraMode.Overview && move == Vector2.zero)
@@ -329,11 +331,46 @@ namespace Srishti.Runtime.View
                     else _overview.Zoom(factor);
                 }
             }
+            else (_grabbedAt, _grabbing, _turning) = (null, false, false);
             if (move == Vector2.zero) return;
             StopFollowing();
             move *= dt * (Mode == CameraMode.Ground ? WalkMetresPerSecond : PanPerSecond * _overview.Distance);
             if (Mode == CameraMode.Ground) _ground.Walk(move.x, move.y);
             else _overview.Pan(move.x, move.y);
+        }
+
+        /// <summary>The land follows the pointer: metres per pixel at the distance looked at.</summary>
+        void DragLand(Vector2 pixels)
+        {
+            if (pixels == Vector2.zero) return;
+            var metresPerPixel = 2 * _overview.Distance * Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, view.pixelHeight);
+            StopFollowing();
+            _overview.Pan(-pixels.x * metresPerPixel, -pixels.y * metresPerPixel);
+        }
+
+        void ReadTouch()
+        {
+            var fingers = Fingers.Read();
+            float side = Mathf.Max(1, Mathf.Min(Screen.width, Screen.height));
+            _touch.Read(fingers, side * TouchSlop, at => !hud.Covers(new Vector2(at.X, at.Y)));
+            if (_touch.Tap is { } tap) selection.Click(new Vector2(tap.X, tap.Y), byFinger: true);
+
+            Vector2 drag = new(_touch.Drag.X, _touch.Drag.Y), slide = new(_touch.Slide.X, _touch.Slide.Y);
+            var degrees = DegreesPerScreen / side;
+            if (Mode == CameraMode.Ground)
+            {
+                // The view is held by the finger, so it goes the other way.
+                _ground.Turn(-drag.x * degrees, drag.y * degrees);
+                if (_ground.Trailing) _ground.Zoom(1 / _touch.Spread);
+                else _ground.Walk(-slide.x / side * WalkPerScreen, (-slide.y / side + Mathf.Log(_touch.Spread)) * WalkPerScreen);
+                return;
+            }
+            DragLand(drag);
+            _overview.Turn(-_touch.Twist, -slide.y * degrees);
+            if (_touch.Spread == 1) return;
+            var middle = new Vector2(_touch.Middle.X, _touch.Middle.Y);
+            if (!Following && Physics.Raycast(view.ScreenPointToRay(middle), out var hit, view.farClipPlane)) _overview.Zoom(1 / _touch.Spread, ToCore(hit.point));
+            else _overview.Zoom(1 / _touch.Spread);
         }
 
         static void Put(CinemachineCamera to, in CameraPose pose)

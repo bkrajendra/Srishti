@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Srishti.Core.Hud;
+using Srishti.Runtime.View;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -53,9 +54,10 @@ namespace Srishti.Runtime.Hud
         /// <param name="awake">The viewer has had nothing to do so far, which is not being idle.</param>
         public void Update(VisualElement focused, bool awake = false)
         {
-            var isActive = awake || (Keyboard.current?.anyKey.isPressed ?? false);
+            var isActive = awake || (Keyboard.current?.anyKey.isPressed ?? false) || (Touchscreen.current?.primaryTouch.press.isPressed ?? false);
             var isHere = Application.isFocused;
-            if (Mouse.current is { } mouse)
+            // A finger leaves no pointer behind that could be elsewhere.
+            if (Mouse.current is { } mouse && !Fingers.SpeakForMouse)
             {
                 var at = mouse.position.ReadValue();
                 isActive |= at != _pointer || mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed || mouse.scroll.ReadValue() != Vector2.zero;

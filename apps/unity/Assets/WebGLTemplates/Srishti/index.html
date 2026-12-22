@@ -7,14 +7,15 @@
 <meta name="theme-color" content="#141712">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23141712'/%3E%3Cpath d='M32 12c6 10 14 14 14 24a14 14 0 0 1-28 0c0-10 8-14 14-24z' fill='%23f7cf4a'/%3E%3C/svg%3E">
 <style>
-html, body { margin: 0; height: 100%; overflow: hidden; background: #0e110d; color: #f5f5f4; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0e110d; color: #f5f5f4; }
 body { font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .cover { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; text-align: center; padding: 24px; background: #0e110d; transition: opacity .5s; }
 .cover.gone { opacity: 0; pointer-events: none; }
 h1 { margin: 0; font-weight: 300; font-size: 34px; letter-spacing: .14em; }
 .bar { width: min(320px, 70vw); height: 3px; margin: 0 auto; border-radius: 3px; background: rgb(255 255 255 / .14); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: #f7cf4a; transition: width .2s; }
+#gpu-notes { position: fixed; inset: auto 0 0; margin: 0; padding: 0 0 0 28px; max-height: 50%; overflow: auto; background: #0e110dcc; font-size: 12px; }
 p { margin: 0 auto; max-width: 46ch; color: #c9cbc4; }
 a { color: #f7cf4a; }
 @media (prefers-reduced-motion: reduce) { .cover, .bar i { transition: none; } }
@@ -27,6 +28,7 @@ a { color: #f7cf4a; }
   <div class="bar" id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div>
   <p id="line" role="status">Fetching the world…</p>
 </main>
+<ol id="gpu-notes"></ol>
 <script>
 const cover = document.getElementById('cover'), bar = document.getElementById('bar'), line = document.getElementById('line');
 
@@ -41,11 +43,58 @@ function fail(text, detail) {
   line.append(other);
 }
 
+// Phones can lose the graphics device, and Unity then shows its last picture for ever. The page starts again
+// once with the plain features every device has, and says so when that doesn't help either.
+const plainKey = 'srishti.plain-graphics', spareFeatures = ['shader-f16', 'subgroups', 'timestamp-query', 'dual-source-blending',
+  'clip-distances', 'primitive-index', 'texture-component-swizzle', 'texture-formats-tier1', 'texture-formats-tier2'];
+const tells = new URLSearchParams(location.search).has('gpu');
+
+function isPlain() {
+  try { return sessionStorage.getItem(plainKey) === '1'; } catch { return true; }
+}
+
+function onLost(info, since) {
+  if (info.reason === 'destroyed') return;
+  console.error('Graphics device lost:', info.message);
+  if (!isPlain() || performance.now() - since > 60000) {
+    try { sessionStorage.setItem(plainKey, '1'); } catch { }
+    // With ?gpu the reason stays on screen to be read.
+    if (!tells) return location.reload();
+  }
+  fail('The graphics hardware of this device gave up on this view (' + (info.message || 'no reason given') + ').');
+}
+
+function watchGraphics() {
+  const adapter = GPUAdapter.prototype, request = adapter.requestDevice;
+  if (isPlain()) {
+    const features = Object.getOwnPropertyDescriptor(adapter, 'features').get;
+    Object.defineProperty(adapter, 'features', { configurable: true, get() {
+      return new Set([...features.call(this)].filter(f => !spareFeatures.includes(f)));
+    } });
+  }
+  adapter.requestDevice = async function (wanted) {
+    const device = await request.call(this, wanted), since = performance.now();
+    device.lost.then(info => onLost(info, since));
+    if (tells) device.addEventListener('uncapturederror', e => {
+      const note = document.getElementById('gpu-notes');
+      if (note.childElementCount < 8) note.appendChild(document.createElement('li')).textContent = e.error.message;
+    });
+    return device;
+  };
+}
+
 async function start() {
   // Unity draws this world with WebGPU only, which browsers offer on https pages and on this computer itself.
   if (!navigator.gpu || !await navigator.gpu.requestAdapter()) {
-    fail('This view needs a browser with WebGPU, such as a current Chrome or Edge on a computer.');
+    fail('This view needs a browser with WebGPU, such as a current Chrome, Edge or Safari.');
     return;
+  }
+  watchGraphics();
+  // Unity 6000.7 calls its touch handlers in a way that browsers with WebAssembly's stack switching refuse, and
+  // every touch ends in a SuspendError. Without it Unity takes its other way, as in browsers that never had it.
+  if (navigator.maxTouchPoints > 0) {
+    delete WebAssembly.promising;
+    delete WebAssembly.Suspending;
   }
   const loader = document.createElement('script');
   loader.src = 'Build/{{{ LOADER_FILENAME }}}';

@@ -20,6 +20,8 @@ namespace Srishti.Runtime.View
     {
         /// <summary>Pixels around a click in which something is found, on a screen 1080 pixels high.</summary>
         const float Reach = 22;
+        /// <summary>The same around a fingertip, as a share of the screen's shorter side.</summary>
+        const float FingerReach = 0.06f;
         /// <summary>A press that moves further than this is a drag.</summary>
         const float DragPixels = 6;
         const float AskEverySeconds = 1;
@@ -140,18 +142,29 @@ namespace Srishti.Runtime.View
 
         void Update()
         {
+            if (Fingers.SpeakForMouse)
+            {
+                _pressedAt = null;
+                return;
+            }
             if (Mouse.current is not { } mouse || Cursor.lockState == CursorLockMode.Locked) return;
             var at = mouse.position.ReadValue();
             if (mouse.leftButton.wasPressedThisFrame) _pressedAt = view.pixelRect.Contains(at) && !hud.Covers(at) ? at : null;
             if (!mouse.leftButton.wasReleasedThisFrame || _pressedAt is not { } from) return;
             _pressedAt = null;
             if ((at - from).magnitude > DragPixels) return;
-            Select(PickAt(at));
+            Click(at);
+        }
+
+        /// <summary>Selects what is at this place on the world, or nothing.</summary>
+        public void Click(Vector2 at, bool byFinger = false)
+        {
+            Select(PickAt(at, byFinger ? FingerReach * Mathf.Min(view.pixelWidth, view.pixelHeight) : Reach * view.pixelHeight / 1080f));
             ClickedWorld?.Invoke();
         }
 
         /// <summary>What a click at this place on screen means.</summary>
-        public Pick PickAt(Vector2 screen)
+        Pick PickAt(Vector2 screen, float reach)
         {
             if (landscape.Heights == null) return Pick.None;
             _candidates.Clear();
@@ -159,7 +172,7 @@ namespace Srishti.Runtime.View
                 Consider(Pick.Entity(entity.Id), Feet(entity), Figure.HeightOf(entity.Record.Body), entity.IsMover ? 0 : 1);
             foreach (var s in client.Store.Status.Population.Settlements)
                 Consider(Pick.Settlement(s.Id), landscape.OnSurface(s.X, s.Y), 4, 2);
-            return Picker.Choose(_candidates, screen.x, screen.y, Reach * view.pixelHeight / 1080f, InSight);
+            return Picker.Choose(_candidates, screen.x, screen.y, reach, InSight);
         }
 
         void Consider(Pick pick, Vector3 feet, float height, int rank)

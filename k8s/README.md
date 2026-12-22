@@ -107,7 +107,8 @@ panel shows spend and can change the cap with the admin token. More OpenRouter m
 
 `https://srishti.rajendrakhope.com/live2/` serves the Unity client's WebGPU build. It is static
 (no secrets) and talks to the world at `/live/` on the same site. Visitors need a browser with
-WebGPU (recent Chrome or Edge on desktop); others can use the observer at `/live/`.
+WebGPU (recent Chrome, Edge or Safari); others can use the observer at `/live/`. If the view stays
+blank on some device, `/live2/?gpu` shows what the browser says about its graphics.
 
 Unity needs a licence, so the build is made on the Windows PC. GitHub Actions
 (`.github/workflows/unity-web-image.yml`) puts it into the image, tests that and pushes

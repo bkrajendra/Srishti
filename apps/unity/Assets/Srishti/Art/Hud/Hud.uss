@@ -273,6 +273,8 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 /* One row of columns that share the width: a wrapped row is not counted in the card's height. */
 .keys-columns { flex-direction: row; flex-shrink: 0; margin-top: 14px; }
 .keys-column { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; margin-right: 22px; margin-bottom: 8px; }
+.keys-columns.stacked { flex-direction: column; }
+.keys-columns.stacked > .keys-column { flex-grow: 0; flex-shrink: 0; flex-basis: auto; margin-right: 0; }
 .keys-heading { color: var(--accent); font-size: 15px; -unity-font-style: bold; margin-bottom: 8px; }
 .keys-row { flex-direction: row; align-items: center; margin-bottom: 7px; }
 .keys-chips { flex-direction: row; flex-wrap: wrap; width: 118px; flex-shrink: 0; }

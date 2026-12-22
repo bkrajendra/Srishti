@@ -1,4 +1,5 @@
 using Srishti.Core.Hud;
+using Srishti.Runtime.View;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -22,7 +23,10 @@ namespace Srishti.Runtime.Hud
             // "keys" is the short list in Settings.
             (_card, _button) = (hud.Q("keys-card"), button);
             var columns = _card.Q("keys-columns");
-            foreach (var group in KeyHelp.Groups(inPage))
+            // A phone held upright has no room for them side by side.
+            columns.EnableInClassList("stacked", Comfort.ByTouch);
+            if (Comfort.ByTouch) _card.Q<Label>("keys-title").text = "Moving around";
+            foreach (var group in KeyHelp.Groups(inPage, Comfort.ByTouch))
             {
                 var column = Parts.Box(columns, "keys-column");
                 Parts.Text(column, "keys-heading", group.Title);

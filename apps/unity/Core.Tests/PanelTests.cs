@@ -183,6 +183,14 @@ namespace Srishti.Core.Tests
         }
 
         [Test]
+        public void ATouchScreenGetsTheFingerMovesInsteadOfTheKeys()
+        {
+            var rows = KeyHelp.Groups(true, byTouch: true).SelectMany(g => g.Rows).ToList();
+            Assert.That(rows.Select(r => r.Keys), Is.Unique);
+            Assert.That(rows.Select(r => r.Keys), Does.Contain("Tap").And.Contain("Pinch").And.Not.Contain("Space"));
+        }
+
+        [Test]
         public void EveryPartOfTheInterfaceHasItsOwnName()
         {
             // The interface finds its parts by name and takes the first; a second "keys" broke the web client.

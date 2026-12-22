@@ -20,8 +20,24 @@ namespace Srishti.Core.Hud
         }
 
         /// <param name="inPage">Running in a web page: it has no edge panning and is closed with its tab.</param>
-        public static IReadOnlyList<Group> Groups(bool inPage)
+        /// <param name="byTouch">A phone or tablet, which has fingers rather than keys.</param>
+        public static IReadOnlyList<Group> Groups(bool inPage, bool byTouch = false)
         {
+            if (byTouch)
+                return new[]
+                {
+                    new Group("On the map")
+                        .Add("Drag", "Move the land")
+                        .Add("Pinch", "Zoom")
+                        .Add("Twist", "Turn")
+                        .Add("Two fingers up", "Tilt the view")
+                        .Add("Tap", "Select"),
+                    new Group("On the ground")
+                        .Add("Drag ", "Look around")
+                        .Add("Pinch ", "Walk ahead, or zoom when following")
+                        .Add("Two-finger drag", "Walk"),
+                };
+
             var look = new Group("Look around")
                 .Add("W A S D / arrows", "Move")
                 .Add("Shift", "Move faster")
