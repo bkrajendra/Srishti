@@ -64,6 +64,68 @@ function onLost(info, since) {
   fail('The graphics hardware of this device gave up on this view (' + (info.message || 'no reason given') + ').');
 }
 
+const noted = new Set();
+function note(text) {
+  if (!tells || noted.size >= 12 || noted.has(text)) return;
+  noted.add(text);
+  document.getElementById('gpu-notes').appendChild(document.createElement('li')).textContent = text;
+}
+
+// Some phone drivers refuse a shader that others take. A pass that uses it is thrown away whole, and the view
+// stays blank. So what a refused shader draws is left out, with its shadow and depth, and the rest is seen.
+function skipRefused(device) {
+  const files = new WeakMap(), sources = new WeakMap(), refused = new Set(), bad = new WeakSet(), skipping = new WeakSet();
+  const isBad = pipeline => bad.has(pipeline) || refused.has(files.get(pipeline));
+  let watching = false;
+
+  function watchDraws() {
+    if (watching) return;
+    watching = true;
+    for (const { prototype } of [GPURenderPassEncoder, GPURenderBundleEncoder]) {
+      const set = prototype.setPipeline;
+      prototype.setPipeline = function (pipeline) {
+        if (isBad(pipeline)) { skipping.add(this); return; }
+        skipping.delete(this);
+        set.call(this, pipeline);
+      };
+      for (const name of ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect', 'multiDrawIndirect', 'multiDrawIndexedIndirect']) {
+        const draw = prototype[name];
+        if (draw) prototype[name] = function (...values) { if (!skipping.has(this)) draw.apply(this, values); };
+      }
+    }
+  }
+
+  function refuse(pipeline, file, error) {
+    bad.add(pipeline);
+    // Passes of one of this world's own shaders go together. Those of Unity's do unrelated work.
+    if (file?.startsWith('Assets/Srishti/')) refused.add(file);
+    watchDraws();
+    const text = 'Refused shader ' + (file || 'without a name') + ': ' + error.message;
+    console.warn(text);
+    note(text);
+  }
+
+  const makeModule = device.createShaderModule, makePipeline = device.createRenderPipeline;
+  device.createShaderModule = function (wanted) {
+    const module = makeModule.call(this, wanted);
+    // Unity writes the shader's file in the first line.
+    sources.set(module, /^\/\/(\S+\.shader)/.exec(wanted.code)?.[1]);
+    return module;
+  };
+  device.createRenderPipeline = function (wanted) {
+    const file = sources.get(wanted.fragment?.module ?? wanted.vertex.module);
+    this.pushErrorScope('internal');
+    this.pushErrorScope('validation');
+    let pipeline;
+    try { pipeline = makePipeline.call(this, wanted); }
+    finally {
+      for (let i = 0; i < 2; i++) this.popErrorScope().then(error => { if (error) refuse(pipeline, file, error); }, () => { });
+    }
+    files.set(pipeline, file);
+    return pipeline;
+  };
+}
+
 function watchGraphics() {
   const adapter = GPUAdapter.prototype, request = adapter.requestDevice;
   if (isPlain()) {
@@ -75,10 +137,10 @@ function watchGraphics() {
   adapter.requestDevice = async function (wanted) {
     const device = await request.call(this, wanted), since = performance.now();
     device.lost.then(info => onLost(info, since));
-    if (tells) device.addEventListener('uncapturederror', e => {
-      const note = document.getElementById('gpu-notes');
-      if (note.childElementCount < 8) note.appendChild(document.createElement('li')).textContent = e.error.message;
-    });
+    skipRefused(device);
+    const { vendor, architecture, description } = this.info ?? {};
+    note('Graphics: ' + ([vendor, architecture, description].filter(Boolean).join(', ') || 'not told') + '. ' + navigator.userAgent);
+    device.addEventListener('uncapturederror', e => note(e.error.message));
     return device;
   };
 }
