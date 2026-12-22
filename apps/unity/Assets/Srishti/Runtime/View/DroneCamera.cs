@@ -17,12 +17,13 @@ namespace Srishti.Runtime.View
     {
         readonly WorldClient _client;
         readonly LandscapeView _land;
-        readonly Transform _view;
+        readonly Camera _view;
+        readonly float _usual;
         TourScene _scene;
         CancellationTokenSource _preparing;
         DroneTour _tour;
 
-        public DroneCamera(WorldClient client, LandscapeView land, Transform view) => (_client, _land, _view) = (client, land, view);
+        public DroneCamera(WorldClient client, LandscapeView land, Camera view) => (_client, _land, _view, _usual) = (client, land, view, view.fieldOfView);
 
         public bool IsOn { get; private set; }
         /// <summary>What to name on screen now, or null.</summary>
@@ -48,6 +49,7 @@ namespace Srishti.Runtime.View
             _preparing?.Cancel();
             _tour?.Dispose();
             _tour = null;
+            if (_view != null) _view.fieldOfView = _usual;
         }
 
         public void Dispose() => Stop();
@@ -74,8 +76,8 @@ namespace Srishti.Runtime.View
 
         void TakeOff()
         {
-            var at = _view.position;
-            var angles = _view.eulerAngles;
+            var at = _view.transform.position;
+            var angles = _view.transform.eulerAngles;
             _tour = new DroneTour(_scene, Environment.TickCount, new System.Numerics.Vector3(at.x, at.y, at.z), angles.y, Mathf.DeltaAngle(0, angles.x));
         }
 
@@ -86,7 +88,8 @@ namespace Srishti.Runtime.View
             _scene.Known = Known;
             var pose = _tour.Advance(seconds);
             var ahead = pose.LookAt - pose.Eye;
-            _view.SetPositionAndRotation(new Vector3(pose.Eye.X, pose.Eye.Y, pose.Eye.Z), Quaternion.LookRotation(new Vector3(ahead.X, ahead.Y, ahead.Z)));
+            _view.fieldOfView = _tour.FieldOfView;
+            _view.transform.SetPositionAndRotation(new Vector3(pose.Eye.X, pose.Eye.Y, pose.Eye.Z), Quaternion.LookRotation(new Vector3(ahead.X, ahead.Y, ahead.Z)));
         }
 
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR

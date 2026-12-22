@@ -22,7 +22,11 @@ namespace Srishti.Core.Tour
         const float HighestLook = -25, LowestLook = 65;
         /// <summary>How far ahead it minds the floor.</summary>
         const float SecondsAhead = 3.6f;
-        const int LooksAhead = 9;
+        const int LooksAhead = 10;
+        /// <summary>Metres on the way to where it is bound.</summary>
+        const float DrawnAhead = 40;
+        /// <summary>Metres kept over the low floor, for it trails a little where that rises quickly.</summary>
+        const float Spare = 0.8f;
         /// <summary>A frame that took longer is flown as if it had not: a pause in the picture, not a jump.</summary>
         const float LongestStep = 0.05f;
 
@@ -57,23 +61,26 @@ namespace Srishti.Core.Tour
         public static float Step(float seconds) => Boom.Clamp(seconds, 0, LongestStep);
 
         /// <param name="low">How far it is down on the low floor, between the trees: 0 on its way over the land, 1 while it films.</param>
-        public void Advance(float seconds, Vector3 eye, Vector3 lookAt, FlightFloor floor, float low = 0)
+        /// <param name="bound">Where the way leads in the end, so that it climbs before it sets off towards a steep slope.</param>
+        public void Advance(float seconds, Vector3 eye, Vector3 lookAt, FlightFloor floor, float low = 0, Vector3? bound = null)
         {
             var dt = Step(seconds);
             if (dt <= 0) return;
             var least = Floor(eye);
+            var drawn = (bound ?? eye) - Eye;
+            drawn *= Math.Min(1, DrawnAhead / Math.Max(drawn.Length(), 1e-3f));
             // Close enough together that no tree stands between two of them.
             for (var i = 0; i <= LooksAhead; i++)
             {
                 var ahead = Eye + _speed * (SecondsAhead * i / LooksAhead);
                 least = Math.Max(least, Floor(ahead));
-                // Where it is drawn to, when that is around a bend.
-                least = Math.Max(least, Floor(Vector3.Lerp(Eye, _goal + _goalSpeed, (float)i / LooksAhead)));
+                // Where it is drawn to, when that is around a bend or it has only just set off.
+                least = Math.Max(least, Floor(Eye + drawn * ((float)i / LooksAhead)));
             }
             float Floor(Vector3 at)
             {
                 var high = low < 1 ? floor.At(at.X, at.Z) : 0;
-                return low > 0 ? high * (1 - low) + floor.LowAt(at.X, at.Z) * low : high;
+                return low > 0 ? high * (1 - low) + (floor.LowAt(at.X, at.Z) + Spare) * low : high;
             }
             eye.Y = Math.Max(eye.Y, least);
             var far = eye - _goal;

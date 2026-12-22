@@ -81,7 +81,7 @@ namespace Srishti.Runtime.View
 
         void Awake()
         {
-            _drone = new DroneCamera(client, landscape, view.transform);
+            _drone = new DroneCamera(client, landscape, view);
             _tourAwaits = LaunchOptions.Tour;
         }
 

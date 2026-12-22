@@ -32,7 +32,9 @@ namespace Srishti.Core.Tour
         /// <summary>Faster than this many world minutes a second people are a blur that no camera can follow.</summary>
         const double FollowsUpTo = 2;
         /// <summary>Stops remembered, and how near another one counts as the same area.</summary>
-        const int Remembered = 14;
+        const int Remembered = 30;
+        /// <summary>As many stops pass before the same mountain, lake or wood is shown again, and before the same kind of thing in one area is.</summary>
+        const int LandAgain = 25, KindAgain = 10;
         const float SameArea = 260;
         /// <summary>Distance at which a place is half as welcome as one close by.</summary>
         const float HalfAsGoodAt = 900;
@@ -42,6 +44,8 @@ namespace Srishti.Core.Tour
         const float EdgeMetres = 60, StreamEdgeMetres = 20;
         /// <summary>A shot of someone must show them at least this clearly.</summary>
         const float LeastForFollow = 0.5f;
+        /// <summary>Tiles a second up to which someone counts as staying where they are, and metres around in which another is found in their stead.</summary>
+        const float Still = 0.15f, Instead = 80;
 
         /// <summary>Something that has just happened, worth going to.</summary>
         sealed class News
@@ -267,14 +271,17 @@ namespace Srishti.Core.Tour
         {
             var entity = _scene.Store.Entities[id];
             if (entity.Activity == ActivityKind.Sleep && !isNews || !_scene.Tracks.TryPosition(id, out var at)) return null;
-            if (_scene.Known is { } known && (at.X < known.X0 || at.Y < known.Y0 || at.X > known.X1 || at.Y > known.Y1)) return null;
+            var isKnown = !(_scene.Known is { } known) || at.X >= known.X0 && at.Y >= known.Y0 && at.X <= known.X1 && at.Y <= known.Y1;
+            // Those on their way are soon behind a tree. Somebody is found there when the drone arrives.
+            if (!isNews && !IsStill(id)) return null;
             var isBusy = entity.Activity is not (ActivityKind.Idle or ActivityKind.Unknown or ActivityKind.Sleep);
             var isPerson = entity.Record.Body is HumanBody;
             // Too small to make out from the air.
             if (entity.Record.Body is AnimalBody { Species: Species.Rabbit }) return null;
             var weight = isPerson ? isBusy ? 5 : 2.5f : 2.2f;
-            // Those at work in one place, and those in company, make the better picture.
-            if (entity.Target == null) weight *= 1.4f;
+            // Of those out of sight the host has not told lately.
+            if (!isKnown) weight *= 0.5f;
+            // Those in company make the better picture.
             var company = 0;
             foreach (var other in _scene.Store.Entities.Values)
                 if (other.IsMover && other.Id != id && Math.Abs(other.X - at.X) < 1.5f && Math.Abs(other.Y - at.Y) < 1.5f) company++;
@@ -286,6 +293,40 @@ namespace Srishti.Core.Tour
                 Title = entity.Record.Body is AnimalBody animal ? HudText.Capital(HudText.Words(animal.Species)) : _scene.Store.Describe(id),
                 Detail = Doing(entity.Activity),
             };
+        }
+
+        bool IsStill(long id)
+        {
+            if (_scene.Store.Entities[id].Target != null) return false;
+            var (x, y) = _scene.Tracks.Velocity(id);
+            return x * x + y * y < Still * Still;
+        }
+
+        /// <summary>
+        /// Looks again at a shot of someone when the drone is nearly there, for they may have moved on: the best
+        /// way to film them as they are now, or else somebody near. Null if there is nobody to be seen.
+        /// </summary>
+        public Shot Again(Shot shot, Vector3 eye, bool isNews)
+        {
+            if (!CanFollow(_scene.Store.Status) || shot.Subject is not { } id) return null;
+            Shot best = null;
+            float most = 0;
+            foreach (var entity in _scene.Store.Entities.Values)
+            {
+                var isSame = entity.Id == id;
+                if (!entity.IsMover || !isSame && (isNews || Flat(On(entity.X, entity.Y, 0), shot.Place) > Instead)) continue;
+                if (Mover(entity.Id, isNews) is not { } stop) continue;
+                var (found, quality) = Film(stop, eye, 0);
+                // It stays with the one it came for unless another is much better to see.
+                quality *= stop.Weight * (isSame ? 2 : 1);
+                if (found == null || quality <= most) continue;
+                (best, most) = (found, quality);
+            }
+            if (best == null) return null;
+            if (isNews) (best.Title, best.Detail) = (shot.Title, shot.Detail);
+            best.IsNews = isNews;
+            if (_past.Count > 0) _past[^1] = best;
+            return best;
         }
 
         /// <summary>What someone is seen doing, for a caption.</summary>
@@ -342,8 +383,10 @@ namespace Srishti.Core.Tour
                 var ago = _past.Count - i;
                 var past = _past[i];
                 if (past.About == stop.About) fresh *= ago == 1 ? 0.12f : ago == 2 ? 0.5f : ago == 3 ? 0.8f : 1;
-                if (stop.Subject != null && past.Subject == stop.Subject && past.About == stop.About) fresh *= ago / (Remembered + 2f);
-                else if (Flat(past.Place, stop.Place) < SameArea) fresh *= past.About == stop.About && ago <= 10 ? 0.15f : 1 - 0.5f / ago;
+                if (stop.Subject != null && past.Subject == stop.Subject && past.About == stop.About) fresh *= Math.Min(1, ago / 16f);
+                else if (Flat(past.Place, stop.Place) < SameArea) fresh *= past.About != stop.About ? 1 - 0.5f / ago
+                    : ago <= LandAgain && stop.About is StopKind.Mountain or StopKind.Lake or StopKind.Woods ? 0.02f
+                    : ago <= KindAgain ? 0.15f : 1 - 0.5f / ago;
             }
             return fresh;
         }
@@ -382,7 +425,8 @@ namespace Srishti.Core.Tour
             if (stop.About is StopKind.Person or StopKind.Animal) return ShotKind.Follow;
             var last = _past.Count > 0 ? _past[^1].Kind : ShotKind.Vista;
             ShotKind kind;
-            do kind = (ShotKind)_dice.Next(3);
+            // A building is soon small when the drone rises from it.
+            do kind = (ShotKind)_dice.Next(stop.About == StopKind.Building ? 2 : 3);
             while (kind == last);
             return kind;
         }
@@ -392,12 +436,13 @@ namespace Srishti.Core.Tour
             var shot = Of(stop, kind);
             var place = shot.Place;
             var size = Math.Clamp(stop.Radius, 7, 130);
+            var isHouse = stop.About == StopKind.Building;
             switch (kind)
             {
                 case ShotKind.Follow:
                     var isSmall = stop.About == StopKind.Animal;
                     shot.Seconds = 26;
-                    shot.Pose = Moves.Orbit(place, bearing, isSmall ? 9.5f : 12, isSmall ? 3.4f : 4.4f, 2.2f * side);
+                    shot.Pose = Moves.Orbit(place, bearing, isSmall ? 9 : 11, isSmall ? 3.2f : 4, 2.2f * side);
                     break;
                 case ShotKind.Orbit:
                     var away = 16 + size * 1.5f;
@@ -407,7 +452,7 @@ namespace Srishti.Core.Tour
                     break;
                 case ShotKind.Approach:
                     shot.Seconds = 26;
-                    shot.Pose = Moves.Glide(place, bearing, 24 * side, (120 + size * 2, 40 + size * 0.8f), (11 + size * 1.1f, 4 + size * 0.35f), shot.Seconds);
+                    shot.Pose = Moves.Glide(place, bearing, 24 * side, isHouse ? (55, 18) : (120 + size * 2, 40 + size * 0.8f), isHouse ? (15, 5) : (11 + size * 0.8f, 4 + size * 0.3f), shot.Seconds);
                     break;
                 default:
                     shot.Seconds = 26;
@@ -417,7 +462,7 @@ namespace Srishti.Core.Tour
             return shot;
         }
 
-        static Shot Of(Stop stop, ShotKind kind) => new() { Kind = kind, About = stop.About, Subject = stop.Subject, Place = stop.Place, Title = stop.Title, Detail = stop.Detail };
+        static Shot Of(Stop stop, ShotKind kind) => new() { Kind = kind, About = stop.About, Subject = stop.Subject, Place = stop.Place, Title = stop.Title, Detail = stop.Detail, IsNews = stop.IsNews };
 
         (Shot, float) Course(Stop stop, List<Vector3> course, float up, float ahead, float speed, ShotKind kind)
         {
@@ -532,7 +577,7 @@ namespace Srishti.Core.Tour
         {
             const int looks = 5;
             // Beyond the edge of the map there is only distant scenery.
-            const float within = 500;
+            const float within = 700;
             float sum = 0;
             for (var i = 0; i < looks; i++)
             {
@@ -547,7 +592,7 @@ namespace Srishti.Core.Tour
                 var ahead = Bearing(eye, pose.LookAt);
                 float far = 50;
                 while (far < within && Inside(eye + Moves.Out(ahead, far))) far += 50;
-                sum += (0.4f + 0.6f * far / within) * clear * (1 - 0.7f * Math.Min(1, lifted / Math.Max(6, away * 0.6f))) * (0.65f + 0.35f * Kindness(ahead));
+                sum += (0.15f + 0.85f * far / within) * clear * (1 - 0.7f * Math.Min(1, lifted / Math.Max(6, away * 0.6f))) * (0.65f + 0.35f * Kindness(ahead));
             }
             return sum / looks;
         }

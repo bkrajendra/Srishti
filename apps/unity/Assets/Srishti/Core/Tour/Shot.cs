@@ -24,6 +24,8 @@ namespace Srishti.Core.Tour
         /// <summary>At this many seconds; also a little before 0 and past the end, where shots run into each other.</summary>
         public Func<float, CameraPose> Pose;
         public string Title = "", Detail = "";
+        /// <summary>It is shown for what has just happened there.</summary>
+        public bool IsNews;
     }
 
     /// <summary>The moves of the drone. All distances are in metres and all angles in degrees; a bearing is the way from the place to the camera.</summary>

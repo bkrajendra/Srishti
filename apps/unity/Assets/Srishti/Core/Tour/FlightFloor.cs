@@ -32,7 +32,7 @@ namespace Srishti.Core.Tour
         /// <summary>Tiles around a place whose trees can raise its low floor.</summary>
         const int LowReach = 2;
         /// <summary>Up to this far the trees in the way are looked at one by one.</summary>
-        const float CloseView = 90;
+        const float CloseView = 90, LeavesOut = 1.25f, LeavesDown = 0.1f;
         /// <summary>From the middle of a building to its corners.</summary>
         const float RoofMetres = 5;
         /// <summary>How much of the view a tree in the way hides, and how near to what is looked at nothing counts as in the way.</summary>
@@ -240,7 +240,9 @@ namespace Srishti.Core.Tour
                             var share = Math.Clamp(((tree.X - from.X) * way.X + (tree.Z - from.Z) * way.Z) / Math.Max(flat, 1e-3f), 0, 1);
                             var at = from + way * share;
                             float dx = tree.X - at.X, dz = tree.Z - at.Z;
-                            if (dx * dx + dz * dz < tree.Radius * tree.Radius && at.Y > tree.Foot && at.Y < tree.Top) clear *= 0.25f;
+                            // Leaves hang out farther and lower than the drone has to mind.
+                            var radius = tree.Radius * LeavesOut;
+                            if (dx * dx + dz * dz < radius * radius && at.Y > tree.Foot - (tree.Top - tree.Foot) * LeavesDown && at.Y < tree.Top) clear *= 0.25f;
                         }
             return clear;
 

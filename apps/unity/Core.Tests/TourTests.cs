@@ -86,7 +86,7 @@ namespace Srishti.Core.Tests
                 var watch = Stopwatch.GetTimestamp();
                 var pose = tour.Advance(Frame);
                 slowest = Math.Max(slowest, (Stopwatch.GetTimestamp() - watch) * 1000.0 / Stopwatch.Frequency);
-                if (shots.Count == 0 || shots[^1] != tour.Shot) shots.Add(tour.Shot);
+                if (!tour.IsTravelling && (shots.Count == 0 || shots[^1] != tour.Shot)) shots.Add(tour.Shot);
                 var eye = pose.Eye;
                 Assert.That(float.IsFinite(eye.X + eye.Y + eye.Z + pose.LookAt.X + pose.LookAt.Y + pose.LookAt.Z));
                 Assert.That(eye.X, Is.InRange(0, _scene.Floor.Width));
@@ -174,6 +174,53 @@ namespace Srishti.Core.Tests
             TestContext.Out.WriteLine($"at most {widest:0}° beside the middle");
             // The picture reaches 27° up and down from its middle, and 43° to the sides.
             Assert.That(widest, Is.LessThan(38));
+        }
+
+        [Test]
+        public void Somebody_who_has_left_is_not_waited_for()
+        {
+            using var tour = Start(6);
+            var frames = 0;
+            while (tour.Shot.Kind != ShotKind.Follow)
+            {
+                tour.Advance(Frame);
+                Assert.That(++frames, Is.LessThan(30 * 60 * 10), "nobody was chosen");
+            }
+            var id = tour.Shot.Subject.Value;
+            var entity = _scene.Store.Entities[id];
+            float x = entity.X, y = entity.Y;
+            Move(x, y, x + 9);
+            try
+            {
+                while (tour.IsTravelling) tour.Advance(Frame);
+                Assert.That(tour.Shot.Subject, Is.Not.EqualTo(id));
+            }
+            finally
+            {
+                Move(x, y, null);
+            }
+
+            void Move(float toX, float toY, float? target)
+            {
+                var frame = new FrameMessage { Tick = _scene.Store.Tick + 1 };
+                frame.Movers.Add(new MoverDto { Id = id, X = toX, Y = toY, A = ActivityKind.Gather, Tx = target, Ty = target == null ? null : toY });
+                _scene.Store.Apply(new ServerEnvelope { WorldId = _scene.Store.WorldId, Message = frame });
+            }
+        }
+
+        [Test]
+        public void It_zooms_in_on_somebody_and_out_again()
+        {
+            using var tour = Start(1);
+            float closest = DroneTour.Wide;
+            for (var i = 0; i < 30 * 60 * 5; i++)
+            {
+                tour.Advance(Frame);
+                Assert.That(tour.FieldOfView, Is.InRange(33, DroneTour.Wide + 0.5f));
+                if (tour.Shot.Kind == ShotKind.Follow && !tour.IsTravelling) closest = Math.Min(closest, tour.FieldOfView);
+                if (tour.Shot.Kind == ShotKind.River && !tour.IsTravelling) Assert.That(tour.FieldOfView, Is.GreaterThan(DroneTour.Wide - 3));
+            }
+            Assert.That(closest, Is.LessThan(40));
         }
 
         ServerEnvelope Event(HistoryEvent e) => new() { WorldId = _scene.Store.WorldId, Message = new EventMessage { Event = e } };
