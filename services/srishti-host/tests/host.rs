@@ -251,6 +251,14 @@ async fn interventions_are_gated_recorded_and_persisted() {
         409,
         "observer mode refuses"
     );
+    // Clients check a token with a step of no ticks: 401 or 422, and the world is left alone.
+    let nothing = Some(r#"{"ticks":0}"#);
+    for (token, code) in [(None, 401), (Some("wrong"), 401), (tok, 422)] {
+        assert_eq!(
+            http(addr, "POST", "/v1/world/step", nothing, token).await.0,
+            code
+        );
+    }
     let (code, _) = http(
         addr,
         "POST",

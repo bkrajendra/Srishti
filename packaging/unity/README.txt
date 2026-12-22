@@ -11,6 +11,10 @@ Any other host works the same way, e.g. 192.168.1.20:8080.
 Keys: press ? (or the ? button at the bottom) for the keys card. It opens by itself the
 first time a world loads.
 
+Drone tour: press T, or start tour.cmd to begin with it (1080p window, 30 frames a second). The
+camera flies through the world by itself until you press T or Esc. H hides the captions. To
+stream it to YouTube, see https://github.com/bkrajendra/Srishti/blob/main/docs/youtube-stream.md
+
 Settings keep the host address and admin token as plain, unencrypted text in your user
 profile (registry key HKCU\Software\Srishti\Srishti).
 

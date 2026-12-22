@@ -195,6 +195,9 @@ namespace Srishti.Core.Tests
         [TestCase("https://srishti.rajendrakhope.com/live", "https://srishti.rajendrakhope.com/live/", "wss://srishti.rajendrakhope.com/live/v1/world/stream")]
         [TestCase("https://srishti.rajendrakhope.com/live/", "https://srishti.rajendrakhope.com/live/", "wss://srishti.rajendrakhope.com/live/v1/world/stream")]
         [TestCase("wss://srishti.rajendrakhope.com/live/v1/world/stream", "https://srishti.rajendrakhope.com/live/", "wss://srishti.rajendrakhope.com/live/v1/world/stream")]
+        [TestCase("https://srishti.rajendrakhope.com/", "https://srishti.rajendrakhope.com/live/", "wss://srishti.rajendrakhope.com/live/v1/world/stream")]
+        [TestCase("srishti.rajendrakhope.com", "https://srishti.rajendrakhope.com/live/", "wss://srishti.rajendrakhope.com/live/v1/world/stream")]
+        [TestCase("srishti.rajendrakhope.com:8080", "http://srishti.rajendrakhope.com:8080/", "ws://srishti.rajendrakhope.com:8080/v1/world/stream")]
         [TestCase("srishti.example/a/b?x=1#top", "http://srishti.example/a/b/", "ws://srishti.example/a/b/v1/world/stream")]
         [TestCase("http://pc.local:8080/v1/world/stream/", "http://pc.local:8080/", "ws://pc.local:8080/v1/world/stream")]
         public void HostAddressesAreUnderstood(string typed, string http, string stream)
@@ -219,12 +222,13 @@ namespace Srishti.Core.Tests
             HostAddress.TryParse("127.0.0.1:8080", out var plain);
             HostAddress.TryParse("https://srishti.rajendrakhope.com/live/", out var live);
             HostAddress.TryParse("wss://srishti.rajendrakhope.com/live/v1/world/stream", out var liveStream);
-            HostAddress.TryParse("https://srishti.rajendrakhope.com/", out var root);
+            HostAddress.TryParse("https://world.example/live", out var other);
+            HostAddress.TryParse("https://world.example/", out var root);
             // Hosts without a base path keep the key they had before paths were understood.
             Assert.That(plain.Key, Is.EqualTo("127.0.0.1:8080"));
             Assert.That(live.Key, Is.EqualTo("srishti.rajendrakhope.com/live"));
             Assert.That(liveStream.Key, Is.EqualTo(live.Key));
-            Assert.That(root.Key, Is.Not.EqualTo(live.Key));
+            Assert.That(root.Key, Is.Not.EqualTo(other.Key));
         }
 
         [TestCase("https://srishti.rajendrakhope.com/live2/", "https://srishti.rajendrakhope.com/live")]

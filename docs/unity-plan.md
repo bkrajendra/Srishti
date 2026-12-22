@@ -98,7 +98,8 @@ Project settings: Linear colour space, Forward+ renderer, HDR, SRP Batcher and G
 - **JSON:** Newtonsoft (`com.unity.nuget.newtonsoft-json`) with converters for the protocol's tagged unions (`type`, `kind`, `act`).
 - **Large messages:** a 500-person snapshot is about 3.6 MB; parse it off the main thread and apply it in slices.
 - **Stream behaviour** (same as `apps/web/src/net/stream.ts`): reconnect with capped exponential backoff and jitter (0.5 s doubling to 10 s), ping every 20 s, accept only `v == 2`, resync on a `seq` gap, start from the snapshot the host sends first, send `{"type":"view",...}` about once a second when the camera moves.
-- **Host address:** default `https://srishti.rajendrakhope.com/live` (the public world; a page build uses the host beside it), editable in Settings; a local host is `127.0.0.1:8080`. Watching needs no token; commands need the admin token when the host has one.
+- **Host address:** default `https://srishti.rajendrakhope.com/live` (the public world; a page build uses the host on its own site, which is the same one at srishti.rajendrakhope.com), editable in Settings, where an empty address means the default; the bare site address is understood as well. A local host is `127.0.0.1:8080`. Watching needs no token; commands need the admin token when the host has one.
+- **Admin sign-in:** everything that needs the token (playback bar and Space, spend cap form, population limits, a person's model) stays hidden until the host accepts a token entered under Settings, Admin. The host decides: the client sends `POST /v1/world/step` with `{"ticks":0}` on every connection and at sign-in; 401 means locked, 422 means accepted, and the world is never changed by it. Only an accepted token is saved; a 401 later signs the viewer out, and Sign out forgets it. A host without a token shows the controls to everyone who reaches it (it only listens on its own computer).
 
 ### 2.5 Assets and formats
 
@@ -146,6 +147,14 @@ UI Toolkit (UXML and USS) for its virtualised `ListView` (500-person lists), tab
 ### 2.10 Camera
 
 Cinemachine 3. Two modes: **overview** (orbit, pan, zoom from treetop height up to the whole world, terrain-aware so it never clips into hills) and **ground** (low, close camera for looking at the landscape and following a person). Follow, centre on selection, whole world and minimap jump. Picking by raycast on terrain, then the nearest entity within a screen radius.
+
+A third mode is the **drone tour** (`Core/Tour`, tested without Unity): one unbroken, endless flight.
+
+- `ShotFinder` draws stops by chance from settlements, people, animals, rivers, lakes, woods, mountains and wide views. It prefers what was not shown lately and is near, and picks the bearing with the clearest sight and the kindest light. Notable events draw it to where they happened. Above two world minutes a second it follows nobody.
+- `Moves` has the shots: orbit, approach, rise, follow, along a river, over woods, pan.
+- `FlightFloor` is the least height over land, trees and roofs, with gentle slopes, so the flight never goes through anything or climbs steeply.
+- `DroneFlight` gives the drone weight: critically damped, at most 16° of turn a second, and a long frame slows it rather than making it jump.
+- It must run unattended for days: it survives reconnects and a change of world, and keeps the computer awake. `-srishti-tour` starts it and `-srishti-fps` leaves GPU time for a streaming program. Streaming itself is left to OBS ([youtube-stream.md](youtube-stream.md)).
 
 ## 3. Project layout
 

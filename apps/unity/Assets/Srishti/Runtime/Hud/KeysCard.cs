@@ -15,19 +15,29 @@ namespace Srishti.Runtime.Hud
         const string SeenKey = "srishti.keys-seen";
 
         readonly VisualElement _card;
+        readonly VisualElement _columns;
         readonly Button _button;
+        readonly bool _inPage;
         bool _offered;
 
         public KeysCard(VisualElement hud, Button button, bool inPage)
         {
             // "keys" is the short list in Settings.
-            (_card, _button) = (hud.Q("keys-card"), button);
-            var columns = _card.Q("keys-columns");
-            columns.EnableInClassList("by-touch", Comfort.ByTouch);
+            (_card, _button, _inPage) = (hud.Q("keys-card"), button, inPage);
+            _columns = _card.Q("keys-columns");
+            _columns.EnableInClassList("by-touch", Comfort.ByTouch);
             if (Comfort.ByTouch) _card.Q<Label>("keys-title").text = "Moving around";
-            foreach (var group in KeyHelp.Groups(inPage, Comfort.ByTouch))
+            hud.Q<Button>("keys-close").clicked += Close;
+            button.clicked += Toggle;
+        }
+
+        /// <param name="canRun">The viewer may run the world's clock.</param>
+        public void Fill(bool canRun)
+        {
+            _columns.Clear();
+            foreach (var group in KeyHelp.Groups(_inPage, Comfort.ByTouch, canRun))
             {
-                var column = Parts.Box(columns, "keys-column");
+                var column = Parts.Box(_columns, "keys-column");
                 Parts.Text(column, "keys-heading", group.Title);
                 foreach (var (keys, does) in group.Rows)
                 {
@@ -37,8 +47,6 @@ namespace Srishti.Runtime.Hud
                     Parts.Text(row, "keys-does", does);
                 }
             }
-            hud.Q<Button>("keys-close").clicked += Close;
-            button.clicked += Toggle;
         }
 
         public bool IsOpen => Parts.Shown(_card);

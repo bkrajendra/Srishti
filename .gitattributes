@@ -1,4 +1,5 @@
 packaging/start.cmd text eol=crlf
+packaging/unity/tour.cmd text eol=crlf
 packaging/start.sh text eol=lf
 
 # BEGIN unity vcs merge-setup

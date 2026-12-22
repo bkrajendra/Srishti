@@ -149,7 +149,7 @@ jobs:
           cp -R "$src"/. "$dir"/
           # Unity leaves debug folders beside the player that must not ship.
           find "$dir" -maxdepth 1 -type d \( -name '*_DoNotShip' -o -name '*_ButDontShipItWithYourGame' \) -exec rm -rf {} +
-          cp packaging/unity/README.txt "$dir/"
+          cp packaging/unity/README.txt packaging/unity/tour.cmd "$dir/"
           if find "$dir" \( -name '*.pem' -o -name '*.key' -o -name '*.pfx' -o -name '*.p12' -o -name '*.ulf' -o -name '.env' \) | grep .; then
             echo "::error::refusing to package secret-looking files"; exit 1
           fi
