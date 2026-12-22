@@ -130,6 +130,7 @@ namespace Srishti.Core.Hud
                 Block.Fact("C, F", "go to the selection, follow it"),
                 Block.Fact("G", "walk on the ground, or look from above"),
                 Block.Fact("Home", "the whole world"),
+                Block.Fact("T", "start or stop the drone tour"),
                 Block.Fact("?", "all keys and mouse moves"),
             };
             if (canRun) keys.Insert(3, Block.Fact("Space", "play or pause"));
