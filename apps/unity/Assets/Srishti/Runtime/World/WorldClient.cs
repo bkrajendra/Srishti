@@ -14,7 +14,6 @@ namespace Srishti.Runtime.World
     [DefaultExecutionOrder(-100)]
     public sealed class WorldClient : MonoBehaviour
     {
-        const string HostArgument = "-srishti-host";
         static readonly TimeSpan ApplyBudget = TimeSpan.FromMilliseconds(4);
 
         [Tooltip("Where the host runs. A host saved in the settings and the -srishti-host command line option override it.")]
@@ -33,12 +32,7 @@ namespace Srishti.Runtime.World
 
         void Awake() => Tracks = new MoverTracks(Store);
 
-        void Start()
-        {
-            var args = Environment.GetCommandLineArgs();
-            var at = Array.IndexOf(args, HostArgument);
-            Connect(at >= 0 && at + 1 < args.Length ? args[at + 1] : SavedHost.Address ?? WebPage.Host ?? host);
-        }
+        void Start() => Connect(LaunchOptions.Host ?? SavedHost.Address ?? WebPage.Host ?? host);
 
         /// <summary>The host as it was asked for; null before that.</summary>
         public string Address { get; private set; }

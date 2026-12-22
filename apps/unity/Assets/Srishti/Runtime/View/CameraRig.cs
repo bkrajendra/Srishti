@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Srishti.Core.Landscape;
 using Srishti.Core.Protocol;
+using Srishti.Core.Tour;
 using Srishti.Core.View;
 using Srishti.Core.World;
 using Srishti.Runtime.Net;
@@ -12,14 +13,14 @@ using UnityEngine.InputSystem;
 
 namespace Srishti.Runtime.View
 {
-    public enum CameraMode { Overview, Ground, Fly }
+    public enum CameraMode { Overview, Ground, Fly, Tour }
 
     /// <summary>
     /// Moves the camera. Over the map: WASD, arrows or the screen's edge pan, right drag turns, the wheel
     /// zooms to the pointer. On the ground: WASD walks, right drag looks, the wheel sets the distance to
     /// whoever is followed. G changes between the two, F follows the selected person or animal, C goes to
-    /// the selection, Home shows the whole world, F1 is the debug fly camera. The rigs in Core decide where
-    /// the camera is; Cinemachine blends between them. On a touch screen one finger drags the land, or looks
+    /// the selection, Home shows the whole world, F1 is the debug fly camera, T starts and
+    /// stops the drone tour. The rigs in Core decide where the camera is; Cinemachine blends between them. On a touch screen one finger drags the land, or looks
     /// around on the ground; two pinch to zoom, twist to turn, and slide to tilt the map or walk.
     /// </summary>
     [DefaultExecutionOrder(-50)]
@@ -64,6 +65,9 @@ namespace Srishti.Runtime.View
         bool _grabbing;
         Bed _lookedIn;
         readonly TouchGesture _touch = new();
+        DroneCamera _drone;
+        /// <summary>The tour is to begin, or go on, once the land is there.</summary>
+        bool _tourAwaits;
 
         public CameraMode Mode { get; private set; }
         public Camera View => view;
@@ -71,6 +75,17 @@ namespace Srishti.Runtime.View
         public bool Following { get; private set; }
         /// <summary>The selection lies as a sheet over the lower half of the view.</summary>
         public bool OverSheet { get; set; }
+        public bool IsTouring => Mode == CameraMode.Tour;
+        /// <summary>What the drone tour shows, while it is to be named; null otherwise.</summary>
+        public Shot TourCaption => IsTouring ? _drone.Caption : null;
+
+        void Awake()
+        {
+            _drone = new DroneCamera(client, landscape, view.transform);
+            _tourAwaits = LaunchOptions.Tour;
+        }
+
+        void OnDestroy() => _drone.Dispose();
 
         void OnEnable()
         {
@@ -94,6 +109,8 @@ namespace Srishti.Runtime.View
             _ground = new GroundRig(width, depth, landscape.SurfaceAt);
             _reported = null;
             Following = false;
+            // Another land; the tour goes on there.
+            _tourAwaits |= IsTouring;
             SetMode(CameraMode.Overview);
         }
 
@@ -122,7 +139,30 @@ namespace Srishti.Runtime.View
         }
 
         /// <summary>Lets a visitor who has just arrived down onto the ground.</summary>
-        public void Land() => _ground?.Settle(ArriveSeconds);
+        public void Land()
+        {
+            if (_tourAwaits) StartTour();
+            else _ground?.Settle(ArriveSeconds);
+        }
+
+        /// <summary>The camera flies from place to place by itself until it is stopped.</summary>
+        public void StartTour()
+        {
+            if (_overview == null || IsTouring) return;
+            _tourAwaits = false;
+            StopFollowing();
+            selection.Select(Pick.None);
+            Use(CameraMode.Tour);
+        }
+
+        /// <summary>Hands the camera back over the place that it shows.</summary>
+        public void StopTour()
+        {
+            if (!IsTouring) return;
+            var at = view.transform;
+            _overview.TakeOver(ToCore(at.position), ToCore(at.forward));
+            Use(CameraMode.Overview);
+        }
 
         /// <summary>Where one can arrive in the world as it is now.</summary>
         static SpawnPoints Arrivals(LandscapeView land, WorldStore world)
@@ -157,7 +197,9 @@ namespace Srishti.Runtime.View
         {
             Mode = mode;
             flyCamera.enabled = mode == CameraMode.Fly;
-            brain.enabled = mode != CameraMode.Fly;
+            brain.enabled = mode is not (CameraMode.Fly or CameraMode.Tour);
+            if (mode == CameraMode.Tour) _drone.Start();
+            else _drone.Stop();
             overviewCamera.Priority = mode == CameraMode.Overview ? 10 : 0;
             groundCamera.Priority = mode == CameraMode.Ground ? 10 : 0;
         }
@@ -240,6 +282,12 @@ namespace Srishti.Runtime.View
                 ReportView();
                 return;
             }
+            if (Mode == CameraMode.Tour)
+            {
+                _drone.Advance(dt);
+                ReportView();
+                return;
+            }
             Move(dt);
             if (Following)
             {
@@ -272,6 +320,12 @@ namespace Srishti.Runtime.View
 
         void ReadKeys(Keyboard keys)
         {
+            if (keys.tKey.wasPressedThisFrame)
+            {
+                if (IsTouring) StopTour();
+                else StartTour();
+            }
+            if (IsTouring) return;
             if (keys.f1Key.wasPressedThisFrame) SetMode(Mode == CameraMode.Fly ? CameraMode.Overview : CameraMode.Fly);
             if (keys.homeKey.wasPressedThisFrame) WholeWorld();
             if (Mode == CameraMode.Fly) return;
@@ -400,6 +454,7 @@ namespace Srishti.Runtime.View
             var area = ViewArea.Of(ToCore(view.transform.position), _corners, heights.Lowest, heights.Width, heights.Height);
             if (_reported is { } before && !area.DiffersFrom(before)) return;
             _reported = area;
+            _drone.Known = area;
             client.SetView(area);
         }
 

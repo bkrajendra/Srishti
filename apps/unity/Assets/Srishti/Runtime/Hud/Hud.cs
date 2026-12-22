@@ -55,6 +55,7 @@ namespace Srishti.Runtime.Hud
         Loader _loader;
         ExitPrompt _exit;
         KeysCard _keys;
+        TourScreen _tour;
         Tips _tips;
         VisualElement _card;
         PanelSettings _panel;
@@ -67,6 +68,9 @@ namespace Srishti.Runtime.Hud
 
         /// <summary>The viewer is typing, so keys are not meant for the world.</summary>
         public bool TakesKeys => Typing || _exit is { IsOpen: true } || _loader is { IsUp: true };
+
+        /// <summary>The camera is on the drone tour, where a click selects nothing.</summary>
+        public bool IsTouring => rig.IsTouring;
 
         bool Typing => MenuOpen || Focused is { } focused && (focused is TextField || focused.GetFirstAncestorOfType<TextField>() != null);
 
@@ -149,6 +153,7 @@ namespace Srishti.Runtime.Hud
             LendStyles();
             _exit = new ExitPrompt(_hud);
             _keys = new KeysCard(_hud, _root.Q<Button>("help"), WebPage.IsOne);
+            _tour = new TourScreen(_hud, rig);
             _root.Q<Button>("exit").clicked += _exit.Open;
             _root.Q<Button>("quit").clicked += _exit.Open;
             if (WebPage.IsOne)
@@ -299,7 +304,8 @@ namespace Srishti.Runtime.Hud
             _minimap.Update();
             _tips.Update();
             _loader.Update();
-            _keys.OfferOnce(!_loader.IsUp && client.Store.Status != null);
+            _tour.Update(!_loader.IsUp && client.Store.Status != null);
+            _keys.OfferOnce(!_loader.IsUp && client.Store.Status != null && !rig.IsTouring);
             _backdrop.IsCovered = _loader.IsUp;
             _backdrop.Update();
         }
@@ -344,6 +350,13 @@ namespace Srishti.Runtime.Hud
                 return;
             }
             if (MenuOpen) return;
+            if (rig.IsTouring)
+            {
+                if (keys.escapeKey.wasPressedThisFrame) rig.StopTour();
+                // The picture alone, without captions and notices.
+                if (keys.hKey.wasPressedThisFrame) Parts.Show(_hud, !Parts.Shown(_hud));
+                return;
+            }
             if (!Typing && !_loader.IsUp && _keys.ReadKeys(keys)) return;
             if (keys.escapeKey.wasPressedThisFrame)
             {

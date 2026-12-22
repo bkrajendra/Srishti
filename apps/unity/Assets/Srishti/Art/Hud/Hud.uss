@@ -283,6 +283,18 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 .keys-foot > .note { margin: 0 16px 0 0; flex-shrink: 1; }
 .keys-foot > .pill { margin: 0; min-width: 96px; }
 
+/* The drone tour: only the world, a caption, and the news at the other side. */
+.hud.touring > .top, .hud.touring > .notice, .hud.touring > .more, .hud.touring > .rail, .hud.touring > .beside-rail, .hud.touring > .right-column, .hud.touring > .foot, .hud.touring > .message-place, .hud.touring > .keys-place { display: none; }
+.hud.touring > .toasts { left: auto; right: 48px; bottom: 44px; align-items: flex-end; }
+.tour-caption { position: absolute; left: 48px; bottom: 44px; max-width: 60%; transition-property: opacity; transition-duration: 0.9s; }
+.tour-title { font-size: 34px; -unity-font-style: bold; white-space: normal; padding: 0; margin: 0; text-shadow: 1px 2px 6px rgba(0, 0, 0, 0.75); }
+.tour-detail { font-size: 19px; white-space: normal; padding: 0; margin: 4px 0 0 0; text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.8); }
+.tour-stop-place { position: absolute; left: 0; right: 0; top: 24px; align-items: center; }
+.tour-stop { margin: 0; padding: 10px 22px; background-color: var(--glass); }
+.upright.touring > .toasts { left: 10px; right: 10px; bottom: 120px; }
+.upright .tour-caption { left: 18px; right: 18px; bottom: 28px; max-width: 100%; }
+.upright .tour-title { font-size: 26px; }
+
 /* A phone or tablet held upright, or a narrow window (Core/Hud/ScreenFit.cs): the map under the top bar, the
    selection as a sheet over the controls, which stand in two rows. */
 .upright .top { left: 10px; right: 10px; top: 10px; flex-direction: column; }

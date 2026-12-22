@@ -196,6 +196,9 @@
                     <ui:Button name="whole-world" focusable="false" class="round" tooltip="Whole world (Home)">
                         <s:Icon glyph="reset" />
                     </ui:Button>
+                    <ui:Button name="tour" focusable="false" class="round" tooltip="Drone tour (T)">
+                        <s:Icon glyph="drone" />
+                    </ui:Button>
                     <ui:Button name="fade" focusable="false" class="round">
                         <s:Icon glyph="eyeOff" />
                     </ui:Button>
@@ -210,6 +213,13 @@
         </ui:VisualElement>
         <ui:VisualElement class="message-place" picking-mode="Ignore">
             <ui:Label name="message" class="panel message hidden" />
+        </ui:VisualElement>
+        <ui:VisualElement name="tour-caption" class="tour-caption asleep gone" picking-mode="Ignore">
+            <ui:Label name="tour-title" class="tour-title" picking-mode="Ignore" />
+            <ui:Label name="tour-detail" class="tour-detail" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement class="tour-stop-place" picking-mode="Ignore">
+            <ui:Button name="tour-stop" text="Stop tour" focusable="false" class="panel pill tour-stop hidden" />
         </ui:VisualElement>
         <ui:VisualElement name="arrival" class="arrival hidden" picking-mode="Ignore" />
         <ui:VisualElement name="loader" class="loader">

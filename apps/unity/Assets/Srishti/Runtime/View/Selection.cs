@@ -142,7 +142,7 @@ namespace Srishti.Runtime.View
 
         void Update()
         {
-            if (Fingers.SpeakForMouse)
+            if (Fingers.SpeakForMouse || hud.IsTouring)
             {
                 _pressedAt = null;
                 return;

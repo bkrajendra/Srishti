@@ -47,6 +47,7 @@ namespace Srishti.Core.Hud
             if (!inPage) look.Add("Screen edge", "Move with the pointer");
             look.Add("G", "Map or ground view")
                 .Add("Home", "Whole world")
+                .Add("T", "Start or stop the drone tour")
                 .Add("F1", "Fly camera (Q E down, up)");
 
             var choose = new Group("People and places")
