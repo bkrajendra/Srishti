@@ -431,6 +431,7 @@ namespace Srishti.Runtime.Hud
         {
             var canRun = client.Admin.IsOpen;
             Parts.Show(_root.Q("playback"), canRun);
+            _hud.EnableInClassList("watching", !canRun);
             _keys.Fill(canRun);
             _flyout.ShowKeys(canRun);
             _signIn.Refresh();
