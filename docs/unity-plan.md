@@ -150,9 +150,9 @@ Cinemachine 3. Two modes: **overview** (orbit, pan, zoom from treetop height up 
 
 A third mode is the **drone tour** (`Core/Tour`, tested without Unity): one unbroken, endless flight.
 
-- `ShotFinder` draws stops by chance from settlements, people, animals, rivers, lakes, woods, mountains and wide views. It prefers what was not shown lately and is near, and picks the bearing with the clearest sight and the kindest light. Notable events draw it to where they happened. Above two world minutes a second it follows nobody.
+- `ShotFinder` draws stops by chance from settlements, single buildings, people, animals, rivers and streams, lakes, woods, mountains and wide views. It prefers what was not shown lately and is near, and picks the bearing with the clearest sight and the kindest light. Notable events draw it to where they happened. Above two world minutes a second it follows nobody. It leaves out rabbits, too small to see from the air, and takes nobody whom trees hide; a subject lost from sight ends the shot early. It avoids views over the edge of the map, and repeating the same kind of stop in the same area.
 - `Moves` has the shots: orbit, approach, rise, follow, along a river, over woods, pan.
-- `FlightFloor` is the least height over land, trees and roofs, with gentle slopes, so the flight never goes through anything or climbs steeply.
+- `FlightFloor` is the least height over land, trees and roofs. The high floor has gentle slopes, for crossing the land at speed. The low one goes between single trees and buildings, for filming people from about 12 m away. The drone comes down to it before a shot and leaves it afterwards.
 - `DroneFlight` gives the drone weight: critically damped, at most 16° of turn a second, and a long frame slows it rather than making it jump.
 - It must run unattended for days: it survives reconnects and a change of world, and keeps the computer awake. `-srishti-tour` starts it and `-srishti-fps` leaves GPU time for a streaming program. Streaming itself is left to OBS ([youtube-stream.md](youtube-stream.md)).
 

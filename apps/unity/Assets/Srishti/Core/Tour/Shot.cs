@@ -9,7 +9,7 @@ namespace Srishti.Core.Tour
     public enum ShotKind { Orbit, Approach, Rise, Follow, River, Woods, Vista }
 
     /// <summary>What a stop of the tour is about.</summary>
-    public enum StopKind { Settlement, Person, Animal, River, Lake, Mountain, Woods, Land }
+    public enum StopKind { Settlement, Building, Person, Animal, River, Lake, Mountain, Woods, Land }
 
     /// <summary>One shot: where the camera should be and what it should look at as time goes by.</summary>
     public sealed class Shot

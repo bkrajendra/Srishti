@@ -16,7 +16,6 @@ namespace Srishti.Core.Tour
         public TerrainGrid Grid;
         public HeightField Heights;
         public FlightFloor Floor;
-        public WaterFlow Flow;
         public WorldStore Store;
         public MoverTracks Tracks;
         /// <summary>The part of the map, in tiles, in which the host tells of movement; elsewhere people are drawn where they were last seen. Null for all of it.</summary>
@@ -38,9 +37,11 @@ namespace Srishti.Core.Tour
         /// <summary>Distance at which a place is half as welcome as one close by.</summary>
         const float HalfAsGoodAt = 900;
         /// <summary>Places looked at closely for each stop, and ways to film each.</summary>
-        const int Looked = 12, Bearings = 8;
+        const int Looked = 9, Bearings = 8;
         /// <summary>Kept clear of the map's edge, beyond which there is only scenery.</summary>
-        const float EdgeMetres = 60;
+        const float EdgeMetres = 60, StreamEdgeMetres = 20;
+        /// <summary>A shot of someone must show them at least this clearly.</summary>
+        const float LeastForFollow = 0.5f;
 
         /// <summary>Something that has just happened, worth going to.</summary>
         sealed class News
@@ -66,7 +67,9 @@ namespace Srishti.Core.Tour
         readonly Random _dice;
         readonly List<Shot> _past = new();
         readonly List<News> _news = new();
-        readonly List<int> _peaks = new(), _woods = new(), _lakes = new(), _rivers = new();
+        readonly List<int> _peaks = new(), _woods = new(), _lakes = new();
+        /// <summary>Rivers and streams: the tiles along each from its upper end to its lower.</summary>
+        readonly List<List<int>> _streams = new();
 
         public ShotFinder(TourScene scene, int chance)
         {
@@ -79,8 +82,7 @@ namespace Srishti.Core.Tour
         void Explore()
         {
             var grid = _scene.Grid;
-            foreach (var river in _scene.Heights.Water.Rivers) _rivers.AddRange(river);
-            var isRiver = new HashSet<int>(_rivers);
+            Waters();
             const int look = 4;
             for (var y = look; y < grid.Height - look; y++)
                 for (var x = look; x < grid.Width - look; x++)
@@ -88,11 +90,56 @@ namespace Srishti.Core.Tour
                     var i = y * grid.Width + x;
                     switch (grid.Tiles[i])
                     {
-                        case TerrainKind.Mountain when IsPeak(i, look): _peaks.Add(i); break;
+                        case TerrainKind.Mountain when IsPeak(i, 2): _peaks.Add(i); break;
                         case TerrainKind.Forest when Alike(i, 3): _woods.Add(i); break;
-                        case TerrainKind.Water when !isRiver.Contains(i) && Alike(i, 1): _lakes.Add(i); break;
+                        case TerrainKind.Water when Alike(i, 2): _lakes.Add(i); break;
                     }
                 }
+        }
+
+        /// <summary>Finds every water that is long and narrow, and the way along it.</summary>
+        void Waters()
+        {
+            const int shortest = 18, widest = 7;
+            var grid = _scene.Grid;
+            var seen = new bool[grid.Tiles.Length];
+            var before = new Dictionary<int, int>();
+            for (var i = 0; i < seen.Length; i++)
+            {
+                if (grid.Tiles[i] != TerrainKind.Water || seen[i]) continue;
+                // The tile farthest from any is one end, and the farthest from that the other.
+                var end = Farthest(i);
+                foreach (var tile in before.Keys) seen[tile] = true;
+                var other = Farthest(end);
+                var way = new List<int> { other };
+                while (way[^1] != end) way.Add(before[way[^1]]);
+                if (way.Count < shortest || before.Count > way.Count * widest) continue;
+                if (Level(way[0]) < Level(way[^1])) way.Reverse();
+                _streams.Add(way);
+            }
+
+            float Level(int i) => _scene.Heights.Water.At(i % grid.Width, i / grid.Width);
+
+            int Farthest(int from)
+            {
+                before.Clear();
+                before[from] = from;
+                var reached = new Queue<int>();
+                reached.Enqueue(from);
+                var last = from;
+                while (reached.Count > 0)
+                {
+                    last = reached.Dequeue();
+                    int x = last % grid.Width, y = last / grid.Width;
+                    for (var ny = Math.Max(y - 1, 0); ny <= Math.Min(y + 1, grid.Height - 1); ny++)
+                        for (var nx = Math.Max(x - 1, 0); nx <= Math.Min(x + 1, grid.Width - 1); nx++)
+                        {
+                            var next = ny * grid.Width + nx;
+                            if (grid.Tiles[next] == TerrainKind.Water && before.TryAdd(next, last)) reached.Enqueue(next);
+                        }
+                }
+                return last;
+            }
         }
 
         bool IsPeak(int i, int reach)
@@ -161,13 +208,19 @@ namespace Srishti.Core.Tour
             {
                 if (!_scene.Store.Entities.TryGetValue(news.Subject, out var entity)) continue;
                 var stop = entity.IsMover ? CanFollow(status) ? Mover(entity.Id, true) : null
-                    : new Stop { About = StopKind.Settlement, Place = On(entity.X, entity.Y, 2), Radius = 16, Subject = entity.Id };
+                    : new Stop { About = StopKind.Building, Place = On(entity.X, entity.Y, 1.5f), Radius = 7, Subject = entity.Id };
                 if (stop == null) continue;
                 (stop.Weight, stop.Title, stop.IsNews) = (12, news.Text, true);
                 if (!entity.IsMover) stop.Detail = "";
                 stops.Add(stop);
             }
-            Land(_rivers, 3, StopKind.River, 1.7f, 0, "The river");
+            Buildings(stops);
+            for (var i = 0; i < 4 && _streams.Count > 0; i++)
+            {
+                var stream = _streams[_dice.Next(_streams.Count)];
+                var tile = stream[_dice.Next(stream.Count)];
+                stops.Add(new Stop { About = StopKind.River, Place = On(tile % _scene.Grid.Width + 0.5f, tile / _scene.Grid.Width + 0.5f, 0), Weight = 2.4f, Title = "The river" });
+            }
             Land(_lakes, 2, StopKind.Lake, 1.2f, 60, "The lake");
             Land(_peaks, 3, StopKind.Mountain, 1.3f, 110, "The mountains");
             Land(_woods, 2, StopKind.Woods, 1.2f, 0, "The woods");
@@ -184,6 +237,28 @@ namespace Srishti.Core.Tour
             }
         }
 
+        /// <summary>A few finished buildings, each for itself.</summary>
+        void Buildings(List<Stop> stops)
+        {
+            var all = _scene.Store.Entities.Values.Where(e => e.Record.Body is StructureBody { Complete: true } b && b.Kind != "palisade").ToList();
+            for (var i = 0; i < 3 && all.Count > 0; i++)
+            {
+                var entity = all[_dice.Next(all.Count)];
+                stops.Add(new Stop
+                {
+                    About = StopKind.Building, Subject = entity.Id, Place = On(entity.X, entity.Y, 1.5f), Weight = 1.8f, Radius = 7,
+                    Title = HudText.Capital(Wording.Recipe(((StructureBody)entity.Record.Body).Kind)), Detail = Of(entity.X, entity.Y),
+                });
+            }
+
+            string Of(float x, float y)
+            {
+                foreach (var s in _scene.Store.Status.Population.Settlements)
+                    if ((s.X - x) * (s.X - x) + (s.Y - y) * (s.Y - y) < (s.Radius + 3) * (s.Radius + 3) && !string.IsNullOrEmpty(s.Name)) return s.Name;
+                return "";
+            }
+        }
+
         public static bool CanFollow(WorldStatus status) =>
             status.Paused || !status.MaxSpeed && status.BaseTicksPerSecond * status.Speed * 1440 / Math.Max(1, status.TicksPerDay) <= FollowsUpTo;
 
@@ -195,10 +270,19 @@ namespace Srishti.Core.Tour
             if (_scene.Known is { } known && (at.X < known.X0 || at.Y < known.Y0 || at.X > known.X1 || at.Y > known.Y1)) return null;
             var isBusy = entity.Activity is not (ActivityKind.Idle or ActivityKind.Unknown or ActivityKind.Sleep);
             var isPerson = entity.Record.Body is HumanBody;
+            // Too small to make out from the air.
+            if (entity.Record.Body is AnimalBody { Species: Species.Rabbit }) return null;
+            var weight = isPerson ? isBusy ? 5 : 2.5f : 2.2f;
+            // Those at work in one place, and those in company, make the better picture.
+            if (entity.Target == null) weight *= 1.4f;
+            var company = 0;
+            foreach (var other in _scene.Store.Entities.Values)
+                if (other.IsMover && other.Id != id && Math.Abs(other.X - at.X) < 1.5f && Math.Abs(other.Y - at.Y) < 1.5f) company++;
+            weight *= 1 + 0.25f * Math.Min(company, 4);
             return new Stop
             {
                 About = isPerson ? StopKind.Person : StopKind.Animal, Subject = id, Place = On(at.X, at.Y, 1),
-                Weight = isPerson ? isBusy ? 5 : 2.5f : 2.2f,
+                Weight = weight,
                 Title = entity.Record.Body is AnimalBody animal ? HudText.Capital(HudText.Words(animal.Species)) : _scene.Store.Describe(id),
                 Detail = Doing(entity.Activity),
             };
@@ -259,7 +343,7 @@ namespace Srishti.Core.Tour
                 var past = _past[i];
                 if (past.About == stop.About) fresh *= ago == 1 ? 0.12f : ago == 2 ? 0.5f : ago == 3 ? 0.8f : 1;
                 if (stop.Subject != null && past.Subject == stop.Subject && past.About == stop.About) fresh *= ago / (Remembered + 2f);
-                else if (Flat(past.Place, stop.Place) < SameArea) fresh *= 1 - 0.5f / ago;
+                else if (Flat(past.Place, stop.Place) < SameArea) fresh *= past.About == stop.About && ago <= 10 ? 0.15f : 1 - 0.5f / ago;
             }
             return fresh;
         }
@@ -271,7 +355,7 @@ namespace Srishti.Core.Tour
         {
             switch (stop.About)
             {
-                case StopKind.River: return Course(stop, RiverCourse(stop.Place), 9, 55, 11, ShotKind.River);
+                case StopKind.River: return Course(stop, RiverCourse(stop.Place), 7, 45, 9, ShotKind.River);
                 case StopKind.Woods: return Course(stop, WoodsCourse(stop.Place), 26, 90, 12, ShotKind.Woods);
                 case StopKind.Land: return Vista(stop, yaw);
             }
@@ -290,7 +374,7 @@ namespace Srishti.Core.Tour
                 if (best != null && quality <= most) continue;
                 (best, most) = (shot, quality);
             }
-            return (best, most);
+            return kind == ShotKind.Follow && most < LeastForFollow ? (null, 0) : (best, most);
         }
 
         ShotKind Kind(Stop stop)
@@ -307,27 +391,27 @@ namespace Srishti.Core.Tour
         {
             var shot = Of(stop, kind);
             var place = shot.Place;
-            var size = Math.Clamp(stop.Radius, 16, 130);
+            var size = Math.Clamp(stop.Radius, 7, 130);
             switch (kind)
             {
                 case ShotKind.Follow:
                     var isSmall = stop.About == StopKind.Animal;
                     shot.Seconds = 26;
-                    shot.Pose = Moves.Orbit(place, bearing, isSmall ? 13 : 16, isSmall ? 5.5f : 7, 2.2f * side);
+                    shot.Pose = Moves.Orbit(place, bearing, isSmall ? 9.5f : 12, isSmall ? 3.4f : 4.4f, 2.2f * side);
                     break;
                 case ShotKind.Orbit:
-                    var away = 40 + size * 1.25f;
+                    var away = 16 + size * 1.5f;
                     shot.Seconds = 30;
                     // As fast over the ground around a hut as around a mountain.
-                    shot.Pose = Moves.Orbit(place, bearing, away, 10 + away * 0.33f, Math.Clamp(7 / away * 180 / MathF.PI, 1.5f, 4.5f) * side);
+                    shot.Pose = Moves.Orbit(place, bearing, away, 3 + away * 0.38f, Math.Clamp(7 / away * 180 / MathF.PI, 1.5f, 4.5f) * side);
                     break;
                 case ShotKind.Approach:
                     shot.Seconds = 26;
-                    shot.Pose = Moves.Glide(place, bearing, 24 * side, (150 + size * 2, 50 + size * 0.7f), (28 + size * 0.8f, 11 + size * 0.25f), shot.Seconds);
+                    shot.Pose = Moves.Glide(place, bearing, 24 * side, (120 + size * 2, 40 + size * 0.8f), (11 + size * 1.1f, 4 + size * 0.35f), shot.Seconds);
                     break;
                 default:
                     shot.Seconds = 26;
-                    shot.Pose = Moves.Glide(place, bearing, 30 * side, (26 + size * 0.7f, 9 + size * 0.15f), (130 + size * 1.9f, 70 + size * 0.8f), shot.Seconds);
+                    shot.Pose = Moves.Glide(place, bearing, 30 * side, (12 + size * 0.85f, 4 + size * 0.2f), (100 + size * 1.9f, 55 + size * 0.8f), shot.Seconds);
                     break;
             }
             return shot;
@@ -350,53 +434,60 @@ namespace Srishti.Core.Tour
             return (shot, Math.Min(1, 0.45f + 0.55f * Quality(shot)));
         }
 
-        /// <summary>Down the river with the water, over some 400 m, with its bends evened out.</summary>
+        /// <summary>Down the river, or a stream, for some 400 m, with its bends evened out.</summary>
         List<Vector3> RiverCourse(Vector3 from)
         {
+            const int longest = 44;
             var course = new List<Vector3>();
-            float x = TileSpace.ToTiles(from.X), y = TileSpace.ToTiles(from.Z);
-            for (var i = 0; i < 42; i++)
+            var tile = (int)TileSpace.ToTiles(from.Z) * _scene.Grid.Width + (int)TileSpace.ToTiles(from.X);
+            var stream = _streams.Find(s => s.Contains(tile));
+            if (stream == null) return course;
+            // Not beyond its end, which would leave a short course.
+            var start = Math.Clamp(stream.IndexOf(tile), 0, Math.Max(0, stream.Count - longest));
+            for (var i = start; i < Math.Min(start + longest, stream.Count); i++)
             {
-                if (!Inside(TileSpace.ToMetres(x), TileSpace.ToMetres(y))) break;
-                course.Add(On(x, y, 0));
-                var (east, north) = _scene.Flow.At((int)x, (int)y);
-                var speed = MathF.Sqrt(east * east + north * north);
-                if (speed < 1e-3f) break;
-                x += east / speed;
-                y += north / speed;
+                var at = On(stream[i] % _scene.Grid.Width + 0.5f, stream[i] / _scene.Grid.Width + 0.5f, 0);
+                if (Inside(at.X, at.Z, StreamEdgeMetres)) course.Add(at);
+                else if (course.Count > 0) break;
             }
-            for (var pass = 0; pass < 8; pass++)
+            for (var pass = 0; pass < 10; pass++)
                 for (var i = 1; i < course.Count - 1; i++) course[i] = (course[i - 1] + course[i] * 2 + course[i + 1]) / 4;
             return course;
         }
 
-        /// <summary>Straight over the woods, the way they reach farthest.</summary>
+        /// <summary>Straight over the woods, the way they reach farthest, and no farther than they do.</summary>
         List<Vector3> WoodsCourse(Vector3 middle)
         {
-            float best = -1, along = 0;
+            const float step = 20, farthest = 240;
+            float best = 0, along = 0, first = 0, last = 0;
             for (var i = 0; i < 12; i++)
             {
                 var way = i * 30f;
-                float woods = 0;
-                for (var far = -220; far <= 220; far += 20)
-                {
-                    var at = middle + Moves.Out(way, far);
-                    if (!Inside(at.X, at.Z)) woods -= 2;
-                    else if (_scene.Grid.TileAt((int)TileSpace.ToTiles(at.X), (int)TileSpace.ToTiles(at.Z)) == TerrainKind.Forest) woods++;
-                }
-                woods += Kindness(way) * 4;
-                if (woods > best) (best, along) = (woods, way);
+                float back = Reaches(way + 180), ahead = Reaches(way);
+                var worth = (back + ahead) * (0.7f + 0.3f * Kindness(way));
+                if (worth > best) (best, along, first, last) = (worth, way, -back, ahead);
             }
             var course = new List<Vector3>();
-            if (best < 6) return course;
-            for (var far = -220; far <= 220; far += 40)
+            for (var far = first; far <= last; far += step)
             {
                 var at = middle + Moves.Out(along, far);
                 course.Add(new Vector3(at.X, _scene.Floor.SurfaceAt(at.X, at.Z), at.Z));
             }
-            for (var pass = 0; pass < 3; pass++)
+            for (var pass = 0; pass < 6; pass++)
                 for (var i = 1; i < course.Count - 1; i++) course[i] = (course[i - 1] + course[i] * 2 + course[i + 1]) / 4;
             return course;
+
+            float Reaches(float way)
+            {
+                var far = step;
+                while (far <= farthest)
+                {
+                    var at = middle + Moves.Out(way, far);
+                    if (!Inside(at) || _scene.Grid.TileAt((int)TileSpace.ToTiles(at.X), (int)TileSpace.ToTiles(at.Z)) != TerrainKind.Forest) break;
+                    far += step;
+                }
+                return far - step;
+            }
         }
 
         /// <summary>Across the land from high above it: into a low sun, or the moon, and with a high one from the side.</summary>
@@ -418,7 +509,7 @@ namespace Srishti.Core.Tour
                 for (var far = 120f; far <= 1500; far += 120)
                 {
                     var at = eye + Moves.Out(way, far);
-                    if (!Inside(at.X, at.Z)) break;
+                    if (!Inside(at)) break;
                     var top = _scene.Floor.SurfaceAt(at.X, at.Z);
                     if (top > eye.Y + far * 0.12f) break;
                     seen++;
@@ -440,18 +531,23 @@ namespace Srishti.Core.Tour
         public float Quality(Shot shot)
         {
             const int looks = 5;
+            // Beyond the edge of the map there is only distant scenery.
+            const float within = 500;
             float sum = 0;
             for (var i = 0; i < looks; i++)
             {
                 var pose = shot.Pose(shot.Seconds * i / (looks - 1));
                 var eye = pose.Eye;
                 if (!Inside(eye.X, eye.Z)) continue;
-                var floor = _scene.Floor.At(eye.X, eye.Z);
+                var floor = _scene.Floor.LowAt(eye.X, eye.Z);
                 var lifted = Math.Max(0, floor - eye.Y);
                 eye.Y = Math.Max(eye.Y, floor);
                 var away = Vector3.Distance(eye, pose.LookAt);
                 var clear = _scene.Floor.Sight(eye, pose.LookAt);
-                sum += clear * (1 - 0.7f * Math.Min(1, lifted / Math.Max(6, away * 0.6f))) * (0.65f + 0.35f * Kindness(Bearing(eye, pose.LookAt)));
+                var ahead = Bearing(eye, pose.LookAt);
+                float far = 50;
+                while (far < within && Inside(eye + Moves.Out(ahead, far))) far += 50;
+                sum += (0.4f + 0.6f * far / within) * clear * (1 - 0.7f * Math.Min(1, lifted / Math.Max(6, away * 0.6f))) * (0.65f + 0.35f * Kindness(ahead));
             }
             return sum / looks;
         }
@@ -481,9 +577,11 @@ namespace Srishti.Core.Tour
             return sun.Y > 0 ? sun : SunPath.MoonDirection(minute, day);
         }
 
-        bool Inside(float x, float z)
+        bool Inside(Vector3 at) => Inside(at.X, at.Z);
+
+        bool Inside(float x, float z, float edge = EdgeMetres)
         {
-            var edge = Math.Min(EdgeMetres, Math.Min(_scene.Floor.Width, _scene.Floor.Depth) / 8);
+            edge = Math.Min(edge, Math.Min(_scene.Floor.Width, _scene.Floor.Depth) / 8);
             return x >= edge && z >= edge && x <= _scene.Floor.Width - edge && z <= _scene.Floor.Depth - edge;
         }
 

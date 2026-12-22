@@ -60,10 +60,9 @@ namespace Srishti.Runtime.View
             try
             {
                 var floor = await FlightFloor.Build(grid, heights, seed, stop);
-                var flow = await Core.Work.Run(() => new WaterFlow(heights.Water, grid.Width, grid.Height), stop);
                 await Awaitable.MainThreadAsync();
                 if (stop.IsCancellationRequested) return;
-                _scene = new TourScene { Grid = grid, Heights = heights, Floor = floor, Flow = flow, Store = _client.Store, Tracks = _client.Tracks };
+                _scene = new TourScene { Grid = grid, Heights = heights, Floor = floor, Store = _client.Store, Tracks = _client.Tracks };
                 TakeOff();
             }
             catch (OperationCanceledException) { }

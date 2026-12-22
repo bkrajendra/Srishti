@@ -38,7 +38,7 @@ namespace Srishti.Core.Tests
             store.Status.Speed = 1;
             store.Status.Paused = false;
             store.Status.MaxSpeed = false;
-            _scene = new TourScene { Grid = grid, Heights = heights, Floor = floor, Flow = new WaterFlow(heights.Water, grid.Width, grid.Height), Store = store, Tracks = tracks };
+            _scene = new TourScene { Grid = grid, Heights = heights, Floor = floor, Store = store, Tracks = tracks };
         }
 
         DroneTour Start(int chance) => new(_scene, chance, new Vector3(480, _scene.Floor.SurfaceAt(480, 480) + 1.7f, 480), 0, 0);
@@ -91,7 +91,7 @@ namespace Srishti.Core.Tests
                 Assert.That(float.IsFinite(eye.X + eye.Y + eye.Z + pose.LookAt.X + pose.LookAt.Y + pose.LookAt.Z));
                 Assert.That(eye.X, Is.InRange(0, _scene.Floor.Width));
                 Assert.That(eye.Z, Is.InRange(0, _scene.Floor.Depth));
-                if (i > 12 * 30) Assert.That(eye.Y, Is.GreaterThan(_scene.Floor.At(eye.X, eye.Z) - 3), $"{tour.Shot.Kind} at {i / 30} s");
+                if (i > 12 * 30) Assert.That(eye.Y, Is.GreaterThan(_scene.Floor.LowAt(eye.X, eye.Z) - 1.4f), $"{tour.Shot.Kind} at {i / 30} s");
                 if (eyeBefore is { } last)
                 {
                     var speed = (eye - last) / Frame;

@@ -22,6 +22,7 @@ namespace Srishti.Core.Tour
         const float HighestLook = -25, LowestLook = 65;
         /// <summary>How far ahead it minds the floor.</summary>
         const float SecondsAhead = 3.6f;
+        const int LooksAhead = 9;
         /// <summary>A frame that took longer is flown as if it had not: a pause in the picture, not a jump.</summary>
         const float LongestStep = 0.05f;
 
@@ -55,15 +56,24 @@ namespace Srishti.Core.Tour
 
         public static float Step(float seconds) => Boom.Clamp(seconds, 0, LongestStep);
 
-        public void Advance(float seconds, Vector3 eye, Vector3 lookAt, FlightFloor floor)
+        /// <param name="low">How far it is down on the low floor, between the trees: 0 on its way over the land, 1 while it films.</param>
+        public void Advance(float seconds, Vector3 eye, Vector3 lookAt, FlightFloor floor, float low = 0)
         {
             var dt = Step(seconds);
             if (dt <= 0) return;
-            var least = floor.At(eye.X, eye.Z);
-            for (var i = 0; i < 4; i++)
+            var least = Floor(eye);
+            // Close enough together that no tree stands between two of them.
+            for (var i = 0; i <= LooksAhead; i++)
             {
-                var ahead = Eye + _speed * (SecondsAhead * i / 3);
-                least = Math.Max(least, floor.At(ahead.X, ahead.Z));
+                var ahead = Eye + _speed * (SecondsAhead * i / LooksAhead);
+                least = Math.Max(least, Floor(ahead));
+                // Where it is drawn to, when that is around a bend.
+                least = Math.Max(least, Floor(Vector3.Lerp(Eye, _goal + _goalSpeed, (float)i / LooksAhead)));
+            }
+            float Floor(Vector3 at)
+            {
+                var high = low < 1 ? floor.At(at.X, at.Z) : 0;
+                return low > 0 ? high * (1 - low) + floor.LowAt(at.X, at.Z) * low : high;
             }
             eye.Y = Math.Max(eye.Y, least);
             var far = eye - _goal;

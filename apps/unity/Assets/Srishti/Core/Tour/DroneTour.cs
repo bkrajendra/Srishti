@@ -19,6 +19,12 @@ namespace Srishti.Core.Tour
         const float ShortestTravel = 6, LongestTravel = 60;
         /// <summary>A shot begins this long before it is reached.</summary>
         const float LeadIn = 4;
+        /// <summary>It comes down between the trees in this many seconds before a shot, and is above them again as long after.</summary>
+        const float DescentSeconds = 5;
+        /// <summary>A shot of someone is given up when they have been out of sight, or too far off, for so long, but not before it has lasted a little.</summary>
+        const float LostSeconds = 2.5f, LeastFollow = 7, TooFar = 27;
+        /// <summary>For someone who walks: metres a second that count, the share of the drone's lag that is made up for, and how much farther off it stays.</summary>
+        const float FastestWalk = 12, KeepUp = 0.5f, BackOff = 0.8f;
         /// <summary>How soon after it is reached a place is named, and for how long.</summary>
         const float CaptionAfter = 0.5f, CaptionSeconds = 8;
 
@@ -27,7 +33,7 @@ namespace Srishti.Core.Tour
         readonly DroneFlight _drone;
         Shot _shot;
         /// <summary>Seconds on the way to the shot, and how long that takes; then seconds into the shot.</summary>
-        float _travelled, _travel, _time;
+        float _travelled, _travel, _time, _lost;
         double _now;
         Vector3 _from, _fromLook;
         Vector3? _seen;
@@ -85,7 +91,7 @@ namespace Srishti.Core.Tour
             var far = Flat(start, _from);
             var pace = SlowTravel + (FastTravel - SlowTravel) * Math.Min(1, far / 1200);
             _travel = Boom.Clamp(far / pace, ShortestTravel, LongestTravel);
-            (_travelled, _time) = (0, 0);
+            (_travelled, _time, _lost) = (0, 0, 0);
         }
 
         CameraPose Begin(float time)
@@ -94,7 +100,11 @@ namespace Srishti.Core.Tour
             if (!(_seen is { } now)) return pose;
             // The shot is laid out around where its subject was when it was chosen.
             var moved = now - _shot.Place;
-            return new CameraPose(pose.Eye + moved, pose.LookAt + moved);
+            // Beside someone who is under way it keeps up, and stays a little farther off, to have them in the picture when they turn.
+            var pace = Math.Min(_seenSpeed.Length(), FastestWalk);
+            var ahead = pace > 0.1f ? _seenSpeed * (pace / _seenSpeed.Length() * KeepUp * DroneFlight.Lag) : Vector3.Zero;
+            var off = (pose.Eye - pose.LookAt) * (1 + BackOff * pace / FastestWalk);
+            return new CameraPose(pose.LookAt + moved + off + ahead, pose.LookAt + moved);
         }
 
         /// <summary>Lets time pass and gives where the camera is and where it looks.</summary>
@@ -113,14 +123,15 @@ namespace Srishti.Core.Tour
                 var rise = Math.Min(Flat(_from, to.Eye) * 0.1f, 110);
                 eye.Y += rise * HeightField.Smooth(Math.Min(share, 1 - share) * 2.5f);
                 // It keeps an eye on what it leaves for a moment, then turns to where it goes.
-                _drone.Advance(dt, eye, share < 0.04f ? _fromLook : to.LookAt, _scene.Floor);
+                _drone.Advance(dt, eye, share < 0.04f ? _fromLook : to.LookAt, _scene.Floor, HeightField.Smooth(Math.Max(1 - _travelled / DescentSeconds, 1 - (_travel - _travelled) / DescentSeconds)));
             }
             else
             {
                 _time += dt;
                 var pose = Begin(_time);
-                _drone.Advance(dt, pose.Eye, pose.LookAt, _scene.Floor);
-                if (_time >= _shot.Seconds) Depart();
+                _drone.Advance(dt, pose.Eye, pose.LookAt, _scene.Floor, 1);
+                if (_seen is { } at) _lost = Vector3.Distance(at, _drone.Eye) > TooFar || _scene.Floor.Sight(_drone.Eye, at) < 0.5f ? _lost + dt : 0;
+                if (_time >= _shot.Seconds || _lost > LostSeconds && _time > LeastFollow) Depart();
             }
             return new CameraPose(_drone.Eye, _drone.Eye + _drone.Ahead);
         }
