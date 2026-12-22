@@ -15,6 +15,8 @@ namespace Srishti.Core.View
         const float GlideSeconds = 0.12f;
         /// <summary>Height of what it looks at on someone it trails.</summary>
         const float SubjectHeight = 1.3f;
+        /// <summary>The same while a panel lies over the lower half of the view: whoever it trails then stands above the middle.</summary>
+        const float OverSheetHeight = 0.15f;
         /// <summary>The same for someone who lies in a shelter, and how near the camera may then come: not through its walls.</summary>
         const float LyingHeight = 0.6f, NearestToShelter = 6.5f;
         const float LookInPitch = 9;
@@ -38,6 +40,9 @@ namespace Srishti.Core.View
         public float Yaw => _yaw;
         /// <summary>Trailing someone rather than walking.</summary>
         public bool Trailing { get; private set; }
+
+        /// <summary>A panel lies over the lower half of the view.</summary>
+        public bool OverSheet { get; set; }
 
         /// <summary>Stands at a place at once.</summary>
         public void Enter(float x, float z, float yaw)
@@ -150,7 +155,7 @@ namespace Srishti.Core.View
             _shownYaw += (_yaw - _shownYaw) * ease;
             _shownPitch += (_pitch - _shownPitch) * ease;
             _shownDistance += (_distance - _shownDistance) * ease;
-            _subject += ((_looksIn ? LyingHeight : SubjectHeight) - _subject) * ease;
+            _subject += ((_looksIn ? LyingHeight : OverSheet ? OverSheetHeight : SubjectHeight) - _subject) * ease;
             var ground = _ground(_shownX, _shownZ);
             _height = _placed ? _height + (ground - _height) * ease : ground;
             _placed = true;

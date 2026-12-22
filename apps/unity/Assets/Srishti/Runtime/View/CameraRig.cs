@@ -69,6 +69,8 @@ namespace Srishti.Runtime.View
         public Camera View => view;
         /// <summary>The camera stays with the selected person or animal.</summary>
         public bool Following { get; private set; }
+        /// <summary>The selection lies as a sheet over the lower half of the view.</summary>
+        public bool OverSheet { get; set; }
 
         void OnEnable()
         {
@@ -252,6 +254,7 @@ namespace Srishti.Runtime.View
                 }
                 else StopFollowing();
             }
+            _ground.OverSheet = OverSheet;
             if (Mode == CameraMode.Ground) Put(groundCamera, _ground.Advance(dt));
             else Put(overviewCamera, _overview.Advance(dt));
             ReportView();

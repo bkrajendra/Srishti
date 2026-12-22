@@ -308,6 +308,8 @@ namespace Srishti.Runtime.Hud
         void Fit()
         {
             _hud.EnableInClassList("card-open", Parts.Shown(_card));
+            _hud.EnableInClassList("more-open", Parts.Shown(_more));
+            rig.OverSheet = _fit.IsUpright && Parts.Shown(_card);
             var height = Comfort.PageHeight;
             var fit = ScreenFit.Of(height * Screen.width / Mathf.Max(1, Screen.height), height, Comfort.ByTouch);
             if (fit.Equals(_fit)) return;

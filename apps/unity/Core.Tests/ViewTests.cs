@@ -273,6 +273,25 @@ namespace Srishti.Core.Tests
         }
 
         [Test]
+        public void Whoever_is_trailed_stands_above_the_middle_while_a_sheet_covers_the_lower_half()
+        {
+            // Degrees from the middle of the view up to this height on them.
+            double Up(bool overSheet, float height)
+            {
+                var rig = new GroundRig(1000, 1000, Flat) { OverSheet = overSheet };
+                rig.Enter(500, 500, 0);
+                rig.Trail(500, 500);
+                var pose = default(CameraPose);
+                for (var i = 0; i < 100; i++) pose = rig.Advance(0.05f);
+                double Angle(Vector3 at) => Math.Atan2(at.Y - pose.Eye.Y, at.Z - pose.Eye.Z) * 180 / Math.PI;
+                return Angle(new Vector3(500, 10 + height, 500)) - Angle(pose.LookAt);
+            }
+            Assert.That(Up(false, 0), Is.LessThan(-10));
+            Assert.That(Up(true, 0), Is.GreaterThan(-2));
+            Assert.That(Up(true, 1.8f), Is.InRange(10, 24));
+        }
+
+        [Test]
         public void Letting_go_walks_on_from_behind_the_one_trailed()
         {
             var rig = new GroundRig(1000, 1000, Flat);

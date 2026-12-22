@@ -286,21 +286,29 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 /* A phone or tablet held upright, or a narrow window (Core/Hud/ScreenFit.cs): the map under the top bar, the
    selection as a sheet over the controls, which stand in two rows. */
 .upright .top { left: 10px; right: 10px; top: 10px; flex-direction: column; }
-.upright .bar { height: 48px; font-size: 15px; padding: 0 12px; }
+.upright .bar { height: 48px; font-size: 14px; padding: 0 10px; }
 .upright #world-bar { align-self: stretch; }
 .upright #host-bar { align-self: flex-end; margin-top: 8px; height: 44px; padding: 0 4px 0 8px; }
 .upright .brand, .upright .world, .upright .pace { display: none; }
-.upright .bar .chip { margin-left: 8px; padding: 4px 11px; flex-shrink: 1; overflow: hidden; }
-.upright .bar .pair-of { margin: 0 6px; flex-shrink: 0; }
+.upright .bar .chip { margin-left: 6px; padding: 4px 10px; flex-shrink: 1; overflow: hidden; }
+.upright .bar .pair-of { margin: 0 5px; flex-shrink: 0; }
+.upright .bar .light { flex-shrink: 0; }
+.upright .bar .small-icon { margin-right: 5px; }
 .upright #date { white-space: nowrap; }
 .upright .rail { left: 10px; top: 66px; }
 .upright .more { left: 78px; right: 10px; top: 118px; width: auto; }
 .upright .notice { left: 78px; right: 10px; top: 118px; }
 .upright .beside-rail { left: 78px; right: 10px; top: 66px; bottom: 154px; width: auto; }
 .upright .flyout { padding: 14px 6px 14px 14px; }
-.upright.flyout-open #host-bar, .upright.flyout-open .right-column, .upright.flyout-open .toasts { display: none; }
+.upright.flyout-open #host-bar, .upright.flyout-open .right-column, .upright.flyout-open .toasts, .upright.more-open .right-column { display: none; }
 .upright .right-column { left: 10px; right: 10px; top: 118px; bottom: 154px; width: auto; flex-direction: column-reverse; }
-.upright .card { width: 100%; max-width: 560px; max-height: 44%; padding: 14px 6px 12px 16px; }
+.upright .card { width: 100%; max-width: 560px; max-height: 42%; align-self: center; padding: 12px 6px 10px 16px; }
+.upright .card-head { margin-bottom: 8px; }
+.upright .card-badge { width: 40px; height: 40px; border-radius: 13px; }
+.upright .tabs { margin-bottom: 8px; }
+.upright .card .stat { padding: 5px 10px; }
+.upright .form-field { width: 66px; }
+.upright .form-row > .pill { margin-left: 2px; padding: 7px 12px; }
 .upright .map-buttons { display: none; }
 .upright .map { margin-right: 0; }
 .upright .toasts { left: 10px; right: 10px; bottom: 154px; width: auto; }
@@ -314,10 +322,16 @@ TextField:focus > .unity-base-text-field__input { border-color: var(--accent); }
 .upright .loader-foot { max-width: 100%; }
 .upright .loader-problem { max-width: 94%; }
 .upright .keys-box { width: 440px; padding: 18px 20px 16px 20px; }
+/* It lies over the other panels, which would show through the lighter glass. */
+.upright .keys-box, .low .keys-box { background-color: rgb(24, 28, 22); }
 .upright .keys-columns { flex-direction: column; }
 .upright .keys-column { flex-grow: 0; flex-shrink: 0; flex-basis: auto; margin-right: 0; }
 
 /* A phone held across. */
 .low .toasts { bottom: 96px; }
+.low .beside-rail { bottom: 92px; }
+.low .flyout { padding-top: 12px; padding-bottom: 10px; }
+.low .stat { padding: 4px 12px; }
+.low .people { margin-top: 2px; }
 .low.card-open .minimap { display: none; }
 .upright.card-open .toasts, .low.card-open .toasts { display: none; }
