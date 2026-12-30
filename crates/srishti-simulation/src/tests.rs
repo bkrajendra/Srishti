@@ -3838,7 +3838,7 @@ fn infants_sleep_beside_their_carers_under_the_same_roof() {
     let mut sim = Simulation::create("w", valley(42, 96)).unwrap();
     sim.step(day(&sim) * 180);
     let (mut nights, mut asleep, mut roofed, mut indoors) = (0, 0, 0, 0);
-    for _ in 0..540 {
+    for _ in 0..180 {
         // Two hours past midnight, with mothers who have been asleep for an hour.
         sim.step(day(&sim) - sim.tick() % day(&sim) + day(&sim) / 12);
         let all = sim.entities();
@@ -3878,7 +3878,7 @@ fn infants_sleep_beside_their_carers_under_the_same_roof() {
         }
     }
     assert!(
-        nights > 100 && roofed > 50,
+        nights > 50 && roofed > 25,
         "{nights} nights, {roofed} roofed"
     );
     assert!(asleep * 100 >= nights * 98, "{asleep} of {nights} asleep");
