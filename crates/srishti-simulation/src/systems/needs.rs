@@ -82,7 +82,7 @@ pub fn update_humans(
             && let Some(mother) = relations.0.mother
             && let Some((_, mpos, ok)) = nursing_ok.iter().find(|(m, ..)| *m == mother)
             && *ok
-            && mpos.distance(pos.0) <= 3.0
+            && mpos.distance(pos.0) <= NURSING_RANGE
         {
             n.hunger -= tick_rate(HUNGER_PER_DAY * 2.0);
             n.thirst -= tick_rate(THIRST_PER_DAY * 2.0);

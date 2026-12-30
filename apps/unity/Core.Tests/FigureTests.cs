@@ -61,7 +61,11 @@ namespace Srishti.Core.Tests
             Assert.That(Human(ActivityKind.Sleep).Clip, Is.EqualTo("sleeping"));
             Assert.That(Human(ActivityKind.Harvest).Clip, Is.EqualTo("forage"));
             Assert.That(Human(ActivityKind.Unknown).Clip, Is.EqualTo("idle"));
-            Assert.That(Human(ActivityKind.Idle, tired: true).Clip, Is.EqualTo("tired"));
+            foreach (var doing in new[] { ActivityKind.Idle, ActivityKind.Follow })
+            {
+                Assert.That(Human(doing, tired: true).Clip, Is.EqualTo("idle"));
+                Assert.That(Human(doing, tired: true).Rate, Is.EqualTo(HumanClips.WearyRate));
+            }
         }
 
         static void Shows(ClipChoice choice, string clip, Prop right = Prop.None, Prop left = Prop.None, Prop head = Prop.None) =>

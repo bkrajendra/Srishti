@@ -95,6 +95,8 @@ pub const STORE_SPOIL_MEAT: f32 = 0.08;
 
 // Lifecycle (years).
 pub const ADULT_AGE: f32 = 16.0;
+/// How near its mother an infant nurses, and how near a carer it sleeps, in tiles.
+pub const NURSING_RANGE: f32 = 3.0;
 pub const FERTILE_FEMALE: (f32, f32) = (16.0, 45.0);
 pub const FERTILE_MALE: (f32, f32) = (16.0, 65.0);
 pub const BIRTH_SPACING_DAYS: f32 = 730.0;

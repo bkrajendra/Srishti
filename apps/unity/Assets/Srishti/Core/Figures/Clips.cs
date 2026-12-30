@@ -65,7 +65,7 @@ namespace Srishti.Core.Figures
         {
             "idle", "walk", "run", "walk_carry", "injured", "talk", "listen", "talk_expressive", "comfort",
             "seated_idle", "craft", "sleeping", "mourn", "forage", "gather", "eat", "drink", "chop", "build",
-            "hunt_ready", "curious", "frightened", "tired", "think",
+            "hunt_ready", "curious", "frightened", "think",
             "carry_wood", "carry_wood_idle", "carry_head", "carry_head_idle", "pick_up", "knap", "dig",
         };
 
@@ -78,6 +78,8 @@ namespace Srishti.Core.Figures
         /// <summary>Slower than this is standing.</summary>
         public const float Moving = 0.08f;
         const float BriskLimp = 1.6f;
+        /// <summary>How slowly those who are very tired stand about.</summary>
+        public const float WearyRate = 0.6f;
 
         /// <param name="activity">Unknown before the host has said.</param>
         /// <param name="speed">Over the ground as drawn, in metres per second for someone of adult size.</param>
@@ -159,7 +161,9 @@ namespace Srishti.Core.Figures
                 case ActivityKind.Idle or ActivityKind.Wander or ActivityKind.Follow when load is not (Prop.None or Prop.Bundle):
                     return new ClipChoice("carry_head_idle", head: load);
                 default:
-                    return new ClipChoice(Still(activity, injured, tired, even));
+                    var still = Still(activity, injured, even);
+                    // The model's own clip for the tired has a hand at the neck, which bends the arm out of shape.
+                    return new ClipChoice(still, tired && still == "idle" ? WearyRate : 1);
             }
         }
 
@@ -175,7 +179,7 @@ namespace Srishti.Core.Figures
             _ => new ClipChoice("craft"),
         };
 
-        static string Still(ActivityKind activity, bool injured, bool tired, bool even) => activity switch
+        static string Still(ActivityKind activity, bool injured, bool even) => activity switch
         {
             ActivityKind.Sleep => "sleeping",
             ActivityKind.Eat => "eat",
@@ -188,7 +192,7 @@ namespace Srishti.Core.Figures
             ActivityKind.Ritual => "mourn",
             ActivityKind.Flee => "frightened",
             ActivityKind.Wander => "curious",
-            _ => tired ? "tired" : injured ? "mourn" : "idle",
+            _ => injured ? "mourn" : "idle",
         };
     }
 

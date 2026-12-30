@@ -47,6 +47,9 @@ struct Peer {
     hunting: Option<EntityId>,
     has_food: bool,
     illness: f32,
+    home: Option<EntityId>,
+    /// Where this person sleeps, or is on the way to sleep.
+    bed: Option<Position>,
 }
 
 /// A gathering someone is hosting, as others nearby know of it.
@@ -104,6 +107,8 @@ pub fn decide(
                 .flatten(),
             has_food: m.inventory.0.food().is_some(),
             illness: m.vitals.0.illness,
+            home: m.social.0.home,
+            bed: (m.act.0.kind == K::Sleep).then(|| m.loco.0.target.unwrap_or(m.pos.0)),
         })
         .collect();
     let called: Vec<Called> = q
@@ -154,7 +159,30 @@ pub fn decide(
                         .min_by(|a, b| a.pos.distance(pos).total_cmp(&b.pos.distance(pos)))
                         .map(|o| o.id)
                 });
-            if let Some(c) = carer
+            let carer = carer.and_then(peer);
+            // Asleep whenever their carer is, in the same place; they sleep on while someone
+            // who is up stays close, and go along when they leave.
+            let asleep = me.act.0.kind == K::Sleep;
+            let tired = n.fatigue > if asleep { 0.02 } else { 0.25 };
+            let night = !clock.is_daylight();
+            if let Some(c) = carer {
+                if let Some(bed) = c.bed.filter(|_| night || tired) {
+                    let lies = me.loco.0.target.unwrap_or(pos);
+                    if !asleep || lies.distance(bed) > NURSING_RANGE {
+                        let spot = infant_spot(&terrain.0, &index, bed);
+                        Plan::new(K::Sleep, "asleep beside a carer").to(spot).apply(
+                            tick,
+                            &mut me.act,
+                            &mut me.loco,
+                        );
+                    }
+                    continue;
+                }
+                if asleep && tired && c.pos.distance(pos) <= NURSING_RANGE {
+                    continue;
+                }
+            }
+            if let Some(c) = carer.map(|c| c.id)
                 && (me.act.0.kind != K::Follow || me.act.0.target != Some(c))
             {
                 let mut plan = Plan::new(K::Follow, "stays close to a carer");
@@ -646,7 +674,15 @@ pub fn decide(
 
         // Rest, under a roof when there is one nearby.
         // Home first, then the nearest roof.
-        let home = me.social.0.home.and_then(|h| {
+        // Children with no home of their own yet go to that of their parents.
+        let parents_home = || {
+            [rel.mother, rel.father]
+                .into_iter()
+                .flatten()
+                .filter(|_| !stage.is_independent())
+                .find_map(|p| peer(p)?.home)
+        };
+        let home = me.social.0.home.or_else(parents_home).and_then(|h| {
             index
                 .structures
                 .iter()
@@ -972,6 +1008,16 @@ fn sleeping_spot(
     } else {
         shelter
     }
+}
+
+/// Where an infant sleeps: under the roof its carer sleeps under, between them and the middle
+/// of it, or else right where they lie in the open.
+fn infant_spot(terrain: &srishti_domain::TerrainGrid, index: &Index, bed: Position) -> Position {
+    index
+        .structure_near(bed, super::settlement::ROOF, |s| s.shelters())
+        .map(|s| Position::new((s.pos.x + bed.x) / 2.0, (s.pos.y + bed.y) / 2.0))
+        .filter(|p| terrain.walkable(p.x, p.y))
+        .unwrap_or(bed)
 }
 
 /// Where someone stands at a gathering: the host at its centre, others in a loose ring.

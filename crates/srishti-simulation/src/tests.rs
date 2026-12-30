@@ -3832,3 +3832,58 @@ fn movers_show_what_is_in_hand() {
     }
     assert!(seen, "nobody was seen holding what they gather");
 }
+
+#[test]
+fn infants_sleep_beside_their_carers_under_the_same_roof() {
+    let mut sim = Simulation::create("w", valley(42, 96)).unwrap();
+    sim.step(day(&sim) * 180);
+    let (mut nights, mut asleep, mut roofed, mut indoors) = (0, 0, 0, 0);
+    for _ in 0..540 {
+        // Two hours past midnight, with mothers who have been asleep for an hour.
+        sim.step(day(&sim) - sim.tick() % day(&sim) + day(&sim) / 12);
+        let all = sim.entities();
+        let roofs: Vec<Position> = all
+            .iter()
+            .filter(|e| {
+                matches!(&e.body, Body::Structure(s) if s.complete && s.capacity > 0
+                    && s.condition >= crate::rules::SHELTER_MIN_CONDITION)
+            })
+            .map(|e| e.position)
+            .collect();
+        let under = |p: Position| roofs.iter().any(|r| r.distance(p) <= 1.6);
+        for e in &all {
+            let (Body::Human { birth_tick, .. }, Some(h)) = (&e.body, &e.human) else {
+                continue;
+            };
+            let age = (sim.tick() as i64 - birth_tick) as f32 / (96.0 * 365.0);
+            let mother = h.relations.mother.and_then(|m| {
+                all.iter().find(|o| {
+                    o.id == m
+                        && o.human.as_ref().is_some_and(|h| {
+                            h.activity.kind == srishti_domain::ActivityKind::Sleep
+                                && h.activity.since_tick + 4 <= sim.tick()
+                        })
+                        && o.locomotion.as_ref().is_some_and(|l| l.target.is_none())
+                })
+            });
+            let Some(mother) = mother.filter(|_| age < 3.0) else {
+                continue;
+            };
+            nights += 1;
+            asleep += u32::from(h.activity.kind == srishti_domain::ActivityKind::Sleep);
+            if under(mother.position) {
+                roofed += 1;
+                indoors += u32::from(under(e.position));
+            }
+        }
+    }
+    assert!(
+        nights > 100 && roofed > 50,
+        "{nights} nights, {roofed} roofed"
+    );
+    assert!(asleep * 100 >= nights * 98, "{asleep} of {nights} asleep");
+    assert!(
+        indoors * 100 >= roofed * 95,
+        "{indoors} of {roofed} indoors"
+    );
+}

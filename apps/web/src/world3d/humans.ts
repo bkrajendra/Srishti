@@ -19,12 +19,15 @@ export const HUMAN_SCALE = 0.52;
 export const BAKED_CLIPS = [
   "idle", "walk", "run", "walk_carry", "injured", "talk", "listen", "talk_expressive", "comfort",
   "seated_idle", "craft", "sleeping", "mourn", "forage", "gather", "eat", "drink", "chop", "build",
-  "hunt_ready", "curious", "frightened", "tired", "think",
+  "hunt_ready", "curious", "frightened", "think",
 ] as const;
 export type ClipName = (typeof BAKED_CLIPS)[number];
 
 /** Ground speed (m/s) at which each locomotion clip's feet do not slide, from the asset catalogue. */
 const NATIVE_SPEED: Partial<Record<ClipName, number>> = { walk: 0.78, run: 2.4, walk_carry: 0.56, injured: 0.45 };
+
+/** How slowly those who are very tired stand about. */
+export const WEARY_RATE = 0.6;
 
 export type ClipChoice = Choice<ClipName>;
 
@@ -35,7 +38,7 @@ export interface HumanLook {
   speed: number;
   /** Health below which a moving person limps. */
   injured: boolean;
-  /** Very tired people slump when idle. */
+  /** Very tired people stand about more slowly. */
   tired: boolean;
   /** Stable per person, to vary which of two equivalent clips plays. */
   id: number;
@@ -110,9 +113,9 @@ export function chooseClip(look: HumanLook): ClipChoice {
     case "graze":
     case "idle":
     default:
-      if (look.tired) return still("tired");
       if (look.injured) return still("mourn");
-      return still("idle");
+      // The model's "tired" clip has a hand at the neck, which bends the arm out of shape.
+      return { clip: "idle", rate: look.tired ? WEARY_RATE : 1 };
   }
 }
 

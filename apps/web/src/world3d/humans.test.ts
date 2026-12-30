@@ -17,6 +17,7 @@ import {
   vatOffsetFor,
   vatRow,
   type HumanLook,
+  WEARY_RATE,
 } from "./humans";
 
 const glb = () => new Uint8Array(readFileSync(fileURLToPath(new URL("../../public/models/human.glb", import.meta.url))));
@@ -61,7 +62,7 @@ describe("chooseClip", () => {
     expect(chooseClip(look("sleep")).clip).toBe("sleeping");
     expect(chooseClip(look("harvest")).clip).toBe("forage");
     expect(chooseClip(look(undefined)).clip).toBe("idle");
-    expect(chooseClip(look("idle", 0, { tired: true })).clip).toBe("tired");
+    expect(chooseClip(look("follow", 0, { tired: true }))).toEqual({ clip: "idle", rate: WEARY_RATE });
   });
 });
 
