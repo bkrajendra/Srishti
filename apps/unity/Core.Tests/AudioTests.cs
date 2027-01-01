@@ -95,7 +95,14 @@ namespace Srishti.Core.Tests
         public void The_real_playlist_reads()
         {
             var json = System.IO.File.ReadAllText(System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "../../../../../web/public/audio/music/playlist.json"));
-            Assert.That(Music.Parse(json).Select(t => t.Title), Is.EqualTo(new[] { "Continuity of Life", "Generations of Dust" }));
+            Assert.That(Music.Parse(json).Select(t => t.Title), Is.EqualTo(new[]
+            {
+                "Continuity of Life",
+                "Generations of Dust",
+                "Rise of Kingdom",
+                "The Open Horizon",
+                "Path to the Capitol",
+            }));
         }
 
         [Test]
