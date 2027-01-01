@@ -1,6 +1,9 @@
 {
   "tracks": [
     { "file": "mus_bed_primordial_01.mp3", "title": "Continuity of Life" },
-    { "file": "generations_of_dust.mp3", "title": "Generations of Dust" }
+    { "file": "generations_of_dust.mp3", "title": "Generations of Dust" },
+    { "file": "rise_of_kingdom.mp3", "title": "Rise of Kingdom" },
+    { "file": "the_open_horizon.mp3", "title": "The Open Horizon" },
+    { "file": "path_to_the_capitol.mp3", "title": "Path to the Capitol" }
   ]
 }
